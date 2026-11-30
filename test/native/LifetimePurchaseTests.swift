@@ -18,7 +18,7 @@ final class LifetimePurchaseTests: XCTestCase {
     return session
   }
 
-  func testPurchaseRestoreAndRefund() async throws {
+  func testPurchaseRestoreRefundAndLiveOfferRedemption() async throws {
     let session = try makeSession()
     let store = LifetimePurchase()
     XCTAssertEqual(store.access, .checking)
@@ -34,30 +34,53 @@ final class LifetimePurchaseTests: XCTestCase {
     let restored = LifetimePurchase()
     await restored.restore()
     XCTAssertEqual(restored.access, .adFree, restored.message ?? "")
+    let latest = await product.latestTransaction
+    let purchase = try XCTUnwrap(latest).payloadValue
+    XCTAssertEqual(purchase.environment, .xcode)
     let transaction = try XCTUnwrap(session.allTransactions().first)
     let listener = Task { await restored.observeTransactions() }
     defer { listener.cancel() }
     try session.refundTransaction(identifier: transaction.identifier)
-    for _ in 0..<100 where restored.access != .free {
-      try await Task.sleep(for: .milliseconds(100))
-    }
-    XCTAssertEqual(restored.access, .free)
+    try await waitForAccess(.free, in: restored)
+
+    // Receiving the refund proves this listener is active before the external redemption.
+    try await redeemFriendOffer(in: session)
+    try await waitForAccess(.adFree, in: restored)
   }
 
-  func testExternalFreeOfferUnlocksLifetimeAccess() async throws {
+  func testExternalOfferRedeemedBeforeLaunchUnlocksLifetimeAccess() async throws {
+    let session = try makeSession()
+    try await redeemFriendOffer(in: session)
+    let store = LifetimePurchase()
+    await store.refresh()
+    XCTAssertEqual(store.access, .adFree)
+  }
+
+  func testForegroundRefreshFindsAnOfferRedeemedWhileInactive() async throws {
     let session = try makeSession()
     let store = LifetimePurchase()
     await store.refresh()
-    let listener = Task { await store.observeTransactions() }
-    defer { listener.cancel() }
+    XCTAssertEqual(store.access, .free)
+    try await redeemFriendOffer(in: session)
+    await store.refresh()
+    XCTAssertEqual(store.access, .adFree)
+  }
+
+  private func redeemFriendOffer(in session: SKTestSession) async throws {
     let redeemed = try await session.buyProduct(
       identifier: LifetimePurchase.productID, options: [.codeOffer(referenceName: "Friends and family")])
     XCTAssertEqual(redeemed.price, 0)
     if #available(iOS 17.2, *) { XCTAssertEqual(redeemed.offer?.type, .code) }
-    for _ in 0..<100 where store.access != .adFree {
+  }
+
+  private func waitForAccess(
+    _ expected: LifetimePurchase.Access, in store: LifetimePurchase,
+    file: StaticString = #filePath, line: UInt = #line
+  ) async throws {
+    for _ in 0..<100 where store.access != expected {
       try await Task.sleep(for: .milliseconds(100))
     }
-    XCTAssertEqual(store.access, .adFree)
+    XCTAssertEqual(store.access, expected, file: file, line: line)
   }
 
   func testUnverifiedPurchaseCannotRemoveAds() async throws {
@@ -85,9 +108,6 @@ final class LifetimePurchaseTests: XCTestCase {
     XCTAssertNotNil(store.message)
     let transaction = try XCTUnwrap(session.allTransactions().first)
     try session.approveAskToBuyTransaction(identifier: transaction.identifier)
-    for _ in 0..<100 where store.access != .adFree {
-      try await Task.sleep(for: .milliseconds(100))
-    }
-    XCTAssertEqual(store.access, .adFree)
+    try await waitForAccess(.adFree, in: store)
   }
 }

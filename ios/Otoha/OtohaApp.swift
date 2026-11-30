@@ -13,20 +13,23 @@ import SwiftUI
 
   var body: some Scene {
     WindowGroup {
-      RemoteView()
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-          if purchase.access == .free && scene != .background {
-            FreeAdBanner()
+      // Let hosted tests install their local StoreKit session before any app task opens the store.
+      if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+        RemoteView()
+          .safeAreaInset(edge: .bottom, spacing: 0) {
+            if purchase.access == .free && scene != .background {
+              FreeAdBanner()
+            }
           }
-        }
-        .environmentObject(remote)
-        .environmentObject(purchase)
-        .environmentObject(ads)
-        .task { await purchase.observeTransactions() }
-        .task { await purchase.finishInterruptedTransactions() }
-        .task(id: scene == .background) {
-          if scene != .background { await purchase.refresh() }
-        }
+          .environmentObject(remote)
+          .environmentObject(purchase)
+          .environmentObject(ads)
+          .task { await purchase.observeTransactions() }
+          .task { await purchase.finishInterruptedTransactions() }
+          .task(id: scene) {
+            if scene == .active { await purchase.refresh() }
+          }
+      }
     }
   }
 

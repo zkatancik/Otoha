@@ -75,7 +75,7 @@ enum BroadLink {
     var length = 0
     guard CCCrypt(CCOperation(decrypt ? kCCDecrypt : kCCEncrypt), CCAlgorithm(kCCAlgorithmAES), 0,
                   key, key.count, iv, bytes, bytes.count, &output, capacity, &length) == kCCSuccess else {
-      throw RemoteError("Couldn’t read the blaster’s response.")
+      throw RemoteError("Couldn’t read the blaster’s response.", diagnosticCode: "broadlink.read")
     }
     return Array(output.prefix(length))
   }
@@ -106,10 +106,10 @@ enum BroadLink {
     packet += try crypt(padded, key: key)
     put(checksum(packet), into: &packet, at: 32)
     var reply = Array(try exchange(socket, device, Data(packet)).bytes)
-    guard reply.count >= 56, reply.starts(with: magic) else { throw RemoteError("Unexpected blaster reply.") }
+    guard reply.count >= 56, reply.starts(with: magic) else { throw RemoteError("Unexpected blaster reply.", diagnosticCode: "broadlink.header") }
     let expected = word(reply, 32)
     put(0, into: &reply, at: 32)
-    guard checksum(reply) == expected else { throw RemoteError("Invalid blaster reply.") }
+    guard checksum(reply) == expected else { throw RemoteError("Invalid blaster reply.", diagnosticCode: "broadlink.checksum") }
     if polling, [0xfffb, 0xfff6].contains(word(reply, 34)) { throw ReplyError.noSignal }
     guard word(reply, 34) == 0 else {
       throw RemoteError("BroadLink declined local control. Turn off Lock device in the BroadLink app.")
@@ -148,7 +148,7 @@ enum BroadLink {
     auth[30] = 1; auth[45] = 1
     auth.replaceSubrange(48..<54, with: "Test 1".utf8)
     let answer = try command(0x65, body: auth, device: current, key: initialKey, session: [0,0,0,0], socket: socket)
-    guard answer.count >= 20 else { throw RemoteError("The blaster couldn’t authorize this iPhone.") }
+    guard answer.count >= 20 else { throw RemoteError("The blaster couldn’t authorize this iPhone.", diagnosticCode: "broadlink.authResponse") }
     return Session(socket: socket, device: current, key: Array(answer[4..<20]),
                    id: Array(answer[0..<4]), extended: products[type]?.1 == true)
   }

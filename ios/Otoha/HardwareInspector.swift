@@ -84,12 +84,14 @@ private struct ModelViewport: UIViewRepresentable {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+      Diagnostics.report(RemoteError("Web content terminated.", diagnosticCode: "web.processTerminated"), during: .modelViewer)
       state.wrappedValue = .unavailable
     }
     func webView(
       _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
       withError error: Error
     ) {
+      Diagnostics.report(error, during: .modelViewer)
       state.wrappedValue = .unavailable
     }
 

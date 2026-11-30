@@ -2,7 +2,11 @@ import Foundation
 
 struct RemoteError: LocalizedError {
   let message: String
-  init(_ message: String) { self.message = message }
+  let diagnosticCode: StaticString?
+  init(_ message: String, diagnosticCode: StaticString? = nil) {
+    self.message = message
+    self.diagnosticCode = diagnosticCode
+  }
   var errorDescription: String? { message }
 }
 

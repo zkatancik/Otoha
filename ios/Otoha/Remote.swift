@@ -325,6 +325,7 @@ struct Receiver {
       if action != "louder" && action != "quieter" { pulse += 1; notify(message) }
       return true
     } catch {
+      Diagnostics.report(error, during: .command, model: device.model)
       notify(error.localizedDescription)
       return false
     }
@@ -363,6 +364,7 @@ struct Receiver {
         _ = try await HarmanNetwork.transmit(state.device, packets: [packet])
         try check(version)
       } catch {
+        Diagnostics.report(error, during: .command, model: state.model)
         if receiver?.device.id == id { receiver?.harmanVolume = pending }
         throw RemoteError("Harman Volume press interrupted. Sync with the receiver display.")
       }
@@ -431,6 +433,7 @@ struct Receiver {
       receiver?.infrared = InfraredStatus(receiverId: receiverId, phase: "linked", label: choice.label)
       finishInfraredOffer(for: receiverId)
     } catch {
+      Diagnostics.report(error, during: .infrared, model: device.model)
       if version == epoch { receiver?.infrared = previous }
       throw error
     }

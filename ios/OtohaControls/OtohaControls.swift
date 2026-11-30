@@ -3,6 +3,8 @@ import SwiftUI
 import WidgetKit
 
 @main struct OtohaControls: WidgetBundle {
+  init() { Diagnostics.configure() }
+
   var body: some Widget {
     VolumeDownButton()
     VolumeUpButton()
@@ -50,7 +52,13 @@ struct SendStereoVolumeIntent: AppIntent {
   init(_ command: StereoVolumeCommand) { self.command = command }
 
   func perform() async throws -> some IntentResult {
-    try await command.send(using: LinkedStereo.controlDefaults)
+    await Diagnostics.configure()
+    do {
+      try await command.send(using: LinkedStereo.controlDefaults)
+    } catch {
+      await Diagnostics.report(error, during: .controlCenter)
+      throw error
+    }
     return .result()
   }
 }

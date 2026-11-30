@@ -120,6 +120,7 @@ struct SetupWelcome: View {
               ? "For a wired stereo, run Ethernet from its network jack to your router. Join that router’s Wi-Fi on your iPhone."
               : "Use its power button or handheld remote. Look for the front display to light up.")
           if !rear {
+          DiagnosticSharingSetting()
             Button("Locate the network jack") { rear = true }
               .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
           }
@@ -177,5 +178,24 @@ struct BlasterPath: View {
       .background { BenchSurface() }.clipShape(RoundedRectangle(cornerRadius: 16))
       .accessibilityElement(children: .ignore)
       .accessibilityLabel("An infrared blaster faces the front of the stereo.")
+  }
+}
+
+struct DiagnosticSharingSetting: View {
+  @State private var sharing = Diagnostics.isSharing
+
+  var body: some View {
+    if Diagnostics.dsn != nil {
+      Toggle(isOn: Binding(get: { sharing }, set: { value in
+        Diagnostics.setSharing(value)
+        sharing = Diagnostics.isSharing
+      })) {
+        VStack(alignment: .leading, spacing: 4) {
+          Text("Share diagnostics")
+          Text("Automatically send crash reports, app and iOS versions, and failure codes to Sentry so the developer can investigate bugs with Codex. You can turn this off anytime.")
+            .font(.footnote).foregroundStyle(.secondary)
+        }
+      }
+    }
   }
 }

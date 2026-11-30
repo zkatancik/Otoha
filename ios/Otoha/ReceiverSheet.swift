@@ -321,6 +321,7 @@ struct ReceiverSheet: View {
         .accessibilityIdentifier("connectionError")
     }
     if !findingReceiver {
+    if equipment != nil { DiagnosticSharingSetting() }
       if devices.isEmpty {
         SetupAction(
           title: hasSearched ? "Search again" : "Search for devices", symbol: "arrow.clockwise"
@@ -343,7 +344,10 @@ struct ReceiverSheet: View {
       do {
         try await remote.linkDevice(selectedDeviceID)
         dismiss()
-      } catch { receiverMessage = error.localizedDescription }
+      } catch {
+        Diagnostics.report(error, during: .linking)
+        receiverMessage = error.localizedDescription
+      }
     }
   }
 
@@ -361,7 +365,10 @@ struct ReceiverSheet: View {
         let summary = devices.isEmpty ? "No stereos found." : "Choose a stereo from the results."
         UIAccessibility.post(notification: .announcement, argument: summary)
       }
-    } catch is CancellationError { return } catch { receiverMessage = error.localizedDescription }
+    } catch is CancellationError { return } catch {
+      Diagnostics.report(error, during: .discovery)
+      receiverMessage = error.localizedDescription
+    }
   }
 
   private func actionRow(

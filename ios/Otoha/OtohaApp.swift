@@ -3,7 +3,10 @@ import SwiftUI
 
 @main struct OtohaApp: App {
   @StateObject private var remote = Remote(controlDefaults: LinkedStereo.controlDefaults)
-  init() { Self.removeRetiredWebhookCredentials(.standard) }
+  init() {
+    Diagnostics.configure()
+    Self.removeRetiredWebhookCredentials(.standard)
+  }
 
   var body: some Scene {
     WindowGroup { RemoteView().environmentObject(remote) }

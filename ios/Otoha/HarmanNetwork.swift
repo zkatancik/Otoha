@@ -28,11 +28,11 @@ enum LocalHTTP {
     }
     let (stream, response) = try await session.bytes(for: request)
     guard let response = response as? HTTPURLResponse, response.statusCode == 200 else {
-      throw RemoteError("The device declined the request.")
+      throw RemoteError("The device declined the request.", diagnosticCode: "http.rejected")
     }
     var data = Data()
     for try await byte in stream {
-      guard data.count < 65536 else { throw RemoteError("The device sent an unexpected response.") }
+      guard data.count < 65536 else { throw RemoteError("The device sent an unexpected response.", diagnosticCode: "http.oversized") }
       data.append(byte)
     }
     return data
@@ -151,7 +151,7 @@ enum HarmanNetwork {
   }
 
   static func transmit(_ device: HKDevice, packets: [Data], heartbeat: Bool = false) async throws -> Data {
-    guard let profile = HarmanCatalog.shared.profiles[device.profile] else { throw RemoteError("Unsupported stereo.") }
+    guard let profile = HarmanCatalog.shared.profiles[device.profile] else { throw RemoteError("Unsupported stereo.", diagnosticCode: "catalog.profileMissing") }
     return try await Task.detached {
       let end = LocalSocket.now + 1.7
       let socket = try LocalSocket.connect(to: device.host, port: 10025, until: end)

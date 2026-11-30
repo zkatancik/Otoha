@@ -67,6 +67,12 @@ import Foundation
   }
 
   @MainActor static func main() async throws {
+    let sensitive = "Living Room 192.168.1.10"
+    precondition(Diagnostics.reason(for: RemoteError(sensitive)) == nil)
+    precondition(Diagnostics.reason(for: RemoteError(sensitive, diagnosticCode: "protocol.invalid")) == "protocol.invalid")
+    precondition(Diagnostics.reason(for: URLError(.timedOut)) == nil)
+    precondition(Diagnostics.reason(for: CancellationError()) == nil)
+    precondition(Diagnostics.reason(for: URLError(.badServerResponse)) == "url.-1011")
     if CommandLine.arguments[1] == "--read-saved-mode" {
       let prefs = UserDefaults(suiteName: CommandLine.arguments[2])!
       let reopened = Remote(defaults: prefs)

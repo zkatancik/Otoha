@@ -9,7 +9,7 @@ enum StereoVolumeCommand: String, CaseIterable, Sendable {
       throw RemoteError("Open Otoha and link your stereo first.")
     }
     guard let profile = HarmanCatalog.shared.profiles[saved.profile] else {
-      throw RemoteError("Open Otoha and reconnect your stereo.")
+      throw RemoteError("Open Otoha and reconnect your stereo.", diagnosticCode: "catalog.profileMissing")
     }
     let key: String?
     switch self {

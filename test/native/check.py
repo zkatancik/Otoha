@@ -210,7 +210,7 @@ with tempfile.TemporaryDirectory() as folder, http.server.ThreadingHTTPServer((h
     itach.commands = []
     for server in (web, stereo, mini, rm4, itach):
         threading.Thread(target=server.serve_forever, daemon=True).start()
-    files = ["HarmanProtocol", "HarmanNetwork", "LocalNetwork", "BroadLink", "LocalInfrared", "Remote", "FrontPage"]
+    files = ["Diagnostics", "HarmanProtocol", "HarmanNetwork", "LocalNetwork", "BroadLink", "LocalInfrared", "Remote", "FrontPage"]
     binary = Path(folder) / "check"
     shutil.copy(root / "ios/Otoha/receiver-profiles.json", folder)
     subprocess.run(["xcrun", "swiftc", "-o", str(binary), *[str(root / f"ios/Otoha/{name}.swift") for name in files],

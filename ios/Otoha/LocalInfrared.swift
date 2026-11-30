@@ -143,7 +143,7 @@ enum DirectInfrared {
             String(Int((Double(us) * Double(carrierHz) / 1_000_000).rounded()))
           }.joined(separator: ",")
           guard try exchange("sendir,1:1,1,\(carrierHz),1,1," + cycles) == "completeir,1:1,1" else {
-            throw RemoteError("The blaster didn’t confirm the On signal.")
+            throw RemoteError("The blaster didn’t confirm the On signal.", diagnosticCode: "itach.acknowledgment")
           }
         }
       }.value
@@ -182,7 +182,7 @@ enum DirectInfrared {
       if send {
         let frame = String(format: "0x%08X", InfraredSignal.powerOnFrame)
         let response = try await command(#"IRSend {"Protocol":"NEC","Bits":32,"Data":"\#(frame)","Repeat":0}"#)
-        guard response.contains(where: { $0.key.lowercased() == "irsend" && ($0.value as? String)?.lowercased() == "done" }) else { throw RemoteError("Tasmota declined the On signal.") }
+        guard response.contains(where: { $0.key.lowercased() == "irsend" && ($0.value as? String)?.lowercased() == "done" }) else { throw RemoteError("Tasmota declined the On signal.", diagnosticCode: "tasmota.acknowledgment") }
       }
     } else if send {
       let pulses = InfraredSignal.pulsesMicroseconds.dropLast().map { device.kind == .irkit ? $0 * 2 : $0 }

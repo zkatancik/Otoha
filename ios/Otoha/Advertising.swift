@@ -1,3 +1,4 @@
+import AppTrackingTransparency
 import GoogleMobileAds
 import SwiftUI
 import UserMessagingPlatform
@@ -31,6 +32,12 @@ final class Advertising: ObservableObject {
       guard !Task.isCancelled else { return }
       privacyOptionsRequired = consent.privacyOptionsRequirementStatus == .required
       if consent.canRequestAds {
+        // iOS withholds the advertising identifier after denial. Contextual ads can still load.
+        if ATTrackingManager.trackingAuthorizationStatus == .notDetermined,
+           UIApplication.shared.applicationState == .active {
+          _ = await ATTrackingManager.requestTrackingAuthorization()
+        }
+        guard !Task.isCancelled, consent.canRequestAds else { return }
         await startSDK()
         return
       }

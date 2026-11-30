@@ -124,6 +124,10 @@
 		<string>_remo._tcp</string>
 		<string>_http._tcp</string>
 	</array>
+	<key>NSUserTrackingUsageDescription</key>
+	<string>Allow Google to use your advertising identifier to measure ads shown in Otoha Remote. You can use the remote and see ads either way.</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Otoha Remote finds and controls your stereo and optional infrared blaster on your home Wi-Fi.</string>
 	<key>UIApplicationSceneManifest</key>

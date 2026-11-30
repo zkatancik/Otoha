@@ -2,7 +2,7 @@
 
 Otoha turns your iPhone into a Wi-Fi remote for a compatible Harman Kardon receiver or speaker. [Check your stereo model](docs/device-compatibility.md).
 
-![The HK 3770 remote, a half-row placement preview beside Sound mode, and the quick-input picker](design/remote-preview.jpg)
+![The HK 3770 remote with Phono selected, playback controls, and a half-row placement preview beside Sound mode](design/remote-preview.jpg)
 
 [Watch Playback move to the top of the remote](design/remote-in-use.mp4).
 
@@ -35,9 +35,9 @@ On iOS 18 or later, open Otoha once with your stereo linked. In Control Center, 
 
 The following controls describe the HK 3770. Other models use their own source list and supported controls. Wi-Fi Aura and Onyx offer a requested absolute speaker level, discrete mute and unmute, and standby.
 
-- **Volume** moves one step when you tap **−** or **+**. Move the silver grip up for louder or down for quieter, and hold it there to keep adjusting. Push it farther for faster repeats. Return to center or lift your thumb to stop. With VoiceOver, swipe up or down on **Volume rocker** for a single step. On Aura and Onyx, choose a percentage with the rocker or the level slider, then tap **Set** to send it.
+- **Volume** moves one step when you tap **−** or **+**. Move the orange grip up for louder or down for quieter, and hold it there to keep adjusting. Push it farther for faster repeats. Return to center or lift your thumb to stop. With VoiceOver, swipe up or down on **Volume rocker** for a single step. On Aura and Onyx, choose a percentage with the rocker or the level slider, then tap **Set** to send it.
 - **Harman Volume** defaults to the observed HK 3770 cycle **High → Off → Low → High**. Open **Sound mode → Sync with receiver** and tap the mode shown on the receiver’s display. If your receiver follows a different order, adjust **Mode after Off** before tapping the displayed mode. Otoha remembers the cycle order and last tracked mode for each receiver across app launches and reconnections. Choosing a named mode sends the required number of spaced presses. Sync again if another remote changes the mode or Otoha reports an interrupted press.
-- **Phono and TV** are the default quick inputs. Press **More** in the input bank to see the remaining inputs, including CD, Bluetooth, radio, USB/iPod and network sources. “Last requested” identifies a command sent through Otoha. The receiver has no confirmed source readback.
+- **Phono and TV** are the default quick inputs. Press **More** in the input bank to see the remaining inputs, including CD, Bluetooth, radio, USB/iPod and network sources. An orange light marks the last quick input requested through Otoha. The receiver has no confirmed source readback.
 - **Power** offers network wake, standby, and the receiver’s sleep timer. A closed network control port prevents an IP wake. A BroadLink RM mini can wake the receiver from standby with its discrete infrared On command.
 
 ## Ads, purchases and friend codes

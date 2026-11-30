@@ -83,7 +83,7 @@ struct RemotePager<Content: View>: View {
       HStack(spacing: 3) {
         ForEach(0..<count, id: \.self) { item in
           RoundedRectangle(cornerRadius: 1)
-            .fill(item == index ? Palette.accentInk : Palette.faceLine)
+            .fill(item == index ? Palette.signal : Palette.faceLine)
             .frame(width: item == index ? 12 : 5, height: 4)
         }
         Text(typeSize.isAccessibilitySize ? "\(index + 1) / \(count)" : titles[index])

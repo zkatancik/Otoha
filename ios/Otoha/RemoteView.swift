@@ -8,16 +8,15 @@ enum Palette {
   static let ember = adaptive(0xA94214, 0xFF9D69)
   static let status = adaptive(0x237643, 0x78CD8B)
 
-  static let face = Color(red: 0.075, green: 0.084, blue: 0.099)
-  static let faceInk = Color(red: 0.94, green: 0.95, blue: 0.96)
-  static let faceSecondary = Color(red: 0.67, green: 0.72, blue: 0.78)
-  static let faceLine = Color(red: 0.23, green: 0.27, blue: 0.32)
-  static let faceKey = Color(red: 0.17, green: 0.21, blue: 0.26)
-  static let accentInk = Color(red: 0.64, green: 0.80, blue: 0.97)
-  static let panel = Color(red: 0.16, green: 0.21, blue: 0.27)
-  static let panelFar = Color(red: 0.105, green: 0.13, blue: 0.16)
-  static let panelText = faceInk
-  static let signal = Color(red: 1.0, green: 0.64, blue: 0.34)
+  static let face = Color(red: 0.095, green: 0.100, blue: 0.092)
+  static let faceInk = Color(red: 0.96, green: 0.95, blue: 0.91)
+  static let faceSecondary = Color(red: 0.73, green: 0.74, blue: 0.70)
+  static let faceLine = Color(red: 0.32, green: 0.33, blue: 0.31)
+  static let faceKey = Color(red: 0.205, green: 0.215, blue: 0.20)
+  static let accentInk = Color(red: 0.70, green: 0.80, blue: 0.82)
+  static let panel = Color(red: 0.18, green: 0.19, blue: 0.17)
+  static let panelFar = Color(red: 0.12, green: 0.13, blue: 0.12)
+  static let signal = Color(.sRGB, red: 1, green: 119.0 / 255, blue: 61.0 / 255) // Waveform mark, #FF773D
   static let glass = Color(red: 0.10, green: 0.14, blue: 0.12)
   static let phosphor = Color(red: 0.83, green: 0.92, blue: 0.61)
   static let graphite = Color(red: 0.115, green: 0.132, blue: 0.124)
@@ -286,18 +285,12 @@ struct RemoteView: View {
         Image(systemName: "ellipsis").frame(width: 44, height: 44)
       }.accessibilityLabel("Layout options")
       Button(action: finishEditing) {
-        if rail {
-          Image(systemName: "checkmark").font(.headline.bold())
-            .frame(width: 32, height: 32)
-            .foregroundStyle(Palette.face).background(Palette.signal, in: Circle())
-            .frame(width: 44, height: 44)
-        } else {
-          Text("Done").font(RemoteType.label(16, relativeTo: .subheadline).weight(.semibold))
-            .padding(.horizontal, 15).padding(.vertical, 6)
-            .foregroundStyle(Palette.face).background(Palette.signal, in: Capsule())
-            .frame(minHeight: 44)
-        }
-      }.accessibilityLabel("Done").accessibilityIdentifier("finish-editing")
+        HStack(spacing: 5) {
+          Image(systemName: "checkmark").foregroundStyle(Palette.signal)
+          if !rail { Text("Done") }
+        }.font(RemoteType.label(16, relativeTo: .subheadline).weight(.semibold))
+          .padding(.horizontal, rail ? 8 : 11).padding(.vertical, 6)
+      }.buttonStyle(PanelKeyStyle()).accessibilityLabel("Done").accessibilityIdentifier("finish-editing")
     }.buttonStyle(.plain).padding(.leading, rail ? 0 : 10).padding(.trailing, rail ? 0 : 16)
   }
 
@@ -573,21 +566,21 @@ struct RemoteView: View {
           Button("Unmute") { Task { await remote.send("mute-off") } }
         } label: {
           muteKey
-        }.buttonStyle(ConsoleButtonStyle()).accessibilityLabel("Mute options").disabled(!canControl)
+        }.buttonStyle(PanelKeyStyle()).accessibilityLabel("Mute options").disabled(!canControl)
       } else {
         Button { Task { await remote.send("mute") } } label: { muteKey }
-          .buttonStyle(ConsoleButtonStyle()).accessibilityLabel("Mute").disabled(!canControl)
+          .buttonStyle(PanelKeyStyle()).accessibilityLabel("Mute").disabled(!canControl)
       }
     }
   }
 
   private var muteKey: some View {
-    Label("Mute", systemImage: "speaker.slash.fill")
-      .font(RemoteType.label(15, relativeTo: .subheadline).weight(.semibold))
+    Label {
+      Text("Mute")
+    } icon: {
+      Image(systemName: "speaker.slash.fill").foregroundStyle(Palette.signal)
+    }.font(RemoteType.label(15, relativeTo: .subheadline).weight(.semibold))
       .padding(.horizontal, 13).padding(.vertical, 6)
-      .background(Palette.faceKey, in: Capsule())
-      .overlay { Capsule().strokeBorder(Palette.accentInk.opacity(0.6)) }
-      .frame(minHeight: 44).contentShape(Rectangle())
   }
 
   private func rowTitle(_ title: String) -> some View {
@@ -603,7 +596,7 @@ struct RemoteView: View {
   private func utility(_ name: String, detail: String, symbol: String) -> some View {
     VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: 7) {
-        Image(systemName: symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.accentInk)
+        Image(systemName: symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.signal)
         Spacer(minLength: 3)
         Image(systemName: "chevron.down").font(.caption2).foregroundStyle(Palette.faceSecondary)
       }
@@ -660,7 +653,7 @@ struct RemoteView: View {
             let selected = source.id == last?.id
             Button { Task { await remote.send("source", source.id) } } label: {
               keyLegend(source.name, symbol: source.icon).frame(maxWidth: .infinity, maxHeight: .infinity)
-            }.buttonStyle(SourceTabStyle(selected: selected)).disabled(!canControl)
+            }.buttonStyle(PanelKeyStyle(marked: selected)).disabled(!canControl)
               .accessibilityLabel(source.name).accessibilityValue(selected ? "Last requested" : "")
           }
           if hasMore {
@@ -669,11 +662,11 @@ struct RemoteView: View {
                 if pinned.count == RemoteArrangement.quickInputLimit { Image(systemName: "ellipsis") }
                 else { keyLegend(pinned.isEmpty ? "Choose input" : "More", symbol: "ellipsis") }
               }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            }.buttonStyle(SourceTabStyle(selected: false)).frame(width: max(44, moreWidth))
+            }.buttonStyle(PanelKeyStyle()).frame(width: max(44, moreWidth))
               .accessibilityLabel("More inputs").accessibilityIdentifier("moreInputs")
           }
         }.padding(3)
-          .overlay(alignment: .bottom) { Rectangle().fill(Palette.faceLine).frame(height: 1) }
+          .background(Palette.panelFar, in: RoundedRectangle(cornerRadius: 9))
       }.frame(height: typeSize.isAccessibilitySize ? 75 : 59)
     }.frame(maxHeight: .infinity, alignment: .center)
   }
@@ -699,7 +692,8 @@ struct RemoteView: View {
         extraKey("play", "play.fill", "Play")
         extraKey("pause", "pause.fill", "Pause")
         extraKey("next", "forward.end.fill", "Next")
-      }.frame(height: 57).background(Palette.faceKey, in: Capsule())
+      }.padding(3).frame(height: 57)
+        .background(Palette.panelFar, in: RoundedRectangle(cornerRadius: 9))
     }
   }
   private var navigationPad: some View {
@@ -764,7 +758,7 @@ struct RemoteView: View {
       Group {
         if action == "ok" {
           Text(name).font(RemoteType.label(16, relativeTo: .subheadline).weight(.semibold)).frame(width: 44, height: 44)
-            .foregroundStyle(Palette.accentInk).background(Palette.panelFar, in: Circle())
+            .foregroundStyle(Palette.signal).background(Palette.panelFar, in: Circle())
         } else {
           Image(systemName: symbol).font(.system(size: 16, weight: .medium)).foregroundStyle(Palette.faceInk)
         }
@@ -787,7 +781,7 @@ struct RemoteView: View {
         }
       }
       .frame(maxWidth: .infinity, minHeight: 44)
-    }.buttonStyle(TransportStyle(primary: action == "play"))
+    }.buttonStyle(PanelKeyStyle(ink: action == "play" ? Palette.signal : Palette.faceInk))
       .disabled(!canControl || equipment?.actions.contains(action) != true).accessibilityLabel(
       label
     ).accessibilityIdentifier("extra-" + action)
@@ -923,54 +917,43 @@ private struct EditableRemoteWidget<Content: View>: View {
 
 private struct RemoteKeyStyle: ButtonStyle {
   @Environment(\.isEnabled) private var enabled
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
+      .offset(y: configuration.isPressed && !reduceMotion ? 1 : 0)
+      .background {
+        if configuration.isPressed { RoundedRectangle(cornerRadius: 7).fill(Palette.faceKey) }
+      }
       .contentShape(Rectangle())
-      .opacity(enabled ? (configuration.isPressed ? 0.78 : 1) : 0.56)
+      .opacity(enabled ? 1 : 0.5)
   }
 }
 
-private struct ConsoleButtonStyle: ButtonStyle {
+/// The dark lower edge disappears under pressure. The pilot light belongs to the last input request.
+struct PanelKeyStyle: ButtonStyle {
+  var marked = false
+  var ink = Palette.faceInk
   @Environment(\.isEnabled) private var enabled
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label.font(RemoteType.label(15, relativeTo: .subheadline).weight(.medium))
-      .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-      .foregroundStyle(configuration.isPressed ? Palette.signal : Palette.panelText)
-      .opacity(enabled ? 1 : 0.48)
-  }
-}
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-private struct SourceTabStyle: ButtonStyle {
-  let selected: Bool
-  @Environment(\.isEnabled) private var enabled
   func makeBody(configuration: Configuration) -> some View {
+    let pressed = enabled && configuration.isPressed
+    let cap = RoundedRectangle(cornerRadius: 6, style: .continuous)
     configuration.label
-      .foregroundStyle(selected || configuration.isPressed ? Palette.signal : Palette.faceInk)
-      .background {
-        if selected || configuration.isPressed {
-          RoundedRectangle(cornerRadius: 10).fill(Palette.faceKey)
+      .foregroundStyle(ink)
+      .background(pressed ? Palette.panelFar : Palette.faceKey, in: cap)
+      .overlay { cap.strokeBorder(Palette.faceLine, lineWidth: 1) }
+      .overlay(alignment: .topLeading) {
+        if marked {
+          Circle().fill(Palette.signal).frame(width: 6, height: 6)
+            .padding(5).accessibilityHidden(true)
         }
       }
-      .overlay(alignment: .bottom) {
-        if selected { Capsule().fill(Palette.signal).frame(width: 22, height: 3) }
-      }
-      .contentShape(Rectangle()).opacity(enabled ? 1 : 0.48)
-  }
-}
-
-private struct TransportStyle: ButtonStyle {
-  let primary: Bool
-  @Environment(\.isEnabled) private var enabled
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .foregroundStyle(primary ? Palette.signal : Palette.faceInk)
-      .background {
-        if primary {
-          Circle().fill(Palette.panelFar)
-            .overlay { Circle().strokeBorder(Palette.signal.opacity(0.48), lineWidth: 1) }
-        }
-      }
-      .contentShape(Rectangle()).opacity(enabled ? (configuration.isPressed ? 0.6 : 1) : 0.45)
+      .offset(y: pressed && !reduceMotion ? 2 : 0)
+      .background { cap.fill(Palette.face).offset(y: 2) }
+      .frame(minWidth: 44, minHeight: 44)
+      .contentShape(Rectangle())
+      .opacity(enabled ? 1 : 0.50)
   }
 }

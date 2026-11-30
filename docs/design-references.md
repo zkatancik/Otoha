@@ -2,7 +2,7 @@
 
 Reviewed November 22, 2026. Three recent Awwwards Sites of the Day informed the design direction for the native remote.
 
-**Preymaker · November 14.** A mountain photograph contracts into the silhouette of the studio’s bird mark, revealing a quiet page of partner credits. The mark does a job during the transition. For Otoha, the waveform identifies the app, and the volume rocker’s grip travels with the thumb and returns to its amber center mark on release. Keep the controls available immediately and preserve a still version for Reduce Motion. [Awwwards award record](https://www.awwwards.com/sites/preymaker) · [Recorded mask transition](https://www.awwwards.com/inspiration/mask-transition-preymaker)
+**Preymaker · November 14.** A mountain photograph contracts into the silhouette of the studio’s bird mark, revealing a quiet page of partner credits. The mark does a job during the transition. For Otoha, the waveform identifies the app, and the volume rocker’s grip travels with the thumb and returns to its center mark on release. Keep the controls available immediately and preserve a still version for Reduce Motion. [Awwwards award record](https://www.awwwards.com/sites/preymaker) · [Recorded mask transition](https://www.awwwards.com/inspiration/mask-transition-preymaker)
 
 **ViV · November 6.** Lundqvist & Dallyn built the identity around the logo and turned a nested artist roster into a visual grid. The useful part for a remote is recognition at a glance. Give Phono, TV, and More inputs consistent positions and visible names. Leave the larger volume surface easy to find by feel. [Awwwards award record](https://www.awwwards.com/sites/viv) · [Studio case study](https://www.lundqvistdallyn.studio/work/viv)
 

@@ -44,18 +44,15 @@ struct VolumeConsole<Keys: View>: View {
             Text("Set \(requested)%")
               .font(RemoteType.label(15, relativeTo: .subheadline).weight(.semibold)).fixedSize()
               .padding(.horizontal, 12).padding(.vertical, 5)
-              .foregroundStyle(Palette.signal).background(Palette.signal.opacity(0.12), in: Capsule())
-              .frame(minHeight: 44).contentShape(Rectangle())
-          }
+          }.buttonStyle(PanelKeyStyle(ink: Palette.signal))
         }.disabled(!enabled)
       }
     }
     .padding(.horizontal, 18).padding(.vertical, 8)
-    .foregroundStyle(Palette.panelText)
+    .foregroundStyle(Palette.faceInk)
     .background {
-      RoundedRectangle(cornerRadius: 18)
-        .fill(LinearGradient(colors: [Palette.panel, Palette.panelFar], startPoint: .topLeading, endPoint: .bottomTrailing))
-        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(Palette.faceLine, lineWidth: 1) }
+      let plate = RoundedRectangle(cornerRadius: 12, style: .continuous)
+      plate.fill(Palette.panel).overlay { plate.strokeBorder(Palette.faceLine) }
     }
   }
 }
@@ -70,6 +67,7 @@ private enum PaddleGeometry {
 /// A spring-centered grip on a short throw. The center index always denotes neutral.
 struct RockerPaddle: View {
   var pull: CGFloat
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     GeometryReader { area in
@@ -78,60 +76,50 @@ struct RockerPaddle: View {
       let gripWidth = width * 0.67
       let travel = PaddleGeometry.travel(height)
       ZStack {
-        RoundedRectangle(cornerRadius: 22)
-          .fill(LinearGradient(colors: [Color(white: 0.075), Palette.panelFar],
-                               startPoint: .top, endPoint: .bottom))
-          .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(Palette.faceLine, lineWidth: 1) }
+        RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Palette.face)
         Canvas { context, size in
           for position in -3...3 {
             let center = position == 0
             let y = size.height / 2 + CGFloat(position) * travel / 3
-            let length: CGFloat = center ? 8 : 4
+            let onScale = position != 0 && abs(CGFloat(position) + pull * 3) < 0.5
+            let length: CGFloat = center || onScale ? 8 : 4
             for side in [-1, 1] {
               let x = size.width / 2 + CGFloat(side) * (gripWidth / 2 + 3)
               var tick = Path()
               tick.move(to: CGPoint(x: x, y: y))
               tick.addLine(to: CGPoint(x: x + CGFloat(side) * length, y: y))
-              context.stroke(tick, with: .color(center ? Palette.signal : Palette.faceSecondary.opacity(0.58)), lineWidth: center ? 2 : 1)
+              context.stroke(tick, with: .color(onScale ? Palette.signal : Palette.faceSecondary),
+                             lineWidth: center || onScale ? 2 : 1)
             }
           }
         }
-        Capsule().fill(.black.opacity(0.65))
-          .overlay { Capsule().strokeBorder(.white.opacity(0.12)) }
+        Capsule().fill(Palette.faceKey)
           .frame(width: 9, height: max(12, height - 52))
         VStack {
           endMark("plus", active: pull > 0.06)
           Spacer(minLength: 0)
           endMark("minus", active: pull < -0.06)
         }.padding(.vertical, 4)
-        let cap = RoundedRectangle(cornerRadius: 9)
-        ZStack {
-          cap.fill(LinearGradient(stops: [
-            .init(color: Color(red: 0.84, green: 0.87, blue: 0.89), location: 0),
-            .init(color: Color(red: 0.65, green: 0.71, blue: 0.76), location: 0.46),
-            .init(color: Color(red: 0.49, green: 0.56, blue: 0.63), location: 1)
-          ], startPoint: .top, endPoint: .bottom))
-          cap.strokeBorder(.white.opacity(0.36))
-          VStack(spacing: 3) {
-            Capsule().fill(Palette.panel.opacity(0.72)).frame(width: gripWidth * 0.38, height: 1)
-            Capsule().fill(Palette.signal).frame(width: gripWidth * 0.82, height: 3)
-              .shadow(color: .black.opacity(0.48), radius: 0.5, y: 1)
-            Capsule().fill(Palette.panel.opacity(0.72)).frame(width: gripWidth * 0.38, height: 1)
+        RoundedRectangle(cornerRadius: 5, style: .continuous)
+          .fill(Palette.signal)
+          .overlay {
+            VStack(spacing: 3) {
+              ForEach(0..<3) { _ in
+                Capsule().fill(Palette.face).frame(width: gripWidth * 0.42, height: 1.5)
+              }
+            }
           }
-        }
-        .frame(width: gripWidth, height: PaddleGeometry.gripHeight(height))
-        .shadow(color: .black.opacity(0.52), radius: 2.5, y: 3)
-        .rotation3DEffect(.degrees(Double(pull) * 9), axis: (x: 1, y: 0, z: 0))
-        .offset(y: -pull * travel)
+          .frame(width: gripWidth, height: PaddleGeometry.gripHeight(height))
+          .rotation3DEffect(.degrees(reduceMotion ? 0 : Double(pull) * 8), axis: (x: 1, y: 0, z: 0))
+          .offset(y: -pull * travel)
       }
     }.accessibilityHidden(true)
   }
 
   private func endMark(_ symbol: String, active: Bool) -> some View {
-    Image(systemName: symbol).font(.system(size: 18, weight: .semibold))
-      .foregroundStyle(active ? Palette.signal : Palette.accentInk)
+    Image(systemName: symbol).font(.system(size: 18, weight: active ? .bold : .medium))
+      .foregroundStyle(active ? Palette.signal : Palette.faceInk)
       .frame(width: 42, height: 24)
-      .background((active ? Palette.signal : Palette.accentInk).opacity(active ? 0.18 : 0.09), in: Capsule())
   }
 }
 

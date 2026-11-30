@@ -6,9 +6,21 @@ struct AdSettings: View {
   @EnvironmentObject private var ads: Advertising
   @State private var loading = false
   @State private var redeeming = false
+  @State private var moreChoicesExpanded = false
+  var continueWithAds: (() -> Void)? = nil
 
   var body: some View {
     List {
+      if let continueWithAds {
+        Section {
+          Button("Continue free with ads", action: continueWithAds)
+            .disabled(purchase.busy)
+        } header: {
+          Text("Free with ads")
+        } footer: {
+          Text("Banner ads support the free version. You can decline tracking for targeted ads and still use every remote control.")
+        }
+      }
       Section {
         switch purchase.access {
         case .checking:
@@ -17,19 +29,19 @@ struct AdSettings: View {
           Label("Lifetime ad-free access is active", systemImage: "checkmark.seal.fill")
         case .free:
           if let product = purchase.product {
-            Button("Remove ads for \(product.displayPrice)") { Task { await purchase.buy() } }
+            Button {
+              Task { await purchase.buy() }
+            } label: {
+              if continueWithAds != nil { Text("Remove ads for life · \(product.displayPrice)") }
+              else { Text("Remove ads for \(product.displayPrice)") }
+            }
           } else if loading {
             ProgressView("Getting price…")
           } else {
             Text("The App Store price is unavailable.").foregroundStyle(.secondary)
             Button("Retry price") { Task { await loadPrice() } }
           }
-          Button("Redeem a code") {
-            purchase.message = nil
-            redeeming = true
-          }
         }
-        Button("Restore purchases") { Task { await purchase.restore() } }
         if purchase.busy { ProgressView("Contacting the App Store…") }
         if let message = purchase.message { Text(message).font(.footnote) }
       } header: {
@@ -40,7 +52,19 @@ struct AdSettings: View {
         }
       }
       .disabled(purchase.busy)
-      if ads.privacyOptionsRequired {
+      Section {
+        DisclosureGroup("More choices", isExpanded: $moreChoicesExpanded) {
+          if purchase.access == .free {
+            Button("Redeem a code") {
+              purchase.message = nil
+              redeeming = true
+            }
+          }
+          Button("Restore purchases") { Task { await purchase.restore() } }
+        }
+      }
+      .disabled(purchase.busy)
+      if continueWithAds == nil, ads.privacyOptionsRequired {
         Section {
           Button("Ad privacy choices") {
             Task {
@@ -51,7 +75,7 @@ struct AdSettings: View {
         }
       }
     }
-    .navigationTitle("Ads & purchases")
+    .navigationTitle(continueWithAds == nil ? "Ads & purchases" : "Choose how to use Otoha")
     .navigationBarTitleDisplayMode(.inline)
     .toolbar(.visible, for: .navigationBar)
     .task {

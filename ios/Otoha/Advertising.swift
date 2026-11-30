@@ -61,7 +61,49 @@ final class Advertising: ObservableObject {
   }
 }
 
+struct AdSupportedLayout<Content: View>: View {
+  let access: LifetimePurchase.Access
+  @ViewBuilder let content: () -> Content
+  @EnvironmentObject private var ads: Advertising
+  @Environment(\.scenePhase) private var scene
+
+  var body: some View {
+    GeometryReader { area in
+      VStack(spacing: 0) {
+        content()
+        if access != .adFree, ads.bannerID != nil, FreeAdBanner.fits(in: area) {
+          // Reserve the row before StoreKit, consent, or an ad request finishes.
+          ZStack {
+            if access == .free && scene != .background { FreeAdBanner() }
+          }
+          .frame(height: FreeAdBanner.size.height)
+          .padding(.top, FreeAdBanner.controlSpacing)
+        }
+      }
+    }
+  }
+}
+
 struct FreeAdBanner: View {
+  static let size = cgSize(for: AdSizeBanner)
+  static let controlSpacing: CGFloat = 12
+
+  static func fits(in area: GeometryProxy) -> Bool {
+    let rowHeight = size.height + controlSpacing
+    // Leave at least seven eighths of the usable height for the app's controls.
+    guard area.size.width >= size.width, rowHeight <= area.size.height / 8 else { return false }
+    if #available(iOS 27.1, *) {
+      let banner = CGRect(x: (area.size.width - size.width) / 2, y: area.size.height - size.height,
+                          width: size.width, height: size.height)
+      for fold in area.reservedRegions(kind: .division) {
+        let clearance = fold.frame.insetBy(dx: -max(fold.margins.leading, fold.margins.trailing),
+                                           dy: -max(fold.margins.top, fold.margins.bottom))
+        if clearance.intersects(banner) { return false }
+      }
+    }
+    return true
+  }
+
   @EnvironmentObject private var ads: Advertising
   @State private var loaded = false
   @State private var attempt = 0
@@ -70,9 +112,9 @@ struct FreeAdBanner: View {
     VStack(spacing: 0) {
       if ads.ready, let unitID = ads.bannerID {
         Banner(unitID: unitID, loaded: $loaded)
-          .frame(width: 320, height: 50)
-          .frame(height: loaded ? 50 : 0)
+          .frame(width: Self.size.width, height: Self.size.height)
           .clipped()
+          .opacity(loaded ? 1 : 0)
           .accessibilityHidden(!loaded)
           .allowsHitTesting(loaded)
           .task(id: loaded) {

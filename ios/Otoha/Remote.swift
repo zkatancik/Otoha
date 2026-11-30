@@ -18,7 +18,7 @@ struct Receiver {
     case offline = "Stereo offline"
   }
 
-  let device: HKDevice
+  let device: ReceiverDevice
   let sources: [ReceiverInput]
   let actions: [String]
   var connection: Connection = .connecting
@@ -37,11 +37,12 @@ struct Receiver {
   @Published private(set) var busy = false
   @Published private(set) var feedback: String?
   @Published private(set) var pulse = 0
+  @Published private(set) var savedHandsets: [ReceiverDevice] = []
   @Published private var stereoNames: [String: String]
 
-  func displayName(for device: HKDevice) -> String { stereoNames[device.id] ?? device.defaultDisplayName }
+  func displayName(for device: ReceiverDevice) -> String { stereoNames[device.id] ?? device.defaultDisplayName }
 
-  func rename(_ device: HKDevice, to name: String) {
+  func rename(_ device: ReceiverDevice, to name: String) {
     guard receiver?.device.id == device.id else { return }
     let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
     stereoNames[device.id] = trimmed.isEmpty || trimmed == device.defaultDisplayName ? nil : trimmed
@@ -49,7 +50,7 @@ struct Receiver {
   }
   var canWake: Bool { receiver?.actions.contains("wake") == true || receiver?.irWake == true }
 
-  private let discover: () async throws -> [HKDevice]
+  private let discover: () async throws -> [ReceiverDevice]
   private let discoverBlasters: (Bool, Bool) async throws -> [LocalBlaster]
   private let defaults: UserDefaults
   private let controlDefaults: UserDefaults?
@@ -62,7 +63,7 @@ struct Receiver {
   private var epoch = ConnectionEpoch()
   private var refreshingEpoch: ConnectionEpoch?
   private var nextRediscovery = ContinuousClock.Instant.now
-  private var found: [HKDevice] = []
+  private var found: [ReceiverDevice] = []
   private var foundAt = Date.distantPast
   private var volumeStep: Task<Bool, Never>?
   private var feedbackTask: Task<Void, Never>?
@@ -82,14 +83,18 @@ struct Receiver {
   }
 
   init(defaults: UserDefaults = .standard, controlDefaults: UserDefaults? = nil,
-       discover: @escaping () async throws -> [HKDevice] = HarmanNetwork.discover,
+       discover: @escaping () async throws -> [ReceiverDevice] = ReceiverNetwork.discover,
        discoverBlasters: @escaping (Bool, Bool) async throws -> [LocalBlaster] = DirectInfrared.discover) {
     self.discover = discover
     self.discoverBlasters = discoverBlasters
     self.defaults = defaults
     stereoNames = defaults.dictionary(forKey: "stereoNames.v1") as? [String: String] ?? [:]
     self.controlDefaults = controlDefaults
-    struct OldEquipment: Decodable { let device: HKDevice? }
+    if let data = defaults.data(forKey: "infraredHandsets.v1"),
+       let saved = try? JSONDecoder().decode([ReceiverDevice].self, from: data) {
+      savedHandsets = saved.filter { $0.profile == IRHandset.profile && $0.handset?.valid == true }
+    }
+    struct OldEquipment: Decodable { let device: ReceiverDevice? }
     let saved = LinkedStereo.device(in: defaults)
     let previous = defaults.data(forKey: "lastRemoteEquipment.v1").flatMap { try? JSONDecoder().decode(OldEquipment.self, from: $0) }
     if let device = saved ?? previous?.device { receiver = snapshot(device) }
@@ -105,20 +110,25 @@ struct Receiver {
   }
   deinit { monitor.cancel() }
 
-  private func blaster(for device: HKDevice) -> LocalBlaster? {
+  private func blaster(for device: ReceiverDevice) -> LocalBlaster? {
     guard let method = device.infraredWake, let bytes = defaults.data(forKey: "directIR." + device.id),
           let saved = try? JSONDecoder().decode(LocalBlaster.self, from: bytes) else { return nil }
     switch method {
     case .hk37xx:
       guard saved.learnedOn == nil, saved.learnedForModel == nil else { return nil }
     case .learnOn:
-      guard saved.kind == .broadlink, saved.learnedForModel == device.model,
-            let signal = saved.learnedOn, BroadLink.validLearnedSignal(signal) else { return nil }
+      guard saved.canLearnPowerOn, saved.learnedForModel == device.model, saved.validLearnedOn else { return nil }
     }
     return saved
   }
 
-  private func snapshot(_ device: HKDevice) -> Receiver? {
+  private func snapshot(_ device: ReceiverDevice) -> Receiver? {
+    if device.profile == IRHandset.profile, let handset = device.handset, handset.valid {
+      return Receiver(device: device, sources: [], actions: handset.actions)
+    }
+    if NetworkAudioAPI(rawValue: device.profile) != nil, let controls = device.networkControls {
+      return Receiver(device: device, sources: controls.sources, actions: controls.actions)
+    }
     guard let profile = HarmanCatalog.shared.profiles[device.profile] else { return nil }
     var result = Receiver(device: device, sources: profile.sources.filter { device.model != "HK 3700" || $0.id != "bluetooth" },
                           actions: profile.keys.keys.filter { device.model == "HK 3770" || $0 != "harman" })
@@ -155,7 +165,7 @@ struct Receiver {
     if let device = receiver?.device { receiver?.infrared = snapshot(device)?.infrared }
   }
 
-  private func accept(_ device: HKDevice) throws {
+  private func accept(_ device: ReceiverDevice) throws {
     guard var state = snapshot(device) else { throw RemoteError("This model isn’t supported.") }
     let bytes = try JSONEncoder().encode(device)
     if defaults.data(forKey: LinkedStereo.key) != bytes { defaults.set(bytes, forKey: LinkedStereo.key) }
@@ -164,7 +174,29 @@ struct Receiver {
     receiver = state
   }
 
-  func locateDevices() async throws -> [HKDevice] {
+  func linkHandset(_ device: ReceiverDevice) async throws {
+    guard !busy, volumeStep == nil, device.profile == IRHandset.profile, let handset = device.handset, handset.valid else {
+      throw RemoteError("Finish the current action, then choose the infrared remote.")
+    }
+    busy = true
+    epoch.operation += 1
+    let version = epoch
+    defer { busy = false }
+    let blaster = try await handset.resolve()
+    try check(version)
+    var linked = device
+    linked.host = blaster.host
+    linked.handset = IRHandset(blaster: blaster, signals: handset.signals)
+    var list = savedHandsets.filter { $0.id != linked.id }
+    list.append(linked)
+    let bytes = try JSONEncoder().encode(list)
+    try accept(linked)
+    savedHandsets = list
+    defaults.set(bytes, forKey: "infraredHandsets.v1")
+    defaults.removeObject(forKey: Self.pendingOfferKey)
+  }
+
+  func locateDevices(at address: String? = nil) async throws -> [ReceiverDevice] {
     guard !busy, volumeStep == nil else { throw RemoteError("Finish the current action and search again.") }
     busy = true
     epoch.operation += 1
@@ -172,18 +204,19 @@ struct Receiver {
     defer { busy = false }
     found = []
     do {
-      return try await scanDevices(on: version)
+      return try await scanDevices(on: version, address: address)
     } catch {
       try Task.checkCancellation()
       // A search can start over on a new path while the same operation is active.
       guard epoch.operation == version.operation, epoch.path != version.path else { throw error }
-      return try await scanDevices(on: epoch)
+      return try await scanDevices(on: epoch, address: address)
     }
   }
 
-  private func scanDevices(on version: ConnectionEpoch) async throws -> [HKDevice] {
+  private func scanDevices(on version: ConnectionEpoch, address: String?) async throws -> [ReceiverDevice] {
     try check(version)
-    let devices = try await discover()
+    let devices: [ReceiverDevice]
+    if let address { devices = try await ReceiverNetwork.find(at: address) } else { devices = try await discover() }
     try check(version)
     found = devices
     foundAt = Date()
@@ -203,13 +236,13 @@ struct Receiver {
     epoch.operation += 1
     let version = epoch
     defer { busy = false }
-    let device: HKDevice?
-    if let url = candidate.descriptionURL {
-      device = try? await HarmanNetwork.describe(url)
+    let device: ReceiverDevice?
+    if candidate.descriptionURL != nil {
+      device = await ReceiverNetwork.identifyAtSavedAddress(candidate)
     } else {
       device = try await discover().first { $0.id == id }
     }
-    guard let device, device.id == id, device.model == candidate.model, await HarmanNetwork.online(device) else {
+    guard let device, device.id == id, device.model == candidate.model, device.profile == candidate.profile, await ReceiverNetwork.online(device) else {
       throw RemoteError("Your stereo didn’t answer. Turn it on and search again.")
     }
     try check(version)
@@ -231,20 +264,31 @@ struct Receiver {
         receiver?.connection = .offline
       }
     }
+    if state.device.profile == IRHandset.profile, let handset = state.device.handset {
+      let blaster = try? await handset.resolve()
+      guard version == epoch, !Task.isCancelled else { return }
+      if let blaster {
+        var current = state.device
+        current.host = blaster.host
+        current.handset = IRHandset(blaster: blaster, signals: handset.signals)
+        if current != state.device || !state.online { try? accept(current) }
+      } else { receiver?.connection = .offline }
+      return
+    }
     if state.online {
-      let online = await HarmanNetwork.online(state.device)
+      let online = await ReceiverNetwork.online(state.device)
       guard version == epoch, !Task.isCancelled else { return }
       if !online { disconnected() }
       return
     }
     guard let match = await identify(state.device, throttleDiscovery: true), version == epoch, !Task.isCancelled,
-          await HarmanNetwork.online(match), version == epoch, !Task.isCancelled else { return }
+          await ReceiverNetwork.online(match), version == epoch, !Task.isCancelled else { return }
     try? accept(match)
   }
 
-  private func identify(_ saved: HKDevice, throttleDiscovery: Bool = false) async -> HKDevice? {
+  private func identify(_ saved: ReceiverDevice, throttleDiscovery: Bool = false) async -> ReceiverDevice? {
     let version = epoch
-    if let device = await HarmanNetwork.identifyAtSavedAddress(saved) { return device }
+    if let device = await ReceiverNetwork.identifyAtSavedAddress(saved) { return device }
     guard epoch == version, !Task.isCancelled else { return nil }
     // Check the saved address on every refresh. Only a search across the LAN needs a cooldown.
     if throttleDiscovery {
@@ -274,32 +318,46 @@ struct Receiver {
 
   private func perform(_ action: String, _ value: String?, state: Receiver) async -> Bool {
     let device = state.device
-    guard let profile = HarmanCatalog.shared.profiles[device.profile] else { return false }
+    let profile = HarmanCatalog.shared.profiles[device.profile]
     epoch.operation += 1
     let version = epoch
     var message = "Command sent."
     do {
-      if action == "wake", state.irWake, let ir = blaster(for: device) {
-        if ir.kind == .itach { notify("Looking for your iTach. This can take a minute.") }
+      if device.profile == IRHandset.profile, let handset = device.handset {
+        guard handset.actions.contains(action) else { return false }
+        let blaster = try await handset.resolve()
+        try check(version)
+        try await handset.send(action, through: blaster)
+        message = "Infrared signal sent."
+      } else if action == "wake", state.irWake, let ir = blaster(for: device) {
+        if ir.kind == .itach { notify("Looking for your Global Caché blaster. This can take a minute.") }
         let current = try await DirectInfrared.resolve(ir)
         try check(version)
         try await DirectInfrared.operate(current, send: true)
         message = "Infrared On signal sent."
-      } else if action == "wake", let key = profile.keys["wake"] {
+      } else if let api = NetworkAudioAPI(rawValue: device.profile) {
+        let target = state.online ? device : await identify(device)
+        try check(version)
+        guard let target else { throw RemoteError("Couldn’t find this stereo on Wi-Fi.") }
+        try await api.send(action, value: value, to: target)
+        try check(version)
+        if action == "source" { receiver?.lastSource = value }
+      } else if action == "wake", let profile, let key = profile.keys["wake"] {
         // A sleeping receiver may answer its descriptor before it answers a heartbeat.
         // Reidentify an offline target before sending to a potentially reassigned address.
         let target = state.online ? device : await identify(device)
         try check(version)
         guard let target else { throw RemoteError("Couldn’t find this receiver on Wi-Fi to send Power on.") }
-        _ = try await HarmanNetwork.transmit(target, packets: [profile.packet(key)])
+        _ = try await ReceiverNetwork.transmit(target, packets: [profile.packet(key)])
         message = "Power on sent over Wi-Fi. Check the receiver."
       } else if action == "harman" || action == "set-mode" {
-        guard state.actions.contains("harman"), let key = profile.keys["harman"] else { return false }
+        guard let profile, state.actions.contains("harman"), let key = profile.keys["harman"] else { return false }
         let target = value.flatMap(HarmanVolume.Mode.init(rawValue:))
         guard action != "set-mode" || target != nil else { return false }
         message = try await changeHarmanVolume(to: action == "set-mode" ? target : nil, state: state,
                                                packet: profile.packet(key), version: version)
       } else {
+        guard let profile else { return false }
         var packets: [Data]
         if action == "source", let source = state.sources.first(where: { $0.id == value }), let wire = source.wire {
           packets = [profile.packet("source-selection", value: wire, zone: source.zone ?? "Main Zone")]
@@ -313,7 +371,7 @@ struct Receiver {
           let name = ["mute-on": "Mute", "mute-off": "Unmute", "ok": "OK"][action] ?? action.capitalized
           message = name + " sent."
         } else { return false }
-        _ = try await HarmanNetwork.transmit(device, packets: packets)
+        _ = try await ReceiverNetwork.transmit(device, packets: packets)
         try check(version)
         if action == "source" { receiver?.lastSource = value }
       }
@@ -361,7 +419,7 @@ struct Receiver {
       pending.save(for: id, in: defaults)
       do {
         defer { nextHarmanPress = .now.advanced(by: Self.harmanPressInterval) }
-        _ = try await HarmanNetwork.transmit(state.device, packets: [packet])
+        _ = try await ReceiverNetwork.transmit(state.device, packets: [packet])
         try check(version)
       } catch {
         Diagnostics.report(error, during: .command, model: state.model)
@@ -395,7 +453,6 @@ struct Receiver {
     do {
       var choice: LocalBlaster
       if action == "search" || action == "itach" {
-        guard action != "itach" || method == .hk37xx else { throw RemoteError("Choose a BroadLink RM to learn Power On.") }
         receiver?.infrared = InfraredStatus(receiverId: receiverId, phase: "searching")
         let devices = try await discoverBlasters(action == "itach", method == .learnOn)
         try check(version)
@@ -411,13 +468,13 @@ struct Receiver {
         choice = candidate
       } else { throw RemoteError("Find your blaster again.") }
       if method == .learnOn {
-        guard choice.kind == .broadlink else { throw RemoteError("Choose a BroadLink RM to learn Power On.") }
+        guard choice.canLearnPowerOn else { throw RemoteError("Choose a blaster that can learn infrared signals.") }
         if action != "learn" {
           receiver?.infrared = InfraredStatus(receiverId: receiverId, phase: "readyToLearn", devices: [choice])
           return
         }
         receiver?.infrared = InfraredStatus(receiverId: receiverId, phase: "preparing")
-        choice.learnedOn = try await BroadLink.learnPowerOn(choice) {
+        choice.learnedOn = try await DirectInfrared.learnSignal(choice) {
           Task { @MainActor in
             guard self.epoch == version, self.receiver?.infrared?.phase == "preparing" else { return }
             self.receiver?.infrared = InfraredStatus(receiverId: receiverId, phase: "learning")

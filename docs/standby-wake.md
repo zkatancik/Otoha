@@ -13,7 +13,7 @@ Harman’s EU service manual also lists Bluetooth audio as a way to wake the HK 
 
 ## AV receivers
 
-Otoha offers optional blaster setup after connecting an AVR 170/1700, 370/3700 or 151S/1510S, including their catalogued aliases. These families have reported standby disconnections and handset On buttons. The receiver’s original handset teaches a BroadLink RM the command for that unit. The offer is hidden on other AVRs where the evidence for loss of Wi-Fi remote power-on is inconclusive. [AVR 170 handset][170] · [AVR 370 handset][270] · [AVR 151S handset][151s-handset] When a manual describes the Harman Remote app turning on a network-connected AVR, it does not identify which power states continue accepting that command. Starting audio playback is a separate operation that can switch the source.
+Otoha offers optional blaster setup after connecting an AVR 170/1700, 370/3700 or 151S/1510S, including their catalogued aliases. These families have reported standby disconnections and handset On buttons. Teach the unit’s discrete On command from its original handset to a BroadLink RM, IRKit, a local-API Nature Remo, or a supported Global Caché learner in the multicast build. [Compatible blasters](infrared-wake.md) The offer is hidden on other AVRs where the evidence for loss of Wi-Fi remote power-on is inconclusive. [AVR 170 handset][170] · [AVR 370 handset][270] · [AVR 151S handset][151s-handset] When a manual describes the Harman Remote app turning on a network-connected AVR, it does not identify which power states continue accepting that command. Starting audio playback is a separate operation that can switch the source.
 
 | Models | Documented wake behavior |
 | --- | --- |

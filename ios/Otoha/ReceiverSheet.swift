@@ -9,9 +9,12 @@ struct ReceiverSheet: View {
   @EnvironmentObject private var remote: Remote
   @Environment(\.dismiss) private var dismiss
   @State private var hasSearched = false
+  @State private var teachingHandset = false
+  @State private var savedNewHandset = false
   @State private var findingReceiver = false
+  @State private var address = ""
   @State private var receiverMessage = ""
-  @State private var devices: [HKDevice] = []
+  @State private var devices: [ReceiverDevice] = []
   @State private var selectedDeviceID: String?
   @State private var working = false
   @State private var selectedInputs: Set<String>
@@ -78,6 +81,14 @@ struct ReceiverSheet: View {
       if panel == .infraredOffer && linked == true {
         remote.notify("IR blaster connected for Power On.")
         dismiss()
+      }
+    }
+    .sheet(isPresented: $teachingHandset, onDismiss: {
+      if savedNewHandset { dismiss() }
+    }) {
+      IRHandsetSetup { device in
+        try await remote.linkHandset(device)
+        savedNewHandset = true
       }
     }
     .interactiveDismissDisabled(working || panel == .infraredOffer)
@@ -152,11 +163,11 @@ struct ReceiverSheet: View {
         if remote.canWake {
           actionRow(
             "Power on",
-            remote.receiver?.irWake == true ? "Infrared blaster" : "Try network wake",
+            remote.receiver?.irWake == true || remote.receiver?.device.handset != nil ? "Infrared blaster" : "Try network wake",
             "power", "wake")
         }
-        actionRow("Standby", nil, "moon", "standby")
-        if remote.receiver?.speaker != true {
+        if remote.receiver?.actions.contains("standby") == true { actionRow("Standby", nil, "moon", "standby") }
+        if remote.receiver?.actions.contains("sleep") == true {
           actionRow("Sleep timer", "Advance the receiver timer", "timer", "sleep")
         }
       }
@@ -337,6 +348,29 @@ struct ReceiverSheet: View {
         Button("Search again", systemImage: "arrow.clockwise") { Task { await locate() } }
           .frame(minHeight: 44).disabled(working || remote.busy)
       }
+      if !remote.savedHandsets.isEmpty {
+        DisclosureGroup("Saved infrared stereos") {
+          ForEach(remote.savedHandsets) { handset in
+            Button(remote.displayName(for: handset)) {
+              Task {
+                do { try await remote.linkHandset(handset); dismiss() }
+                catch { receiverMessage = error.localizedDescription }
+              }
+            }.frame(minHeight: 44)
+          }
+        }.disabled(working || remote.busy)
+      }
+      Button("Teach an infrared remote", systemImage: "wave.3.right") { teachingHandset = true }
+        .frame(minHeight: 44).disabled(working || remote.busy)
+      NavigationLink("Supported devices") { CompatibilityView() }
+      DisclosureGroup("Find by IP address") {
+        HStack {
+          TextField("IPv4 address or device description URL", text: $address)
+            .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+          Button("Find") { Task { await locate(at: address) } }
+            .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
+        }.frame(minHeight: 44)
+      }.disabled(working || remote.busy)
     }
   }
 
@@ -356,7 +390,7 @@ struct ReceiverSheet: View {
     }
   }
 
-  private func locate() async {
+  private func locate(at address: String? = nil) async {
     guard !findingReceiver, !working else { return }
     hasSearched = true
     findingReceiver = true
@@ -365,7 +399,7 @@ struct ReceiverSheet: View {
     receiverMessage = ""
     defer { findingReceiver = false }
     do {
-      devices = try await remote.locateDevices()
+      devices = try await remote.locateDevices(at: address)
       if UIAccessibility.isVoiceOverRunning {
         let summary = devices.isEmpty ? "No stereos found." : "Choose a stereo from the results."
         UIAccessibility.post(notification: .announcement, argument: summary)
@@ -515,22 +549,22 @@ private struct InfraredSettings: View {
       if learning {
         PreparationRow(
           symbol: "power", title: "Have the original remote ready",
-          detail: "Your BroadLink RM will learn the Power On button.")
+          detail: "The blaster will learn the signal from a dedicated On button.")
       }
       DisclosureGroup("Compatible blasters and setup tips") {
         VStack(alignment: .leading, spacing: 8) {
           Text("For a BroadLink RM, turn off Lock device in the BroadLink app.")
           if !learning {
             Text(
-              "IRKit, a Nature Remo with local control, and Tasmota IR with Bonjour, local HTTP access and an IRsend pin also work."
+              "IRKit, local Nature Remo, configured Tasmota IR and ESPHome emitters can also send the built-in On signal."
             )
           }
         }.font(.subheadline).padding(.vertical, 8)
       }
       SetupAction(title: "Find a blaster", symbol: "magnifyingglass") { submit("search") }
-      if !learning && LocalDiscovery.usesAnnouncements {
-        Button("Find a Global Caché iTach or Flex") { submit("itach") }.frame(minHeight: 44)
-        Text("An iTach announces itself about once a minute.").font(.footnote)
+      if LocalDiscovery.usesAnnouncements {
+        Button("Find Global Caché IR hardware") { submit("itach") }.frame(minHeight: 44)
+        Text("Discovery can take about a minute.").font(.footnote)
       }
     }
   }

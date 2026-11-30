@@ -15,6 +15,14 @@
 		<key>NSExtensionPointIdentifier</key>
 		<string>com.apple.widgetkit-extension</string>
 	</dict>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_irkit._tcp</string>
+		<string>_remo._tcp</string>
+		<string>_musc._tcp</string>
+		<string>_musp._tcp</string>
+		<string>_soundtouch._tcp</string>
+	</array>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSExceptionDomains</key>

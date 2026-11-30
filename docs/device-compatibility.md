@@ -1,4 +1,22 @@
-# Harman Kardon network remote compatibility
+# Receiver protocol and model verification
+
+For customers and support, the [complete searchable device list](supported-devices.md) covers network audio families, infrared-only stereos and IR blasters. This page records findings for the Harman Kardon, Yamaha and Denon/Marantz receiver interfaces.
+
+Otoha identifies Yamaha MusicCast, Denon, and Marantz devices by querying their local control APIs. The remote uses the inputs and controls reported for the main zone. Volume, mute, input selection, and main-zone power are available when supported. Volume and mute also work from Control Center. The integrations have been exercised with protocol fixtures. Physical verification on these families is pending.
+
+| Family | What your device needs |
+| --- | --- |
+| Yamaha MusicCast receivers, streaming amps, and speakers | Yamaha Extended Control v1 with a main zone. Otoha reads the zone’s supported functions and input list. Older firmware uses the reported volume range and the current level for one-step adjustments. [Yamaha Extended Control specification](https://forum.iobroker.net/assets/uploads/files/1540_yxc_api_spec_basic.pdf) |
+| Denon and Marantz network receivers | A local HTTP control interface with a main zone in `/goform/Deviceinfo.xml`. Otoha recognizes the main zone’s power, volume, mute, and supported input commands. Denon AVR-X and Marantz NR/SR are example families with published device responses. [Denon/Marantz device captures](https://github.com/ol-iver/denonavr/tree/main/tests/xml) |
+| Harman Kardon | The catalog below covers HK stereo receivers, AVR and BDS families, and the Wi-Fi Aura and Onyx speakers. |
+
+Otoha recognized 20 distinct model names across 22 published Denon/Marantz device descriptions, including the Denon DRA-N4, AVR-X1100W, and AVC-X3700H, and the Marantz M-CR510, NR1609, and SR6012. Six older captures, including the AVR-1912 and M-CR603, returned an HTML page at the device-information endpoint and could not be identified through this API. This check covers identity and available controls. [Device responses used for verification](https://github.com/ol-iver/denonavr/tree/a8209c44f036661b2ec3e908510464f7904263a2/tests/xml)
+
+A recorded MusicCast capabilities response exposed 28 main-zone inputs and a separate second zone. Otoha’s IP lookup loaded all 28 main-zone inputs from that response. [Owner’s MusicCast capture](https://forum.iobroker.net/topic/6309/neuer-adapter-yamaha-musiccast/69?lang=en-GB&page=9)
+
+Power on the unit for initial setup. If it is missing from the results, choose **Find by IP address** and enter the IPv4 address from its network settings. If the device uses a custom HTTP port, enter it as `192.168.1.20:8081`. For network wake, enable **Network Standby** on Yamaha or set **Network Control** to **Always On** on Denon/Marantz where the setting is available. Multiroom grouping, additional zones, and music-service browsing are outside the current controls. [Denon/Marantz network settings](https://support.unfoldedcircle.com/hc/en-us/articles/19480446994844-Denon-Marantz-AVR-integration)
+
+## Harman Kardon network remote compatibility
 
 Research checked November 22, 2026. The best-documented market includes the HK 3700/3770 stereo receivers, 18 AVR model designations, ten BDS receiver designations sold in multiple speaker packages, and the Wi-Fi editions of Aura and Onyx. They share a family of XML commands on TCP 10025. The request target, XML element and usable controls depend on the product. Harman published an app compatibility list. Public hardware evidence covers a subset, and firmware and regional bundles leave the worldwide inventory open. [Harman’s Android listing][play] · [Harman’s iOS listing and version history][apple] · [HKAPI tested devices][hkapi] · [Signed Android application][app]
 

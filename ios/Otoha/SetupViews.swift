@@ -84,6 +84,8 @@ struct PreparationRow: View {
 
 struct SetupWelcome: View {
   let search: () -> Void
+  @EnvironmentObject private var remote: Remote
+  @State private var teachingHandset = false
   @State private var modelState = ModelState.loading
   @State private var rear = false
 
@@ -98,7 +100,8 @@ struct SetupWelcome: View {
               .font(.subheadline.weight(.medium)).frame(minHeight: 44)
           }
           SetupProgress(step: 0)
-          SetupTitle(title: "Connect your stereo.")
+          SetupTitle(title: "Connect your stereo.", detail: "Find a player on your home network or teach Otoha the buttons on its infrared remote.")
+          NavigationLink("Supported devices") { CompatibilityView() }
           VStack(spacing: 0) {
             HardwareGuide(state: $modelState, rear: rear)
               .frame(height: min(235, max(130, area.size.height * 0.25)))
@@ -132,7 +135,12 @@ struct SetupWelcome: View {
     .safeAreaInset(edge: .bottom) {
       SetupFooter {
         SetupAction(title: "Find my stereo", symbol: "antenna.radiowaves.left.and.right", action: search)
+        Button("Teach an infrared remote") { teachingHandset = true }
+          .frame(minHeight: 44)
       }
+    }
+    .sheet(isPresented: $teachingHandset) {
+      IRHandsetSetup { device in try await remote.linkHandset(device) }
     }
   }
 }

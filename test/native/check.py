@@ -1,6 +1,7 @@
 """Exercise the actual Swift remote against fixtures bound only to this computer's LAN address."""
 import http.server
 import json
+import os
 from pathlib import Path
 import shutil
 import socket
@@ -14,6 +15,7 @@ import time
 from urllib.parse import parse_qs, urlsplit
 
 root = Path(__file__).resolve().parents[2]
+subprocess.run([sys.executable, str(root / "scripts/device_directory.py"), "--check"], check=True)
 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
     route.connect(("239.255.255.250", 1900))
     host = route.getsockname()[0]
@@ -194,8 +196,9 @@ def check_pulse_times(emitter, counts, tick_us, expected_us):
 
 
 with tempfile.TemporaryDirectory() as folder, http.server.ThreadingHTTPServer((host, 0), Descriptor) as web, \
-        TCPFixture((host, 10025), Receiver) as stereo, RMFixture(0x2737, "001122334455") as mini, \
+        TCPFixture((host, 0), Receiver) as stereo, RMFixture(0x2737, "001122334455") as mini, \
         RMFixture(0x51da, "0123456789ab") as rm4, TCPFixture((host, 0), ITach) as itach:
+    os.environ["OTOHA_FIXTURE_HARMAN_PORT"] = str(stereo.server_address[1])
     power_state = Path(folder) / "power-state"
     power_state.write_text("on")
     stereo.power_state = web.power_state = power_state
@@ -210,14 +213,23 @@ with tempfile.TemporaryDirectory() as folder, http.server.ThreadingHTTPServer((h
     itach.commands = []
     for server in (web, stereo, mini, rm4, itach):
         threading.Thread(target=server.serve_forever, daemon=True).start()
-    files = ["Diagnostics", "HarmanProtocol", "HarmanNetwork", "LocalNetwork", "BroadLink", "LocalInfrared", "Remote", "FrontPage"]
+    files = ["Diagnostics", "HarmanProtocol", "HarmanNetwork", "NetworkAudio", "BluOSPlayer", "UPnPPlayer", "ISCPReceiver", "SoundTouchPlayer", "HEOSPlayer", "LocalNetwork", "BroadLink", "LocalInfrared", "IRHandset", "Remote", "FrontPage"]
     binary = Path(folder) / "check"
     shutil.copy(root / "ios/Otoha/receiver-profiles.json", folder)
-    subprocess.run(["xcrun", "swiftc", "-o", str(binary), *[str(root / f"ios/Otoha/{name}.swift") for name in files],
+    subprocess.run(["xcrun", "swiftc", "-DOTOHA_TEST_FIXTURES", "-o", str(binary), *[str(root / f"ios/Otoha/{name}.swift") for name in files],
                     str(root / "ios/OtohaControls/StereoVolumeCommand.swift"),
-                    str(Path(__file__).with_name("DirectRemoteCheck.swift"))], check=True)
+                    *[str(Path(__file__).with_name(f)) for f in ["ISCPReceiverCheck.swift", "SoundTouchCheck.swift", "PlayerCheck.swift", "HEOSPlayerCheck.swift"]],
+                    str(Path(__file__).with_name("DirectRemoteCheck.swift")),
+                    str(Path(__file__).with_name("InfraredExpansionCheck.swift"))], check=True)
     subprocess.run([str(binary), host, str(web.server_port), str(mini.server_address[1]), str(rm4.server_address[1]),
                     str(power_state), str(itach.server_address[1])], check=True, timeout=45)
+    import infrared_expansion
+    infrared_expansion.verify(binary, host, RMFixture)
+    import network_audio
+    network_audio.verify(binary, host)
+    import iscp_fixture, soundtouch_fixture, player_fixture, heos_fixture
+    for fixture in [iscp_fixture, soundtouch_fixture, player_fixture, heos_fixture]:
+        fixture.verify(binary, host)
     cycle = [("harman_volume", "")]
     assert frames == ([("volume-up", ""), ("volume-down", ""), ("mute-toggle", ""), ("mute-on", ""),
                        ("volume-up", ""), ("source-selection", "USB"), ("source-selection", "iPod")] +

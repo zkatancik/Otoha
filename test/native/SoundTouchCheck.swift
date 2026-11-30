@@ -1,0 +1,38 @@
+import Foundation
+
+enum SoundTouchCheck {
+  @MainActor static func run(_ url: URL) async throws {
+    let suite = "Otoha.SoundTouch." + UUID().uuidString
+    let defaults = UserDefaults(suiteName: suite)!
+    let shared = UserDefaults(suiteName: suite + ".controls")!
+    defer {
+      defaults.removePersistentDomain(forName: suite)
+      shared.removePersistentDomain(forName: suite + ".controls")
+    }
+    let remote = Remote(defaults: defaults, controlDefaults: shared, discover: { [] })
+    let results = try await remote.locateDevices(at: "\(url.host!):\(url.port!)")
+    precondition(results.count == 1)
+    let player = results[0]
+    precondition(player.id == "soundTouch.001122334455" && player.model == "SoundTouch 10" && player.name == "Kitchen")
+    try await remote.linkDevice(player.id)
+    precondition(remote.receiver?.online == true)
+    precondition(remote.receiver?.sources.map(\.id) == ["AUX:AUX", "BLUETOOTH:"])
+    for action in ["louder", "standby", "standby", "wake", "wake"] {
+      let sent = await remote.send(action)
+      precondition(sent)
+    }
+    try await StereoVolumeCommand.down.send(using: shared, discover: { fatalError("Expected saved identity") })
+    try await StereoVolumeCommand.mute.send(using: shared, discover: { [] })
+    let selected = await remote.send("source", "AUX:AUX")
+    precondition(selected)
+    let disabled = await remote.send("source", "PRODUCT:TV")
+    precondition(!disabled)
+    let rejected = await remote.send("source", "BLUETOOTH:")
+    precondition(!rejected && remote.receiver?.lastSource == "AUX:AUX")
+    _ = try await LocalHTTP.fetch(URLRequest(url: url.deletingLastPathComponent().appendingPathComponent("fixture/replaced")))
+    do {
+      try await StereoVolumeCommand.up.send(using: shared, discover: { [] })
+      fatalError("Accepted a reassigned address")
+    } catch is RemoteError {}
+  }
+}

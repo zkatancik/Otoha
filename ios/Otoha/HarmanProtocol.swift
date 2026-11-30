@@ -10,11 +10,16 @@ struct RemoteError: LocalizedError {
   var errorDescription: String? { message }
 }
 
-struct HKDevice: Codable, Identifiable, Equatable {
-  let id, host, model, name, profile: String
+struct ReceiverDevice: Codable, Identifiable, Equatable {
+  let id: String
+  var host: String
+  let model, name, profile: String
   var descriptionURL: URL?
   var renderer: URL?
   var advertised: Bool?
+  var networkControls: NetworkAudioControls?
+  var upnpServices: UPnPPlayer.Services?
+  var handset: IRHandset?
 
   var defaultDisplayName: String {
     let label = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -39,11 +44,11 @@ enum LinkedStereo {
   static let key = "directReceiver.v1"
   static var controlDefaults: UserDefaults? { UserDefaults(suiteName: "group.com.zkatancik.otoha") }
 
-  static func device(in defaults: UserDefaults?) -> HKDevice? {
-    defaults?.data(forKey: key).flatMap { try? JSONDecoder().decode(HKDevice.self, from: $0) }
+  static func device(in defaults: UserDefaults?) -> ReceiverDevice? {
+    defaults?.data(forKey: key).flatMap { try? JSONDecoder().decode(ReceiverDevice.self, from: $0) }
   }
 
-  static func share(_ device: HKDevice?, with defaults: UserDefaults?) {
+  static func share(_ device: ReceiverDevice?, with defaults: UserDefaults?) {
     guard let defaults, device != self.device(in: defaults) else { return }
     if let device {
       defaults.set(try? JSONEncoder().encode(device), forKey: key)
@@ -95,7 +100,7 @@ struct HarmanVolume {
   }
 }
 
-struct ReceiverInput: Codable {
+struct ReceiverInput: Codable, Equatable {
   let id, name, detail: String
   var wire: String?
   var zone: String?

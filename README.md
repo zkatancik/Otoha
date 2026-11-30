@@ -1,6 +1,6 @@
 # Otoha Remote
 
-Otoha Remote turns your iPhone into a Wi-Fi remote for a compatible Harman Kardon receiver or speaker. [Check your stereo model](docs/device-compatibility.md).
+Otoha Remote controls network stereos, receivers, powered speakers and streamers from an iPhone. It also learns volume, mute and optional power buttons from an original infrared handset through a compatible blaster. Look up your model, available controls, evidence and setup requirements in **Supported devices** in the app or in the [customer device directory](docs/supported-devices.md).
 
 ![The HK 3770 remote with Phono selected, playback controls, and a half-row placement preview beside Sound mode](design/remote-preview.jpg)
 
@@ -13,7 +13,11 @@ Otoha Remote turns your iPhone into a Wi-Fi remote for a compatible Harman Kardo
 3. Select your stereo by name and tap **Connect to stereo**. Otoha checks that it answers. On eligible models, choose **Connect an IR blaster** for optional standby wake or **Continue without a blaster**.
 4. Your remote opens with the recommended controls ready to arrange. Tap **Done** to start using it.
 
-Otoha remembers your stereo. To switch, open **Remote options (•••) → Settings → Search for devices**, select a device, and tap **Connect to stereo**. If it’s missing, check that it’s on, join the same home Wi-Fi, and allow Otoha Remote under **Settings → Privacy & Security → Local Network** on your iPhone.
+Otoha remembers your stereo. To switch, open **Remote options (•••) → Settings → Search for devices**, select a device, and tap **Connect to stereo**. If discovery misses it, choose **Find by IP address** and enter the IPv4 address from the stereo’s network settings. Check that it’s on, join the same home Wi-Fi, and allow Otoha Remote under **Settings → Privacy & Security → Local Network** on your iPhone.
+
+## Stereos with an infrared remote
+
+Choose **Teach an infrared remote** on the setup screen, name the stereo, and select a supported learning blaster. Teach Volume Up, Volume Down and Mute. Add Power On and Standby if the handset has separate buttons for them. Point the blaster at the stereo during use. You can keep several learned stereos and switch between them in device search. [Infrared setup and blaster compatibility](docs/infrared-wake.md)
 
 ## Optional infrared wake
 
@@ -68,9 +72,9 @@ Apple enables production codes once the app is **Ready for Distribution** and th
 
 The iOS target requires iOS 17 or later and builds with Xcode 27.1 or newer. For a computer-free installation, distribute the signed iPhone app through TestFlight or the App Store. This source checkout does not provide a public install link.
 
-The standard build uses local, individually addressed SSDP discovery requests and BroadLink discovery on home networks of up to 1,022 hosts per subnet. Local Network permission is sufficient. Each receiver must identify itself and answer its control connection before the phone saves it. Each phone keeps its own linked stereo and settings.
+The standard build uses Bonjour for supported players and blasters, plus individually addressed discovery for SSDP, eISCP and BroadLink on home networks of up to 1,022 hosts per subnet. Local Network permission is sufficient. Each receiver must identify itself and answer its control connection before the phone saves it. Each phone keeps its own linked stereo and settings.
 
-For larger networks, receivers that only send multicast announcements, and Global Caché iTach discovery, build with `-xcconfig ios/Multicast.xcconfig`. This enables multicast SSDP, BroadLink broadcast discovery, and iTach beacons. Apple must grant the signing team Multicast Networking for that configuration. [Apple’s local networking requirements](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)
+For larger networks, receivers that only send multicast announcements, and Global Caché blaster discovery, build with `-xcconfig ios/Multicast.xcconfig`. This enables multicast SSDP, broadcast discovery and Global Caché beacons. Apple must grant the signing team Multicast Networking for that configuration. [Apple’s local networking requirements](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)
 
 See [production diagnostics and patch releases](docs/production-diagnostics.md) for error reporting, incident investigation and App Store updates.
 

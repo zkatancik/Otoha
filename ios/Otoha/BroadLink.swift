@@ -14,11 +14,17 @@ enum BroadLink {
     }
     add("RM mini 3", false, [0x2737,0x27b7,0x27c2,0x27c7,0x27cc,0x27cd,0x27d0,0x27d1,0x27d3,0x27dc,0x27de])
     add("RM mini", false, [0x278f])
-    add("RM pro", false, [0x2712,0x272a,0x273d,0x277c,0x2783,0x2787,0x278b,0x2797,0x279d,0x27a1,0x27a6,0x27a9,0x27c3])
+    add("RM pro/pro+", false, [0x2712])
+    add("RM pro", false, [0x272a,0x273d,0x2787])
+    add("RM home", false, [0x277c,0x2783])
+    add("RM plus", false, [0x278b,0x27a1,0x27a6])
+    add("RM pro+", false, [0x2797,0x279d,0x27a9,0x27c3])
     add("RM mini 3", true, [0x5f36,0x6507,0x6508])
-    add("RM4 mini", true, [0x51da,0x520c,0x520d,0x5216,0x6070,0x610e,0x62bc,0x6364,0x648d,0x653a])
-    add("RM4C mini", true, [0x521c,0x610f,0x62be,0x6539])
-    add("RM4 TV mate", true, [0x5209,0x5211,0x5212])
+    add("RM4 mini", true, [0x51da,0x520c,0x5216,0x521c,0x610e,0x62bc,0x648d,0x653a])
+    add("RM4C mini", true, [0x520d,0x6070,0x610f,0x62be,0x6539])
+    add("RM4 TV mate", true, [0x5209,0x5212])
+    add("RM4C mate", true, [0x5211])
+    add("RM4S", true, [0x6364])
     add("RM4 pro", true, [0x520b,0x5213,0x6026,0x61a2,0x649b,0x653c])
     add("RM4C pro", true, [0x5218,0x6184])
     return result
@@ -134,6 +140,17 @@ enum BroadLink {
     }
   }
 
+  static func identifyAtSavedAddress(_ selected: LocalBlaster) async throws -> LocalBlaster? {
+    try await localNetworkTask {
+      guard let iface = HomeInterface.all.first(where: { $0.contains(selected.host) }) else { return nil }
+      let socket = try LocalSocket(type: SOCK_DGRAM, interface: iface)
+      try socket.bind(iface.host)
+      let reply = try exchange(socket, selected, hello(iface, socket.port))
+      guard let current = device(reply), current.id == selected.id else { return nil }
+      return current
+    }
+  }
+
   private static func open(_ selected: LocalBlaster) throws -> Session {
     guard let iface = HomeInterface.all.first(where: { $0.contains(selected.host) }) else { throw RemoteError("Join your home Wi-Fi.") }
     let socket = try LocalSocket(type: SOCK_DGRAM, interface: iface)
@@ -169,7 +186,7 @@ enum BroadLink {
     return (8...4100).contains(signal.count) && header[0] == 0x26 && word(header, 2) == signal.count - 4
   }
 
-  static func learnPowerOn(_ selected: LocalBlaster, listening: @escaping @Sendable () -> Void) async throws -> Data {
+  static func learnSignal(_ selected: LocalBlaster, listening: @escaping @Sendable () -> Void) async throws -> Data {
     try await localNetworkTask {
       let session = try open(selected)
       try Task.checkCancellation()
@@ -192,7 +209,7 @@ enum BroadLink {
         let end = offset + 4 + size
         guard end <= reply.count, !session.extended || end <= word(reply, 0) + 2,
               validLearnedSignal(Data(reply[offset..<end])) else {
-          throw RemoteError("Unexpected infrared signal. Try the receiver’s Power On button again.")
+          throw RemoteError("Unexpected infrared signal. Aim the handset at the blaster and press the requested button again.")
         }
         return Data(reply[offset..<end])
       }

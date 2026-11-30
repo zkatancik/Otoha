@@ -120,6 +120,10 @@
 	</dict>
 	<key>NSBonjourServices</key>
 	<array>
+		<string>_musc._tcp</string>
+		<string>_musp._tcp</string>
+		<string>_soundtouch._tcp</string>
+		<string>_otoha-ir._tcp</string>
 		<string>_irkit._tcp</string>
 		<string>_remo._tcp</string>
 		<string>_http._tcp</string>

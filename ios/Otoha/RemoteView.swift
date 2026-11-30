@@ -171,7 +171,7 @@ struct RemoteView: View {
       guard scene == .active else { return }
       while !Task.isCancelled {
         await remote.refresh()
-        try? await Task.sleep(for: .seconds(5))
+        try? await Task.sleep(for: .seconds(remote.receiver?.device.profile == "bluos" ? 30 : 5))
       }
     }
   }
@@ -211,7 +211,9 @@ struct RemoteView: View {
         Button("Customize remote", systemImage: "slider.horizontal.3", action: editLayout)
         Button("Settings", systemImage: "gearshape") { panel = .connection }
         Divider()
-        Button("Power", systemImage: "power") { panel = .power }
+        if device.actions.contains("standby") || remote.canWake {
+          Button("Power", systemImage: "power") { panel = .power }
+        }
         let pinned = arrangement.quickInputs(for: device)
         if !pinned.isEmpty {
           Menu("Quick inputs", systemImage: "cable.connector") {
@@ -547,7 +549,7 @@ struct RemoteView: View {
 
   private func volumeConsole(_ device: Receiver) -> some View {
     VolumeConsole(editLayout: editLayout, requested: device.speaker ? Int(speakerLevel) : nil,
-                  enabled: canControl && scene == .active && panel == nil && !editing,
+                  enabled: canControl && (device.speaker || device.actions.contains("louder")) && scene == .active && panel == nil && !editing,
                   seek: device.speaker ? { speakerLevel = Double($0) } : nil,
                   apply: device.speaker ? {
                     Task { await remote.send("speaker-volume", String(Int(speakerLevel))) }
@@ -569,7 +571,7 @@ struct RemoteView: View {
         }.buttonStyle(PanelKeyStyle()).accessibilityLabel("Mute options").disabled(!canControl)
       } else {
         Button { Task { await remote.send("mute") } } label: { muteKey }
-          .buttonStyle(PanelKeyStyle()).accessibilityLabel("Mute").disabled(!canControl)
+          .buttonStyle(PanelKeyStyle()).accessibilityLabel("Mute").disabled(!canControl || !device.actions.contains("mute"))
       }
     }
   }

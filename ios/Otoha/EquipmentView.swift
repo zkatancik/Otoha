@@ -126,6 +126,7 @@ struct ConnectionPlate: View {
           Text(name).font(.headline)
           if name != receiver.model { Text(receiver.model).font(.caption) }
           ConnectionLabel(connection: receiver.connection, showsStatusLight: true).font(.subheadline)
+          if receiver.device.handset != nil { Text("Infrared via " + (receiver.device.handset?.blaster.label ?? "blaster")).font(.caption) }
           Text(receiver.device.host).font(.caption.monospaced()).textSelection(.enabled)
         }
         Spacer(minLength: 0)

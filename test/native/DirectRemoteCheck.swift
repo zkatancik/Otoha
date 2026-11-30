@@ -66,13 +66,91 @@ import Foundation
     precondition(phone.pages(for: original, available: speakerControls).map(\.widgets) == [speakerControls])
   }
 
+  @MainActor private static func verifyNetworkAudio(url: URL, brand: String) async throws {
+    let suite = "OtohaAudioTest." + UUID().uuidString
+    let defaults = UserDefaults(suiteName: suite)!
+    let shared = UserDefaults(suiteName: suite + ".controls")!
+    defer {
+      defaults.removePersistentDomain(forName: suite)
+      shared.removePersistentDomain(forName: suite + ".controls")
+    }
+    let packet = Datagram(host: url.host!, port: 1900, bytes: Data("HTTP/1.1 200 OK\r\nLOCATION: \(url)\r\n\r\n".utf8))
+    let remote = Remote(defaults: defaults, controlDefaults: shared, discover: {
+      guard let (location, _) = ReceiverNetwork.advertisement(packet) else { fatalError("Missing descriptor") }
+      return [try await ReceiverNetwork.describe(location)]
+    })
+    let devices = try await remote.locateDevices()
+    let device = devices[0]
+    precondition(device.name == "Listening room")
+    let manual = try await remote.locateDevices(at: "\(url.host!):\(url.port!)")
+    precondition(manual.map(\.id) == [device.id])
+    do {
+      _ = try await ReceiverNetwork.find(at: "example.org:80")
+      fatalError("Only LAN addresses should be accepted.")
+    } catch is RemoteError {}
+    try await remote.linkDevice(device.id)
+    let yamaha = brand.hasPrefix("Yamaha")
+    let state = remote.receiver!
+    precondition(state.online && state.infrared == nil && !remote.hasPendingInfraredOffer)
+    precondition(Set(RemoteModule.available(for: state)) == [.volume, .power, .inputs])
+    precondition(state.sources.map(\.id) == (yamaha ? ["hdmi1", "phono"] : ["sat/cbl"]))
+    if !yamaha { precondition(state.sources[0].name == "TV Box") }
+    let invalid = await remote.send("source", "usb")
+    precondition(!invalid)
+    let selected = await remote.send("source", state.sources[0].id)
+    precondition(selected && remote.receiver?.lastSource == state.sources[0].id)
+    if yamaha {
+      let rejected = await remote.send("source", "phono")
+      precondition(!rejected && remote.receiver?.lastSource == "hdmi1")
+    }
+    for action in ["standby", "wake", "louder"] {
+      let sent = await remote.send(action)
+      precondition(sent)
+    }
+    let reopened = Remote(defaults: defaults, controlDefaults: shared, discover: { [] })
+    await reopened.refresh()
+    precondition(reopened.receiver?.online == true && reopened.receiver?.sources == state.sources)
+    for command in [StereoVolumeCommand.down, .mute, .mute] {
+      try await command.send(using: shared, discover: { fatalError("Should reidentify at saved address") })
+    }
+    _ = try await LocalHTTP.fetch(URLRequest(url: url.deletingLastPathComponent().appendingPathComponent("replace")))
+    do {
+      try await StereoVolumeCommand.up.send(using: shared, discover: { [] })
+      fatalError("A reassigned IP must never receive a volume command.")
+    } catch is RemoteError {}
+  }
+
   @MainActor static func main() async throws {
+    if CommandLine.arguments[1] == "--ir-expansion" {
+      try await InfraredExpansionCheck.run(CommandLine.arguments.dropFirst(2))
+      return
+    }
     let sensitive = "Living Room 192.168.1.10"
     precondition(Diagnostics.reason(for: RemoteError(sensitive)) == nil)
     precondition(Diagnostics.reason(for: RemoteError(sensitive, diagnosticCode: "protocol.invalid")) == "protocol.invalid")
     precondition(Diagnostics.reason(for: URLError(.timedOut)) == nil)
     precondition(Diagnostics.reason(for: CancellationError()) == nil)
     precondition(Diagnostics.reason(for: URLError(.badServerResponse)) == "url.-1011")
+    if CommandLine.arguments[1] == "--heos" {
+      try await verifyHEOSFixture(host: CommandLine.arguments[2], port: UInt16(CommandLine.arguments[3])!)
+      return
+    }
+    if CommandLine.arguments[1] == "--iscp" {
+      try await verifyISCPFixture(host: CommandLine.arguments[2], port: UInt16(CommandLine.arguments[3])!)
+      return
+    }
+    if CommandLine.arguments[1] == "--soundtouch" {
+      try await SoundTouchCheck.run(URL(string: CommandLine.arguments[2])!)
+      return
+    }
+    if CommandLine.arguments[1] == "--player" {
+      try await verifyPlayer(URL(string: CommandLine.arguments[2])!, family: CommandLine.arguments[3])
+      return
+    }
+    if CommandLine.arguments[1] == "--network-audio" {
+      try await verifyNetworkAudio(url: URL(string: CommandLine.arguments[2])!, brand: CommandLine.arguments[3])
+      return
+    }
     if CommandLine.arguments[1] == "--read-saved-mode" {
       let prefs = UserDefaults(suiteName: CommandLine.arguments[2])!
       let reopened = Remote(defaults: prefs)
@@ -89,9 +167,9 @@ import Foundation
     let controlsSuite = suite + ".controls"
     let controls = UserDefaults(suiteName: controlsSuite)!
     defer { controls.removePersistentDomain(forName: controlsSuite) }
-    let search: () async throws -> [HKDevice] = {
-      guard let (url, _) = HarmanNetwork.advertisement(packet) else { fatalError("Missing advertisement") }
-      return [try await HarmanNetwork.describe(url)]
+    let search: () async throws -> [ReceiverDevice] = {
+      guard let (url, _) = ReceiverNetwork.advertisement(packet) else { fatalError("Missing advertisement") }
+      return [try await ReceiverNetwork.describe(url)]
     }
     var interruptNextSearch: (() -> Void)?
     var searches = 0
@@ -100,7 +178,7 @@ import Foundation
       if let interrupt = interruptNextSearch {
         interruptNextSearch = nil
         interrupt()
-        return [HKDevice(id: "uuid:old-network", host: host, model: "HK 3770", name: "Old stereo", profile: "stereo")]
+        return [ReceiverDevice(id: "uuid:old-network", host: host, model: "HK 3770", name: "Old stereo", profile: "stereo")]
       }
       return try await search()
     })
@@ -122,7 +200,7 @@ import Foundation
     for (advertised, expected) in [("HK 3770-001234567891", "HK 3770"), ("HK3770001234567891", "HK 3770"),
                                    ("HK 3770 (00:12:AB:CD:34:FF)", "HK 3770"),
                                    ("Listening Room 2026", "Listening Room 2026"), ("HK 3770 Studio", "HK 3770 Studio")] {
-      namedDevice = HKDevice(id: namedDevice.id, host: namedDevice.host, model: namedDevice.model, name: advertised, profile: namedDevice.profile)
+      namedDevice = ReceiverDevice(id: namedDevice.id, host: namedDevice.host, model: namedDevice.model, name: advertised, profile: namedDevice.profile)
       precondition(namedDevice.defaultDisplayName == expected)
     }
     remote.rename(namedDevice, to: "  Studio  ")
@@ -136,7 +214,7 @@ import Foundation
       try await command.send(using: controls, discover: { fatalError("The saved address is valid") })
     }
     let speakerURL = location.deletingLastPathComponent().appendingPathComponent("speaker.xml")
-    let speaker = try await HarmanNetwork.describe(speakerURL)
+    let speaker = try await ReceiverNetwork.describe(speakerURL)
     LinkedStereo.share(speaker, with: controls)
     try await StereoVolumeCommand.mute.send(using: controls)
     for command in [StereoVolumeCommand.up, .down] {
@@ -277,7 +355,7 @@ import Foundation
 
     let signal = Data([0x26, 0, 6, 0, 0x10, 0x11, 0x20, 0x21, 0x40, 0x41])
     var mini = fixture
-    mini.learnedOn = try await BroadLink.learnPowerOn(fixture) {}
+    mini.learnedOn = try await BroadLink.learnSignal(fixture) {}
     precondition(mini.learnedOn == signal)
     try await BroadLink.operate(mini, send: true)
 
@@ -292,7 +370,7 @@ import Foundation
       try await DirectInfrared.operate(blaster, send: true)
     }
     let avrURL = location.deletingLastPathComponent().appendingPathComponent("avr.xml")
-    let avr = Remote(defaults: prefs, discover: { [try await HarmanNetwork.describe(avrURL)] },
+    let avr = Remote(defaults: prefs, discover: { [try await ReceiverNetwork.describe(avrURL)] },
                      discoverBlasters: { itach, learning in
                        precondition(!itach && learning)
                        return [fixture, rm4]
@@ -323,7 +401,7 @@ import Foundation
     let presetModels = ["HK 3700", "HK 3770"]
     let learnModels = ["AVR 151S", "AVR 1510S", "AVR 170", "AVR 1700", "AVR 370", "AVR 3700"]
     for (key, model) in HarmanCatalog.shared.models {
-      let saved = HKDevice(id: storedID, host: host, model: model.model, name: "Saved receiver",
+      let saved = ReceiverDevice(id: storedID, host: host, model: model.model, name: "Saved receiver",
                            profile: model.profile, descriptionURL: location)
       prefs.set(try JSONEncoder().encode(saved), forKey: "directReceiver.v1")
       let family = String(model.model.split(separator: "/")[0])

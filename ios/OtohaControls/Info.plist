@@ -9,7 +9,7 @@
 	<key>OtohaDiagnosticsEnvironment</key>
 	<string>$(OTOHA_DIAGNOSTICS_ENVIRONMENT)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Otoha</string>
+	<string>Otoha Remote</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionPointIdentifier</key>

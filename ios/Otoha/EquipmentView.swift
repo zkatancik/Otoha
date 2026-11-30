@@ -47,8 +47,8 @@ struct OtohaSignature: View {
       Image("OtohaMark").resizable().frame(width: 27, height: 27)
         .scaleEffect(1.5)
         .clipShape(RoundedRectangle(cornerRadius: 7))
-      Text("Otoha").font(font).tracking(tracking)
-    }.accessibilityElement(children: .ignore).accessibilityLabel("Otoha")
+      Text("Otoha Remote").font(font).tracking(tracking).lineLimit(1).minimumScaleFactor(0.8)
+    }.accessibilityElement(children: .ignore).accessibilityLabel("Otoha Remote")
   }
 }
 

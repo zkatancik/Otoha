@@ -6,10 +6,10 @@ enum StereoVolumeCommand: String, CaseIterable, Sendable {
   func send(using defaults: UserDefaults?,
             discover: () async throws -> [HKDevice] = HarmanNetwork.discover) async throws {
     guard let saved = LinkedStereo.device(in: defaults) else {
-      throw RemoteError("Open Otoha and link your stereo first.")
+      throw RemoteError("Open Otoha Remote and link your stereo first.")
     }
     guard let profile = HarmanCatalog.shared.profiles[saved.profile] else {
-      throw RemoteError("Open Otoha and reconnect your stereo.", diagnosticCode: "catalog.profileMissing")
+      throw RemoteError("Open Otoha Remote and reconnect your stereo.", diagnosticCode: "catalog.profileMissing")
     }
     let key: String?
     switch self {

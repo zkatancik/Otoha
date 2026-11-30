@@ -1,6 +1,6 @@
-# Otoha
+# Otoha Remote
 
-Otoha turns your iPhone into a Wi-Fi remote for a compatible Harman Kardon receiver or speaker. [Check your stereo model](docs/device-compatibility.md).
+Otoha Remote turns your iPhone into a Wi-Fi remote for a compatible Harman Kardon receiver or speaker. [Check your stereo model](docs/device-compatibility.md).
 
 ![The HK 3770 remote with Phono selected, playback controls, and a half-row placement preview beside Sound mode](design/remote-preview.jpg)
 
@@ -13,7 +13,7 @@ Otoha turns your iPhone into a Wi-Fi remote for a compatible Harman Kardon recei
 3. Select your stereo by name and tap **Connect to stereo**. Otoha checks that it answers. On eligible models, choose **Connect an IR blaster** for optional standby wake or **Continue without a blaster**.
 4. Your remote opens with the recommended controls ready to arrange. Tap **Done** to start using it.
 
-Otoha remembers your stereo. To switch, open **Remote options (•••) → Settings → Search for devices**, select a device, and tap **Connect to stereo**. If it’s missing, check that it’s on, join the same home Wi-Fi, and allow Otoha under **Settings → Privacy & Security → Local Network** on your iPhone.
+Otoha remembers your stereo. To switch, open **Remote options (•••) → Settings → Search for devices**, select a device, and tap **Connect to stereo**. If it’s missing, check that it’s on, join the same home Wi-Fi, and allow Otoha Remote under **Settings → Privacy & Security → Local Network** on your iPhone.
 
 ## Optional infrared wake
 
@@ -31,7 +31,7 @@ The front page fits the current screen and text size. All remaining widgets shar
 
 ## Listening controls
 
-On iOS 18 or later, open Otoha once with your stereo linked. In Control Center, touch and hold an empty area, tap **Add a Control**, and search for **Otoha**. Add **Volume Down**, **Volume Up**, or **Mute** to send a command over home Wi-Fi. Each volume tap moves a compatible receiver by one step. **Open Volume** goes straight to the remote’s volume page. On Wi-Fi Aura and Onyx, use **Mute** to silence the speaker and **Open Volume** to set a level or unmute.
+On iOS 18 or later, open Otoha once with your stereo linked. In Control Center, touch and hold an empty area, tap **Add a Control**, and search for **Otoha Remote**. Add **Volume Down**, **Volume Up**, or **Mute** to send a command over home Wi-Fi. Each volume tap moves a compatible receiver by one step. **Open Volume** goes straight to the remote’s volume page. On Wi-Fi Aura and Onyx, use **Mute** to silence the speaker and **Open Volume** to set a level or unmute.
 
 The following controls describe the HK 3770. Other models use their own source list and supported controls. Wi-Fi Aura and Onyx offer a requested absolute speaker level, discrete mute and unmute, and standby.
 

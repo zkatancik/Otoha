@@ -311,11 +311,11 @@ struct ReceiverSheet: View {
       VStack(alignment: .leading, spacing: 12) {
         Label("No stereos found", systemImage: "wifi.exclamationmark").font(.headline)
         Text(
-          "Check that the stereo is on. In iPhone Settings, allow Otoha under Privacy & Security → Local Network."
+          "Check that the stereo is on. In iPhone Settings, allow Otoha Remote under Privacy & Security → Local Network."
         )
         .font(.subheadline)
         if let url = URL(string: UIApplication.openSettingsURLString) {
-          Link("Open Otoha settings", destination: url).font(.subheadline.bold()).frame(
+          Link("Open Otoha Remote settings", destination: url).font(.subheadline.bold()).frame(
             minHeight: 44)
         }
       }.frame(maxWidth: .infinity, alignment: .leading).padding(16)

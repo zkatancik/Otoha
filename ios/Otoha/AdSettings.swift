@@ -50,6 +50,10 @@ struct AdSettings: View {
           }
         }
       }
+      Section("Help & privacy") {
+        Link("Support", destination: URL(string: "https://otoha-remote.rateddream128.chatgpt.site/")!)
+        Link("Privacy policy", destination: URL(string: "https://otoha-remote.rateddream128.chatgpt.site/privacy.html")!)
+      }
     }
     .navigationTitle("Ads & purchases")
     .navigationBarTitleDisplayMode(.inline)

@@ -19,6 +19,8 @@
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleDisplayName</key>
+	<string>Otoha Remote</string>
 	<key>CFBundleName</key>
 	<string>Otoha</string>
 	<key>CFBundlePackageType</key>
@@ -123,7 +125,7 @@
 		<string>_http._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Otoha finds and controls your stereo and optional infrared blaster on your home Wi-Fi.</string>
+	<string>Otoha Remote finds and controls your stereo and optional infrared blaster on your home Wi-Fi.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -41,6 +41,7 @@ final class Advertising: ObservableObject {
   private func startSDK() async {
     if !startedSDK {
       let sdk = MobileAds.shared
+      sdk.requestConfiguration.maxAdContentRating = .general
       sdk.requestConfiguration.publisherPrivacyPersonalizationState = .disabled
       sdk.requestConfiguration.setPublisherFirstPartyIDEnabled(false)
       sdk.isApplicationMuted = true

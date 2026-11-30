@@ -245,6 +245,11 @@ struct ReceiverSheet: View {
             .font(.headline).frame(minHeight: 44)
         }
       }
+      NavigationLink {
+        AdSettings()
+      } label: {
+        Label("Ads & purchases", systemImage: "storefront").font(.headline).frame(minHeight: 44)
+      }
       Button(action: editPage) {
         HStack {
           Label("Customize remote", systemImage: "slider.horizontal.3")
@@ -316,12 +321,12 @@ struct ReceiverSheet: View {
       }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: 14))
     }
+    if equipment != nil { DiagnosticSharingSetting() }
     if !receiverMessage.isEmpty {
       Label(receiverMessage, systemImage: "exclamationmark.circle").font(.subheadline)
         .accessibilityIdentifier("connectionError")
     }
     if !findingReceiver {
-    if equipment != nil { DiagnosticSharingSetting() }
       if devices.isEmpty {
         SetupAction(
           title: hasSearched ? "Search again" : "Search for devices", symbol: "arrow.clockwise"

@@ -2,6 +2,9 @@ import Security
 import SwiftUI
 
 @main struct OtohaApp: App {
+  @Environment(\.scenePhase) private var scene
+  @StateObject private var purchase = LifetimePurchase()
+  @StateObject private var ads = Advertising()
   @StateObject private var remote = Remote(controlDefaults: LinkedStereo.controlDefaults)
   init() {
     Diagnostics.configure()
@@ -9,7 +12,22 @@ import SwiftUI
   }
 
   var body: some Scene {
-    WindowGroup { RemoteView().environmentObject(remote) }
+    WindowGroup {
+      RemoteView()
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+          if purchase.access == .free && scene != .background {
+            FreeAdBanner()
+          }
+        }
+        .environmentObject(remote)
+        .environmentObject(purchase)
+        .environmentObject(ads)
+        .task { await purchase.observeTransactions() }
+        .task { await purchase.finishInterruptedTransactions() }
+        .task(id: scene == .background) {
+          if scene != .background { await purchase.refresh() }
+        }
+    }
   }
 
   private static func removeRetiredWebhookCredentials(_ defaults: UserDefaults) {

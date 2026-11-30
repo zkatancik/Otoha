@@ -40,6 +40,22 @@ The following controls describe the HK 3770. Other models use their own source l
 - **Phono and TV** are the default quick inputs. Press **More** in the input bank to see the remaining inputs, including CD, Bluetooth, radio, USB/iPod and network sources. “Last requested” identifies a command sent through Otoha. The receiver has no confirmed source readback.
 - **Power** offers network wake, standby, and the receiver’s sleep timer. A closed network control port prevents an IP wake. A BroadLink RM mini can wake the receiver from standby with its discrete infrared On command.
 
+## Ads, purchases and friend codes
+
+All remote controls are free to use. Open **Ads & purchases** on the setup screen or under **Settings** on a linked remote to buy lifetime ad removal, redeem a code, or restore a previous purchase. The US price is $7.99 once. Otoha displays the price from the customer’s App Store storefront.
+
+### Release setup
+
+The unpublished Otoha app is priced at $0.00. The **Lifetime Ad-Free** non-consumable uses product ID `com.zkatancik.otoha.lifetime_no_ads`, a US base price of $7.99, and Apple’s equivalent storefront prices. The purchase draft includes its English description and review screenshot. Submit the first in-app purchase with the app version when it is ready for review. [App Store Connect purchase record](https://appstoreconnect.apple.com/apps/6841102676/distribution/iaps/6841105332)
+
+Release builds use Otoha’s AdMob **Remote footer** banner. Debug builds use Google’s fixed-banner test IDs. To enable production ad serving, complete the publisher payment profile, link the public App Store listing when available, and add Otoha’s public privacy policy URL to the saved European consent draft before publishing it. Complete applicable regional messages and App Store privacy disclosures. [Otoha ad units](https://admob.google.com/v2/apps/9773509580/adunits/list) · [Google’s consent setup](https://developers.google.com/admob/ios/privacy)
+
+### Give someone lifetime ad-free access
+
+Open the **Friends and family** offer in App Store Connect. Choose **Create One-Time Use Codes**, pick an expiry and download the batch. Apple currently issues at least 500 codes per batch. Keep the file private and give one distinct code to each person, including yourself. The first person to redeem a code claims it. The expiry is the deadline to claim it. The recipient keeps ad-free access and can restore it with the same App Store account. [Manage Otoha’s friend codes](https://appstoreconnect.apple.com/apps/6841102676/distribution/iaps/6841105332/offer-codes/4ff54bd9-8907-4453-b3a9-0922cd6efe79)
+
+Apple enables production codes once the app is **Ready for Distribution** and the purchase is **Approved**. Before release, use **Create Sandbox Codes** for sandbox accounts. For local testing, run the **Otoha** scheme in Xcode or run its StoreKit tests with **Product → Test**. [Apple’s offer-code guide](https://developer.apple.com/help/app-store-connect/manage-in-app-purchases/create-offer-codes-for-in-app-purchases/)
+
 ## Build and distribution
 
 The iOS target requires iOS 17 or later and builds with Xcode 27.1 or newer. For a computer-free installation, distribute the signed iPhone app through TestFlight or the App Store. This source checkout does not provide a public install link.

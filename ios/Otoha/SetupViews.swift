@@ -94,7 +94,8 @@ struct SetupWelcome: View {
           HStack {
             OtohaSignature()
             Spacer()
-            InstrumentLabel("Remote setup").foregroundStyle(Palette.secondaryInk)
+            NavigationLink("Ads & purchases") { AdSettings() }
+              .font(.subheadline.weight(.medium)).frame(minHeight: 44)
           }
           SetupProgress(step: 0)
           SetupTitle(title: "Connect your stereo.")
@@ -119,8 +120,8 @@ struct SetupWelcome: View {
             detail: rear
               ? "For a wired stereo, run Ethernet from its network jack to your router. Join that router’s Wi-Fi on your iPhone."
               : "Use its power button or handheld remote. Look for the front display to light up.")
-          if !rear {
           DiagnosticSharingSetting()
+          if !rear {
             Button("Locate the network jack") { rear = true }
               .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
           }

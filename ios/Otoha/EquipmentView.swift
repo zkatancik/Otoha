@@ -115,6 +115,7 @@ struct BenchSurface: View {
 
 struct ConnectionPlate: View {
   let receiver: Receiver
+  let name: String
   @State private var showingJack = false
   @State private var modelState = ModelState.loading
   var body: some View {
@@ -122,7 +123,8 @@ struct ConnectionPlate: View {
       HStack(spacing: 13) {
         ModelPortrait(label: receiver.model).frame(width: 90, height: 58)
         VStack(alignment: .leading, spacing: 3) {
-          Text(receiver.model).font(.headline)
+          Text(name).font(.headline)
+          if name != receiver.model { Text(receiver.model).font(.caption) }
           ConnectionLabel(connection: receiver.connection, showsStatusLight: true).font(.subheadline)
           Text(receiver.device.host).font(.caption.monospaced()).textSelection(.enabled)
         }
@@ -158,15 +160,11 @@ struct ConnectionPlate: View {
 /// The display identifies the command destination and opens its connection settings.
 struct RemoteEquipmentHeader: View {
   let receiver: Receiver
+  let name: String
   let message: String?
   var editingLayout = false
   let connectionSettings: () -> Void
   @Environment(\.dynamicTypeSize) private var typeSize
-
-  private var name: String {
-    let room = receiver.device.name.trimmingCharacters(in: .whitespacesAndNewlines)
-    return room.isEmpty ? receiver.model : room
-  }
 
   var body: some View {
     GeometryReader { area in

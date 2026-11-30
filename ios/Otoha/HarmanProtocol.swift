@@ -12,6 +12,19 @@ struct HKDevice: Codable, Identifiable, Equatable {
   var renderer: URL?
   var advertised: Bool?
 
+  var defaultDisplayName: String {
+    let label = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !label.isEmpty else { return model }
+    // Factory names can append a serial or MAC directly to the model, or after a separator.
+    let tokens = model.components(separatedBy: .whitespaces).filter { !$0.isEmpty }
+    let pattern = tokens.map(NSRegularExpression.escapedPattern(for:)).joined(separator: #"[\s_-]*"#)
+    guard !pattern.isEmpty, let match = label.range(of: pattern, options: [.regularExpression, .caseInsensitive]) else { return label }
+    let tail = String(label[match.upperBound...])
+    let serial = tail.components(separatedBy: CharacterSet(charactersIn: " -_:().[]")).joined()
+    guard serial.count >= 6, serial.allSatisfy(\.isHexDigit), serial.contains(where: \.isNumber) else { return label }
+    return match.lowerBound == label.startIndex ? model : String(label[..<match.upperBound])
+  }
+
   var infraredWake: InfraredWakeMethod? {
     guard let entry = HarmanCatalog.shared.model(model), entry.profile == profile else { return nil }
     return entry.infraredWake

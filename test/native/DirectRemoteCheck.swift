@@ -9,6 +9,20 @@ import Foundation
                              wide: false, accessibility: false, speaker: false, footer: 44)
     var draft = RemoteArrangement.standard(receiver)
     let original = draft
+    let duo = FaceGeometry(size: CGSize(width: 867, height: 635), fold: nil, wide: true,
+                           accessibility: false, speaker: false, footer: 44, rightToolbarHeight: 68)
+    let open = duo.pages(for: draft, available: available)[0]
+    precondition(open.side == [.volume] && open.columns == [[.inputs, .harman, .power]])
+    var solo = draft
+    solo.modules = [.power]
+    let paired = phone.pairing(beside: .power, in: solo, available: available)!
+    precondition(phone.pages(for: paired, available: available)[0].widgets == [.power, .harman])
+    precondition(phone.pairing(beside: .power, in: solo, available: [.power, .volume]) == nil)
+    var legacy = draft
+    legacy.inputs = Set(Source.available(receiver).map(\.id) + ["retired-input"])
+    legacy.save("legacy-pins", defaults: defaults)
+    let migrated = RemoteArrangement.load("legacy-pins", receiver: receiver, defaults: defaults)!
+    precondition(migrated.inputs == Set(Source.available(receiver).prefix(3).map(\.id)))
     let first = phone.pages(for: draft, available: available)[0].widgets
     let added = phone.adding(.playback, to: draft, available: available)!
     precondition(phone.pages(for: added, available: available)[0].widgets == first + [.playback])
@@ -22,7 +36,7 @@ import Foundation
     let empty = phone.pages(for: draft, available: available)
     precondition(empty.count == 2 && empty[0].widgets.isEmpty && Set(empty[1].widgets) == Set(available))
 
-    let layouts = [phone,
+    let layouts = [phone, duo,
       FaceGeometry(size: CGSize(width: 320, height: 420), fold: nil, wide: false, accessibility: true, speaker: false, footer: 44),
       FaceGeometry(size: CGSize(width: 800, height: 310), fold: nil, wide: true, accessibility: false, speaker: false, footer: 44),
       FaceGeometry(size: CGSize(width: 700, height: 670), fold: CGRect(x: 0, y: 285, width: 700, height: 12),
@@ -98,6 +112,18 @@ import Foundation
     } catch is RemoteError { }
     precondition(remote.receiver == nil && !remote.hasPendingInfraredOffer)
     try await remote.linkDevice(devices[0].id)
+    var namedDevice = remote.receiver!.device
+    for (advertised, expected) in [("HK 3770-001234567891", "HK 3770"), ("HK3770001234567891", "HK 3770"),
+                                   ("HK 3770 (00:12:AB:CD:34:FF)", "HK 3770"),
+                                   ("Listening Room 2026", "Listening Room 2026"), ("HK 3770 Studio", "HK 3770 Studio")] {
+      namedDevice = HKDevice(id: namedDevice.id, host: namedDevice.host, model: namedDevice.model, name: advertised, profile: namedDevice.profile)
+      precondition(namedDevice.defaultDisplayName == expected)
+    }
+    remote.rename(namedDevice, to: "  Studio  ")
+    precondition(remote.displayName(for: namedDevice) == "Studio")
+    precondition(Remote(defaults: prefs).displayName(for: namedDevice) == "Studio")
+    remote.rename(namedDevice, to: "")
+    precondition(remote.displayName(for: namedDevice) == namedDevice.defaultDisplayName)
     verifyWidgetLayout(remote.receiver!, defaults: prefs)
     precondition(LinkedStereo.device(in: controls) == remote.receiver?.device)
     for command in [StereoVolumeCommand.up, .down, .mute] {

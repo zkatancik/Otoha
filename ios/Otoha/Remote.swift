@@ -37,6 +37,16 @@ struct Receiver {
   @Published private(set) var busy = false
   @Published private(set) var feedback: String?
   @Published private(set) var pulse = 0
+  @Published private var stereoNames: [String: String]
+
+  func displayName(for device: HKDevice) -> String { stereoNames[device.id] ?? device.defaultDisplayName }
+
+  func rename(_ device: HKDevice, to name: String) {
+    guard receiver?.device.id == device.id else { return }
+    let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    stereoNames[device.id] = trimmed.isEmpty || trimmed == device.defaultDisplayName ? nil : trimmed
+    defaults.set(stereoNames, forKey: "stereoNames.v1")
+  }
   var canWake: Bool { receiver?.actions.contains("wake") == true || receiver?.irWake == true }
 
   private let discover: () async throws -> [HKDevice]
@@ -77,6 +87,7 @@ struct Receiver {
     self.discover = discover
     self.discoverBlasters = discoverBlasters
     self.defaults = defaults
+    stereoNames = defaults.dictionary(forKey: "stereoNames.v1") as? [String: String] ?? [:]
     self.controlDefaults = controlDefaults
     struct OldEquipment: Decodable { let device: HKDevice? }
     let saved = LinkedStereo.device(in: defaults)

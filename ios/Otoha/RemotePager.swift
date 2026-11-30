@@ -189,8 +189,10 @@ private struct PagePan: UIViewRepresentable {
       var target = touch.view
       while let view = target {
         if view is RockerSurface { return false }
-        // The second page owns vertical swipes inside its widget list.
-        if configuration?.previous == true, view is UIScrollView { return false }
+        // Decide ownership at touch-down. A list gesture that began below the top
+        // keeps scrolling the list even if it reaches the top before the finger lifts.
+        if configuration?.previous == true, let scroll = view as? UIScrollView,
+           scroll.contentOffset.y + scroll.adjustedContentInset.top > 1 { return false }
         target = view.superview
       }
       return true

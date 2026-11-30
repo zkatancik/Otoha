@@ -5,6 +5,7 @@ struct ReceiverSheet: View {
   let equipment: Receiver?
   let arrangement: RemoteArrangement
   let editPage: () -> Void
+  let saveInputs: (Set<String>) -> Void
   @EnvironmentObject private var remote: Remote
   @Environment(\.dismiss) private var dismiss
   @State private var hasSearched = false
@@ -13,15 +14,20 @@ struct ReceiverSheet: View {
   @State private var devices: [HKDevice] = []
   @State private var selectedDeviceID: String?
   @State private var working = false
+  @State private var selectedInputs: Set<String>
+  @State private var nameDraft = ""
+  @State private var renaming = false
   @State private var modeCycle: HarmanVolume.Cycle
 
   init(
-    panel: Panel, arrangement: RemoteArrangement, equipment: Receiver?, editPage: @escaping () -> Void
+    panel: Panel, arrangement: RemoteArrangement, equipment: Receiver?, editPage: @escaping () -> Void, saveInputs: @escaping (Set<String>) -> Void
   ) {
     self.panel = panel
     self.equipment = equipment
     self.arrangement = arrangement
     self.editPage = editPage
+    self.saveInputs = saveInputs
+    _selectedInputs = State(initialValue: Set(arrangement.quickInputs(for: equipment).map(\.id)))
     _modeCycle = State(initialValue: equipment?.harmanVolume.cycle ?? .standard)
   }
 
@@ -41,7 +47,7 @@ struct ReceiverSheet: View {
         } else {
           List {
             controlRows
-            if let note = remote.feedback {
+            if panel != .quickInputs, let note = remote.feedback {
               Text(note).font(.footnote).foregroundStyle(.secondary)
             }
           }.scrollContentBackground(.hidden).background(Palette.paper)
@@ -57,7 +63,10 @@ struct ReceiverSheet: View {
               .disabled(working)
           }
         } else if !isSetupPanel {
-          ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+          ToolbarItem(placement: .confirmationAction) { Button("Done") {
+              if panel == .quickInputs { saveInputs(selectedInputs) }
+              dismiss()
+            } }
         }
       }
       .task {
@@ -79,6 +88,30 @@ struct ReceiverSheet: View {
   @ViewBuilder private var controlRows: some View {
     switch panel {
     case .connection, .infraredOffer: EmptyView()
+    case .quickInputs:
+      Section {
+        ForEach(Source.available(equipment)) { source in
+          let selected = selectedInputs.contains(source.id)
+          Button {
+            if selected { selectedInputs.remove(source.id) }
+            else if selectedInputs.count < RemoteArrangement.quickInputLimit { selectedInputs.insert(source.id) }
+          } label: {
+            HStack {
+              Label(source.name, systemImage: source.icon)
+              Spacer()
+              Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(selected ? Palette.controlTint : Palette.secondaryInk)
+            }.contentShape(Rectangle())
+          }
+          .disabled(!selected && selectedInputs.count >= RemoteArrangement.quickInputLimit)
+          .accessibilityLabel(source.name).accessibilityAddTraits(selected ? .isSelected : [])
+          .accessibilityIdentifier("quick-input-" + source.id)
+        }
+      } header: {
+        Text("\(selectedInputs.count) of \(RemoteArrangement.quickInputLimit) selected")
+      } footer: {
+        Text("Other inputs stay in More.")
+      }
     case .inputs:
       let sources = Source.available(equipment)
       let other = sources.filter { !arrangement.inputs.contains($0.id) }
@@ -186,13 +219,24 @@ struct ReceiverSheet: View {
     case .power: "Power"
     case .mode: "Sync Harman Volume"
     case .inputs: "More inputs"
+    case .quickInputs: "Select quick inputs"
     case .connection: equipment == nil ? "Remote setup" : "Settings"
     case .infraredOffer: "Infrared wake"
     }
   }
   @ViewBuilder private var connections: some View {
     if let equipment {
-      ConnectionPlate(receiver: equipment).id(equipment.device.id)
+      ConnectionPlate(receiver: equipment, name: remote.displayName(for: equipment.device)).id(equipment.device.id)
+      Button("Rename stereo", systemImage: "pencil") {
+        nameDraft = remote.displayName(for: equipment.device)
+        renaming = true
+      }.frame(minHeight: 44)
+        .alert("Rename stereo", isPresented: $renaming) {
+          TextField(equipment.device.defaultDisplayName, text: $nameDraft)
+          Button("Save") { remote.rename(equipment.device, to: nameDraft) }
+          Button("Use default name") { remote.rename(equipment.device, to: "") }
+          Button("Cancel", role: .cancel) {}
+        }
       if let ir = equipment.infrared {
         NavigationLink {
           InfraredSettings(receiverId: ir.receiverId)
@@ -241,11 +285,11 @@ struct ReceiverSheet: View {
           HStack(spacing: 12) {
             ModelPortrait(label: device.model).frame(width: 65, height: 48)
             VStack(alignment: .leading, spacing: 2) {
-              Text(device.name).font(.headline)
-              if device.model != device.name {
+              Text(remote.displayName(for: device)).font(.headline)
+              if device.model != remote.displayName(for: device) {
                 Text(device.model).font(.subheadline).foregroundStyle(Palette.secondaryInk)
               }
-              if devices.filter({ $0.name == device.name && $0.model == device.model }).count > 1 {
+              if devices.filter({ remote.displayName(for: $0) == remote.displayName(for: device) && $0.model == device.model }).count > 1 {
                 Text("ID ending in " + String(device.id.suffix(6))).font(.caption)
               }
             }

@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct VolumeConsole<Keys: View>: View {
+  let editLayout: () -> Void
   let requested: Int?
   let enabled: Bool
   let seek: ((Int) -> Void)?
@@ -19,7 +20,9 @@ struct VolumeConsole<Keys: View>: View {
             Text("Volume").font(RemoteType.display(35, relativeTo: .title))
               .lineLimit(1).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader)
             keys()
-          }.frame(maxWidth: .infinity, alignment: .leading)
+          }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .highPriorityGesture(LongPressGesture(minimumDuration: 0.46).onEnded { _ in editLayout() })
           ZStack {
             RockerPaddle(pull: pull)
             RockerInput(enabled: enabled, requested: requested, step: step) { value in

@@ -80,6 +80,13 @@ struct RemoteArrangement: Codable, Equatable {
   var modules: Set<RemoteModule>
   var inputs: Set<String>
   var order: [RemoteModule]?
+  static let quickInputLimit = 3
+  func quickInputs(for receiver: Receiver?) -> [Source] {
+    Array(Source.available(receiver).filter { inputs.contains($0.id) }.prefix(Self.quickInputLimit))
+  }
+  mutating func limitInputs(for receiver: Receiver) {
+    inputs = Set(quickInputs(for: receiver).map(\.id))
+  }
   static let defaultOrder: [RemoteModule] = [.volume, .inputs, .harman, .power, .playback, .navigation]
 
   func ordered(_ available: [RemoteModule]) -> [RemoteModule] {
@@ -108,8 +115,9 @@ struct RemoteArrangement: Codable, Equatable {
   }
   static func load(_ id: String, receiver: Receiver, defaults: UserDefaults = .standard) -> Self? {
     if let data = (defaults.dictionary(forKey: storageKey) ?? [:])[id] as? Data,
-      let saved = try? JSONDecoder().decode(Self.self, from: data)
+      var saved = try? JSONDecoder().decode(Self.self, from: data)
     {
+      saved.limitInputs(for: receiver)
       return saved
     }
     guard let old = (defaults.dictionary(forKey: "frontPagesByDevice.v1")?[id]) as? [String] else {
@@ -120,7 +128,9 @@ struct RemoteArrangement: Codable, Equatable {
     var modules = Set(
       RemoteModule.available(for: receiver).filter { !Set($0.commands).isDisjoint(with: old) })
     if !inputs.isEmpty { modules.insert(.inputs) }
-    return modules.isEmpty ? standard : Self(modules: modules, inputs: inputs)
+    var migrated = modules.isEmpty ? standard : Self(modules: modules, inputs: inputs)
+    migrated.limitInputs(for: receiver)
+    return migrated
   }
   func save(_ id: String, defaults: UserDefaults = .standard) {
     var values = defaults.dictionary(forKey: Self.storageKey) ?? [:]
@@ -130,12 +140,19 @@ struct RemoteArrangement: Codable, Equatable {
 }
 
 extension RemoteModule {
+  var halfRowPartner: Self? {
+    switch self {
+    case .harman: .power
+    case .power: .harman
+    default: nil
+    }
+  }
   // Two adjacent utilities share a row in the same order as the layout editor.
   static func bands(_ modules: [Self], paired: Bool) -> [[Self]] {
     var result: [[Self]] = []
     for module in modules {
       if paired, let previous = result.last, previous.count == 1,
-         Set(previous + [module]) == Set([.power, .harman]) {
+         previous[0].halfRowPartner == module {
         result[result.count - 1].append(module)
       } else {
         result.append([module])
@@ -174,11 +191,15 @@ struct FaceGeometry: Equatable {
   let fold: CGRect?
   let wide, accessibility, speaker: Bool
   let footer: CGFloat
+  var rightToolbarHeight: CGFloat = 0
   var tabletop: Bool { fold.map { $0.width > $0.height } ?? false }
   var compact: Bool { accessibility || (wide ? tabletop || size.height < 455 : size.height < 620) }
   var leftWidth: CGFloat { max(1, fold?.minX ?? (size.width - 8) / 2) }
   var gutter: CGFloat { fold?.width ?? 8 }
-  var pairsUtilities: Bool { !wide && !accessibility && size.width >= 345 }
+  var pairsUtilities: Bool {
+    let width = tabletop ? (size.width - 8) / 2 : wide ? min(leftWidth, size.width - leftWidth - gutter) : size.width
+    return !accessibility && width >= (wide ? 312 : 345)
+  }
   var splitX: CGFloat { wide && !tabletop ? leftWidth + gutter : 0 }
 
   private func headerHeight(extra: Bool) -> CGFloat {
@@ -210,6 +231,21 @@ struct FaceGeometry: Equatable {
     return nil
   }
 
+  /// Only offer a half-width slot if both controls will occupy this row after the drop.
+  func pairing(beside anchor: RemoteModule, in arrangement: RemoteArrangement,
+               available: [RemoteModule]) -> RemoteArrangement? {
+    guard pairsUtilities, let partner = anchor.halfRowPartner, available.contains(partner) else { return nil }
+    let front = pages(for: arrangement, available: available)[0].widgets.filter { $0 != partner }
+    guard let index = front.firstIndex(of: anchor) else { return nil }
+    var next = arrangement
+    next.place(partner, at: front.dropFirst(index + 1).first, front: front)
+    let page = pages(for: next, available: available)[0]
+    let paired = ([page.side] + page.columns).contains { column in
+      RemoteModule.bands(column, paired: true).contains([anchor, partner])
+    }
+    return paired ? next : nil
+  }
+
   private func frontPage(_ chosen: [RemoteModule], pageFooter: CGFloat) -> RemoteFace {
     let header = headerHeight(extra: false)
     let height = max(0, size.height - pageFooter)
@@ -217,7 +253,7 @@ struct FaceGeometry: Equatable {
     if tabletop, let fold {
       capacities = [fold.minY - header - 7, height - fold.maxY, height - fold.maxY]
     } else if wide {
-      capacities = [height - header - 7, height]
+      capacities = [height - header - 7, height - rightToolbarHeight]
     } else {
       capacities = [height - header - 6]
     }
@@ -235,6 +271,13 @@ struct FaceGeometry: Equatable {
           current = index
           break
         }
+      }
+    }
+    // Give both open panes a purpose even when a short layout fits below the receiver.
+    if rightToolbarHeight > 0, columns.count == 2, columns[1].isEmpty, capacities[1] >= capacities[0] {
+      let bands = RemoteModule.bands(columns[0], paired: pairsUtilities)
+      if bands.count > 1 {
+        columns = [bands[0], bands.dropFirst().flatMap { $0 }]
       }
     }
     let side = wide ? columns.removeFirst() : []

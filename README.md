@@ -2,7 +2,7 @@
 
 Otoha turns your iPhone into a Wi-Fi remote for a compatible Harman Kardon receiver or speaker. [Check your stereo model](docs/device-compatibility.md).
 
-![The HK 3770 remote before, during, and after moving Playback to the top](design/remote-preview.jpg)
+![The HK 3770 remote, a half-row placement preview beside Sound mode, and the quick-input picker](design/remote-preview.jpg)
 
 [Watch Playback move to the top of the remote](design/remote-in-use.mp4).
 
@@ -21,11 +21,13 @@ An IR blaster, such as a BroadLink RM mini 3, sends the same infrared signal as 
 
 ## Personalize your remote
 
-Touch and hold an empty area of the remote or tap **Edit**. Drag a front-page control to another control’s position, or tap the two controls in order. The **+** at the top lists the controls you can add for this stereo. Tap **−** on a control to send it to **More controls**. While editing that second page, tap a control to bring it to the front.
+Touch and hold a control or an empty area to start editing, or tap **Edit**. Movable controls jiggle unless Reduce Motion is on. Drag a front-page control to another control’s position, or tap the two controls in order. A dashed half-row beside Power or Sound mode shows where its partner fits. Tap the outline or drop the partner there. The **+** button lists the controls you can add for this stereo. Tap **−** on a control to send it to **More controls**. While editing that second page, tap a control to bring it to the front.
 
-Changes save as you go. Tap **Done** to use the remote. While editing, **•••** lets you undo this editing session, restore the recommended layout, or choose which sources appear under **Quick inputs**.
+On the folded iPhone Duo, Edit and the options menu sit below the status indicators on the right. Open the Duo to use the toolbar in the right pane.
 
-The front page fits the current screen and text size. All remaining widgets share one vertically scrollable **More controls** page. Use the footer to switch pages, or swipe up from the front page outside the rocker. With VoiceOver, adjust **Remote page**. Tap the receiver portrait to check the connection, switch stereos or configure infrared wake on supported models. For an HK 3700 or HK 3770, **Locate the network jack** highlights the Ethernet connection on its rear panel.
+Changes save as you go. Tap **Done** to use the remote. While editing, **•••** lets you undo this editing session, restore the recommended layout, or open **Select quick inputs**. You can also hold the Inputs widget to choose up to three sources. Use its upper-right grip to drag it while editing.
+
+The front page fits the current screen and text size. All remaining widgets share one vertically scrollable **More controls** page. Use the footer to switch pages, or swipe up from the front page outside the rocker. At the top of **More controls**, swipe down to return. With VoiceOver, adjust **Remote page**. Tap the receiver portrait and choose **Rename stereo** to name it in Otoha, or **Use default name** to restore its advertised name with the serial suffix trimmed. You can also check the connection, switch stereos or configure infrared wake on supported models. For an HK 3700 or HK 3770, **Locate the network jack** highlights the Ethernet connection on its rear panel.
 
 ## Listening controls
 
@@ -35,7 +37,7 @@ The following controls describe the HK 3770. Other models use their own source l
 
 - **Volume** moves one step when you tap **−** or **+**. Move the silver grip up for louder or down for quieter, and hold it there to keep adjusting. Push it farther for faster repeats. Return to center or lift your thumb to stop. With VoiceOver, swipe up or down on **Volume rocker** for a single step. On Aura and Onyx, choose a percentage with the rocker or the level slider, then tap **Set** to send it.
 - **Harman Volume** defaults to the observed HK 3770 cycle **High → Off → Low → High**. Open **Sound mode → Sync with receiver** and tap the mode shown on the receiver’s display. If your receiver follows a different order, adjust **Mode after Off** before tapping the displayed mode. Otoha remembers the cycle order and last tracked mode for each receiver across app launches and reconnections. Choosing a named mode sends the required number of spaced presses. Sync again if another remote changes the mode or Otoha reports an interrupted press.
-- **Phono and TV** are the quick inputs. Press **More** in the input bank to see the remaining inputs, including CD, Bluetooth, radio, USB/iPod and network sources. “Last requested” identifies a command sent through Otoha. The receiver has no confirmed source readback.
+- **Phono and TV** are the default quick inputs. Press **More** in the input bank to see the remaining inputs, including CD, Bluetooth, radio, USB/iPod and network sources. “Last requested” identifies a command sent through Otoha. The receiver has no confirmed source readback.
 - **Power** offers network wake, standby, and the receiver’s sleep timer. A closed network control port prevents an IP wake. A BroadLink RM mini can wake the receiver from standby with its discrete infrared On command.
 
 ## Build and distribution

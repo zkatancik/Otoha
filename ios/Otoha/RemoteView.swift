@@ -45,7 +45,7 @@ enum RemoteType {
 }
 
 enum Panel: String, Identifiable {
-  case power, inputs, mode, connection, infraredOffer
+  case power, inputs, quickInputs, mode, connection, infraredOffer
   var id: Self { self }
 }
 
@@ -81,9 +81,33 @@ struct RemoteView: View {
     NavigationStack {
       Group {
         if let equipment, deviceID != nil {
-          VStack(spacing: 0) {
-            if editing { editingBar(equipment) } else { remoteBar(equipment) }
-            dashboard(equipment)
+          GeometryReader { area in
+            let fold = division(in: area)
+            // A fully open Duo can provide a continuous canvas with no reserved hinge.
+            let openPhone = UIDevice.current.userInterfaceIdiom == .phone && min(area.size.width, area.size.height) >= 600
+            let book = fold.map { $0.height >= $0.width } ?? openPhone
+            if !book, let rail = outerRail(in: area) {
+              HStack(spacing: 0) {
+                dashboard(equipment)
+                navigationBar(equipment, rail: true)
+                  .padding(4)
+                  .background(Palette.panelFar, in: Capsule())
+                  .overlay { Capsule().strokeBorder(Palette.faceLine, lineWidth: 1) }
+                  .frame(width: rail.width)
+                  .frame(maxHeight: .infinity, alignment: .top)
+                  .padding(.top, rail.top + 14)
+              }.ignoresSafeArea(.container, edges: .trailing)
+            } else {
+              VStack(spacing: 0) {
+                if !book {
+                  navigationBar(equipment)
+                    .padding(.leading, fold == nil ? 0 : area.size.width / 2)
+                    .padding(.top, area.size.height < 450 ? 4 : 12)
+                    .padding(.bottom, area.size.height < 450 ? 2 : 8)
+                }
+                dashboard(equipment, bookToolbar: book)
+              }
+            }
           }.foregroundStyle(Palette.faceInk).tint(Palette.accentInk)
         } else {
           SetupWelcome { panel = .connection }
@@ -104,10 +128,17 @@ struct RemoteView: View {
     }
     .sheet(item: $panel, onDismiss: offerSetup) { item in
       ReceiverSheet(
-        panel: item, arrangement: arrangement, equipment: equipment, editPage: editLayout
-      ).environmentObject(remote)
+        panel: item, arrangement: arrangement, equipment: equipment, editPage: editLayout,
+        saveInputs: { [deviceID] inputs in
+          guard let deviceID, deviceID == self.deviceID, let equipment else { return }
+          var next = arrangement
+          next.inputs = inputs
+          next.limitInputs(for: equipment)
+          storeLayout(next)
+        }
+      ).id(deviceID).environmentObject(remote)
         .presentationDetents(
-          [.connection, .inputs, .infraredOffer].contains(item) ? [.large] : [.medium, .large]
+          [.connection, .inputs, .quickInputs, .infraredOffer].contains(item) ? [.large] : [.medium, .large]
         )
         .presentationDragIndicator(.visible)
     }
@@ -131,6 +162,7 @@ struct RemoteView: View {
       if connected && remote.hasPendingInfraredOffer { offerSetup() }
     }
     .onChange(of: page) { pickedUp = nil }
+    .sensoryFeedback(.selection, trigger: editing)
     .sensoryFeedback(.impact(weight: .light), trigger: remote.pulse)
     .onChange(of: scene, initial: true) { _, phase in
       if phase == .background { remote.disconnected() }
@@ -145,20 +177,43 @@ struct RemoteView: View {
     }
   }
 
-  private func remoteBar(_ device: Receiver) -> some View {
-    HStack(spacing: 12) {
-      OtohaSignature(font: RemoteType.display(26), tracking: -0.6)
-      Spacer()
+  private func outerRail(in area: GeometryProxy) -> (width: CGFloat, top: CGFloat)? {
+    guard #available(iOS 27.1, *), area.size.height > area.size.width else { return nil }
+    let width = area.safeAreaInsets.trailing
+    guard width >= 54 else { return nil }
+    // On the outer display the trailing inset continues below the system indicators.
+    let top = area.reservedRegions(kind: .occlusion).filter {
+      $0.frame.minX >= area.size.width - 1
+    }.map { $0.frame.maxY + $0.margins.bottom }.max()
+    guard let top, area.size.height - top >= 190 else { return nil }
+    return (width, top)
+  }
+
+  @ViewBuilder private func navigationBar(_ device: Receiver, rail: Bool = false) -> some View {
+    if editing { editingBar(device, rail: rail) } else { remoteBar(device, rail: rail) }
+  }
+
+  private func remoteBar(_ device: Receiver, rail: Bool) -> some View {
+    let axis = rail ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
+    return axis {
+      if !rail {
+        OtohaSignature(font: RemoteType.display(26), tracking: -0.6)
+        Spacer()
+      }
       Button(action: editLayout) {
-        Label("Edit", systemImage: "square.and.pencil")
-          .font(RemoteType.label(15, relativeTo: .subheadline).weight(.medium)).frame(minHeight: 44)
+        if rail {
+          Image(systemName: "square.and.pencil").font(.headline).frame(width: 44, height: 44)
+        } else {
+          Label("Edit", systemImage: "square.and.pencil")
+            .font(RemoteType.label(15, relativeTo: .subheadline).weight(.medium)).frame(minHeight: 44)
+        }
       }.accessibilityLabel("Customize remote")
       Menu {
         Button("Customize remote", systemImage: "slider.horizontal.3", action: editLayout)
         Button("Settings", systemImage: "gearshape") { panel = .connection }
         Divider()
         Button("Power", systemImage: "power") { panel = .power }
-        let pinned = Source.available(device).filter { arrangement.inputs.contains($0.id) }
+        let pinned = arrangement.quickInputs(for: device)
         if !pinned.isEmpty {
           Menu("Quick inputs", systemImage: "cable.connector") {
             ForEach(pinned) { source in
@@ -171,8 +226,7 @@ struct RemoteView: View {
         Image(systemName: "ellipsis").font(.headline)
           .frame(width: 44, height: 44).contentShape(Rectangle())
       }.accessibilityLabel("Remote options").accessibilityIdentifier("remoteOptions")
-    }.padding(.leading, 22).padding(.trailing, 12)
-      .background(Palette.face.ignoresSafeArea(edges: [.top, .horizontal]))
+    }.padding(.leading, rail ? 0 : 22).padding(.trailing, rail ? 0 : 12)
   }
 
   private func editLayout() {
@@ -189,7 +243,7 @@ struct RemoteView: View {
   }
 
   private func storeLayout(_ next: RemoteArrangement) {
-    guard editing, let id = deviceID, id == loadedLayoutID else { return }
+    guard let id = deviceID, id == loadedLayoutID else { return }
     next.save(id)
     withAnimation(reduceMotion ? nil : .snappy(duration: 0.28)) {
       saved = next
@@ -197,10 +251,11 @@ struct RemoteView: View {
     }
   }
 
-  private func editingBar(_ device: Receiver) -> some View {
+  private func editingBar(_ device: Receiver, rail: Bool) -> some View {
     let available = RemoteModule.available(for: device)
     let library = layoutGeometry?.pages(for: arrangement, available: available).dropFirst().first?.widgets ?? []
-    return HStack(spacing: 6) {
+    let axis = rail ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 6))
+    return axis {
       Menu {
         Section("Add to front page") {
           ForEach(library) { widget in
@@ -211,20 +266,14 @@ struct RemoteView: View {
         Image(systemName: "plus").font(.headline).frame(width: 44, height: 44)
           .background { Circle().fill(Palette.faceKey).frame(width: 32, height: 32) }
       }.disabled(library.isEmpty).accessibilityLabel("Add a control").accessibilityIdentifier("add-control")
-      Text(pickedUp.map { "Place " + $0.name } ?? "Edit layout")
-        .font(RemoteType.label(17, relativeTo: .headline).weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
-      Spacer(minLength: 0)
+      if !rail {
+        Text(pickedUp.map { "Place " + $0.name } ?? "Edit layout")
+          .font(RemoteType.label(17, relativeTo: .headline).weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+        Spacer(minLength: 0)
+      }
       Menu {
         if available.contains(.inputs) {
-          Menu("Quick inputs", systemImage: "pin") {
-            ForEach(Source.available(device)) { source in
-              Toggle(source.name, isOn: Binding(get: { arrangement.inputs.contains(source.id) }, set: { pinned in
-                var next = arrangement
-                if pinned { next.inputs.insert(source.id) } else { next.inputs.remove(source.id) }
-                storeLayout(next)
-              }))
-            }
-          }
+          Button("Select quick inputs", systemImage: "pin") { panel = .quickInputs }
         }
         if let originalLayout {
           Button("Undo layout changes", systemImage: "arrow.uturn.backward") { storeLayout(originalLayout) }
@@ -237,13 +286,19 @@ struct RemoteView: View {
         Image(systemName: "ellipsis").frame(width: 44, height: 44)
       }.accessibilityLabel("Layout options")
       Button(action: finishEditing) {
-        Text("Done").font(RemoteType.label(16, relativeTo: .subheadline).weight(.semibold))
-          .padding(.horizontal, 15).padding(.vertical, 6)
-          .foregroundStyle(Palette.face).background(Palette.signal, in: Capsule())
-          .frame(minHeight: 44)
-      }.accessibilityIdentifier("finish-editing")
-    }.buttonStyle(.plain).padding(.leading, 10).padding(.trailing, 16)
-      .background(Palette.face.ignoresSafeArea(edges: [.top, .horizontal]))
+        if rail {
+          Image(systemName: "checkmark").font(.headline.bold())
+            .frame(width: 32, height: 32)
+            .foregroundStyle(Palette.face).background(Palette.signal, in: Circle())
+            .frame(width: 44, height: 44)
+        } else {
+          Text("Done").font(RemoteType.label(16, relativeTo: .subheadline).weight(.semibold))
+            .padding(.horizontal, 15).padding(.vertical, 6)
+            .foregroundStyle(Palette.face).background(Palette.signal, in: Capsule())
+            .frame(minHeight: 44)
+        }
+      }.accessibilityLabel("Done").accessibilityIdentifier("finish-editing")
+    }.buttonStyle(.plain).padding(.leading, rail ? 0 : 10).padding(.trailing, rail ? 0 : 16)
   }
 
   private func add(_ widget: RemoteModule, device: Receiver) {
@@ -277,15 +332,15 @@ struct RemoteView: View {
     else if saved == nil { editLayout() }
   }
 
-  private func dashboard(_ device: Receiver) -> some View {
+  private func dashboard(_ device: Receiver, bookToolbar: Bool = false) -> some View {
     GeometryReader { geometry in
       let size = geometry.size
       let fold = division(in: geometry)
       let wide =
-        fold != nil || widthClass == .regular || size.width >= 620 || size.width > size.height
+        bookToolbar || fold != nil || widthClass == .regular || size.width >= 620 || size.width > size.height
       let layout = FaceGeometry(
         size: size, fold: fold, wide: wide, accessibility: typeSize.isAccessibilitySize,
-        speaker: device.speaker, footer: 44)
+        speaker: device.speaker, footer: 44, rightToolbarHeight: bookToolbar ? (typeSize.isAccessibilitySize ? 82 : 68) : 0)
       let faces = layout.pages(for: arrangement, available: RemoteModule.available(for: device))
       let volumePage = volumeNavigation.requested && loadedLayoutID == device.device.id && scene == .active
         ? faces.firstIndex { $0.widgets.contains(.volume) }
@@ -300,6 +355,12 @@ struct RemoteView: View {
               Color.clear.contentShape(Rectangle()).onLongPressGesture(perform: editLayout)
                 .accessibilityHidden(true)
             }
+        }
+        .overlay(alignment: .topTrailing) {
+          if bookToolbar {
+            navigationBar(device)
+              .frame(width: max(1, size.width - layout.splitX), height: layout.rightToolbarHeight)
+          }
         }
         .id(deviceID)
         .onChange(of: layout, initial: true) { layoutGeometry = layout }
@@ -334,7 +395,7 @@ struct RemoteView: View {
           sidePanel(face, height: area.size.height, device: device, layout: layout)
             .frame(width: layout.leftWidth)
           Color.clear.frame(width: layout.gutter)
-          console(face, layout: layout, device: device)
+          console(face, layout: layout, device: device).padding(.top, layout.rightToolbarHeight)
         }
       }
     } else {
@@ -346,7 +407,7 @@ struct RemoteView: View {
   }
 
   private func header(_ device: Receiver, height: CGFloat) -> some View {
-    RemoteEquipmentHeader(receiver: device, message: panel == nil ? remote.feedback : nil, editingLayout: editing) {
+    RemoteEquipmentHeader(receiver: device, name: remote.displayName(for: device.device), message: panel == nil ? remote.feedback : nil, editingLayout: editing) {
       if !editing { panel = .connection }
     }
       .frame(height: max(1, height))
@@ -361,7 +422,7 @@ struct RemoteView: View {
     return VStack(spacing: 7) {
       header(device, height: portraitHeight)
       if !face.side.isEmpty {
-        moduleColumn(face.side, device: device, compact: layout.compact)
+        moduleColumn(face.side, device: device, compact: layout.compact, paired: layout.pairsUtilities)
           .padding(.horizontal, 18)
       }
     }.frame(height: height, alignment: .top)
@@ -424,6 +485,11 @@ struct RemoteView: View {
             ForEach(bands[index]) { kind in
               widgetView(kind, device: device, onFront: true)
             }
+            if editing, paired, bands[index].count == 1, let anchor = bands[index].first,
+               let partner = anchor.halfRowPartner,
+               let pair = layoutGeometry?.pairing(beside: anchor, in: arrangement, available: RemoteModule.available(for: device)) {
+              HalfRowSlot(partner: partner, anchor: anchor, deviceID: device.device.id) { storeLayout(pair) }
+            }
           }.frame(height: minima[index] * min(1, budget / baseline)
                     + (bands[index].contains(.volume) ? 0 : min(26, surplus)))
         }
@@ -432,9 +498,9 @@ struct RemoteView: View {
   }
 
   @ViewBuilder private func widgetView(_ widget: RemoteModule, device: Receiver, onFront: Bool) -> some View {
-    let face = module(widget, device: device).frame(maxWidth: .infinity, maxHeight: .infinity)
+    let face = AnyView(module(widget, device: device)).frame(maxWidth: .infinity, maxHeight: .infinity)
     if editing {
-      EditableRemoteWidget(widget: widget, onFront: onFront, deviceID: device.device.id, pickedUp: pickedUp) {
+      EditableRemoteWidget(widget: widget, onFront: onFront, deviceID: device.device.id, pickedUp: pickedUp, selectInputs: { panel = .quickInputs }) {
         if !onFront { add(widget, device: device) }
         else if let pickedUp, pickedUp != widget { _ = move(pickedUp, to: widget, device: device) }
         else { pickedUp = pickedUp == widget ? nil : widget }
@@ -445,9 +511,14 @@ struct RemoteView: View {
       } drop: { source in
         move(source, to: widget, device: device)
       } content: { face }
+      .modifier(EditWiggle(widget: widget, still: pickedUp == widget))
       .matchedGeometryEffect(id: widget, in: widgetPositions)
-    } else {
+    } else if widget == .volume {
       face
+    } else {
+      face.contentShape(Rectangle()).highPriorityGesture(LongPressGesture(minimumDuration: 0.46).onEnded { _ in
+        if widget == .inputs { panel = .quickInputs } else { editLayout() }
+      })
     }
   }
 
@@ -482,7 +553,7 @@ struct RemoteView: View {
   }
 
   private func volumeConsole(_ device: Receiver) -> some View {
-    VolumeConsole(requested: device.speaker ? Int(speakerLevel) : nil,
+    VolumeConsole(editLayout: editLayout, requested: device.speaker ? Int(speakerLevel) : nil,
                   enabled: canControl && scene == .active && panel == nil && !editing,
                   seek: device.speaker ? { speakerLevel = Double($0) } : nil,
                   apply: device.speaker ? {
@@ -501,15 +572,22 @@ struct RemoteView: View {
           Button("Mute") { Task { await remote.send("mute-on") } }
           Button("Unmute") { Task { await remote.send("mute-off") } }
         } label: {
-          Label("Mute", systemImage: "speaker.slash").font(RemoteType.label(15, relativeTo: .subheadline)).frame(minHeight: 44)
-        }.accessibilityLabel("Mute options").disabled(!canControl)
+          muteKey
+        }.buttonStyle(ConsoleButtonStyle()).accessibilityLabel("Mute options").disabled(!canControl)
       } else {
-        Button { Task { await remote.send("mute") } } label: {
-          if typeSize.isAccessibilitySize { Text("Mute") }
-          else { Label("Mute", systemImage: "speaker.slash") }
-        }.buttonStyle(ConsoleButtonStyle()).disabled(!canControl)
+        Button { Task { await remote.send("mute") } } label: { muteKey }
+          .buttonStyle(ConsoleButtonStyle()).accessibilityLabel("Mute").disabled(!canControl)
       }
     }
+  }
+
+  private var muteKey: some View {
+    Label("Mute", systemImage: "speaker.slash.fill")
+      .font(RemoteType.label(15, relativeTo: .subheadline).weight(.semibold))
+      .padding(.horizontal, 13).padding(.vertical, 6)
+      .background(Palette.faceKey, in: Capsule())
+      .overlay { Capsule().strokeBorder(Palette.accentInk.opacity(0.6)) }
+      .frame(minHeight: 44).contentShape(Rectangle())
   }
 
   private func rowTitle(_ title: String) -> some View {
@@ -562,7 +640,7 @@ struct RemoteView: View {
   }
 
   private var quickInputs: some View {
-    let pinned = Source.available(equipment).filter { arrangement.inputs.contains($0.id) }
+    let pinned = arrangement.quickInputs(for: equipment)
     let last = Source.available(equipment).first { $0.id == equipment?.lastSource }
     return VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 8) {
@@ -575,28 +653,25 @@ struct RemoteView: View {
         }
       }
       GeometryReader { area in
-        let visible = min(3, pinned.count + 1)
-        let width = (area.size.width - 6 - CGFloat(visible - 1) * 3) / CGFloat(visible)
+        let hasMore = pinned.count < Source.available(equipment).count || pinned.isEmpty
+        let moreWidth: CGFloat = pinned.isEmpty ? area.size.width - 6 : pinned.count == RemoteArrangement.quickInputLimit ? 48 : (area.size.width - 6) / CGFloat(pinned.count + 1)
         HStack(spacing: 3) {
-          if !pinned.isEmpty {
-            ScrollView(.horizontal) {
-              HStack(spacing: 3) {
-                ForEach(pinned) { source in
-                  let selected = source.id == last?.id
-                  Button { Task { await remote.send("source", source.id) } } label: {
-                    keyLegend(source.name, symbol: source.icon)
-                      .frame(width: max(1, width)).frame(maxHeight: .infinity)
-                  }.buttonStyle(SourceTabStyle(selected: selected)).disabled(!canControl)
-                    .accessibilityLabel(source.name).accessibilityValue(selected ? "Last requested" : "")
-                }
-              }.frame(height: max(44, area.size.height - 6))
-            }.scrollIndicators(.hidden)
+          ForEach(pinned) { source in
+            let selected = source.id == last?.id
+            Button { Task { await remote.send("source", source.id) } } label: {
+              keyLegend(source.name, symbol: source.icon).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }.buttonStyle(SourceTabStyle(selected: selected)).disabled(!canControl)
+              .accessibilityLabel(source.name).accessibilityValue(selected ? "Last requested" : "")
           }
-          Button { panel = .inputs } label: {
-            keyLegend(pinned.isEmpty ? "Choose input" : "More", symbol: "ellipsis")
-              .frame(maxWidth: .infinity, maxHeight: .infinity)
-          }.buttonStyle(SourceTabStyle(selected: false)).frame(width: width)
-            .accessibilityLabel("More inputs").accessibilityIdentifier("moreInputs")
+          if hasMore {
+            Button { panel = .inputs } label: {
+              Group {
+                if pinned.count == RemoteArrangement.quickInputLimit { Image(systemName: "ellipsis") }
+                else { keyLegend(pinned.isEmpty ? "Choose input" : "More", symbol: "ellipsis") }
+              }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }.buttonStyle(SourceTabStyle(selected: false)).frame(width: max(44, moreWidth))
+              .accessibilityLabel("More inputs").accessibilityIdentifier("moreInputs")
+          }
         }.padding(3)
           .overlay(alignment: .bottom) { Rectangle().fill(Palette.faceLine).frame(height: 1) }
       }.frame(height: typeSize.isAccessibilitySize ? 75 : 59)
@@ -719,11 +794,55 @@ struct RemoteView: View {
   }
 }
 
+private struct EditWiggle: ViewModifier {
+  let widget: RemoteModule
+  let still: Bool
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  @ViewBuilder func body(content: Content) -> some View {
+    if reduceMotion || still { content }
+    else {
+      let index = RemoteModule.allCases.firstIndex(of: widget) ?? 0
+      let tilt = index.isMultiple(of: 2) ? 0.52 : -0.62
+      content.phaseAnimator([false, true]) { view, phase in
+        view.rotationEffect(.degrees(phase ? tilt : -tilt))
+      } animation: { _ in .easeInOut(duration: 0.15 + Double(index % 3) * 0.015) }
+    }
+  }
+}
+
+private struct HalfRowSlot: View {
+  let partner, anchor: RemoteModule
+  let deviceID: String
+  let place: () -> Void
+  @State private var hovering = false
+
+  var body: some View {
+    Button(action: place) {
+      VStack(spacing: 5) {
+        Image(systemName: "rectangle.split.2x1").font(.title3)
+        Label(partner.name, systemImage: "plus").font(RemoteType.label(14))
+      }.foregroundStyle(hovering ? Palette.signal : Palette.accentInk)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Palette.accentInk.opacity(hovering ? 0.16 : 0.05), in: RoundedRectangle(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(hovering ? Palette.signal : Palette.accentInk.opacity(0.75),
+                  style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])) }
+    }.buttonStyle(.plain).accessibilityLabel("Place " + partner.name + " beside " + anchor.name)
+      .accessibilityIdentifier("split-" + anchor.rawValue)
+      .dropDestination(for: String.self) { items, _ in
+        guard items.first == deviceID + "/" + partner.rawValue else { return false }
+        place()
+        return true
+      } isTargeted: { hovering = $0 }
+  }
+}
+
 private struct EditableRemoteWidget<Content: View>: View {
   let widget: RemoteModule
   let onFront: Bool
   let deviceID: String
   let pickedUp: RemoteModule?
+  let selectInputs: () -> Void
   let activate: () -> Void
   let remove: () -> Void
   let drop: (RemoteModule) -> Bool
@@ -740,10 +859,13 @@ private struct EditableRemoteWidget<Content: View>: View {
   var body: some View {
     let tile = ZStack {
       content().allowsHitTesting(false).accessibilityElement(children: .ignore).accessibilityHidden(true)
-      Button(action: activate) { Color.clear.contentShape(Rectangle()) }
+      let hit = Button(action: activate) { Color.clear.contentShape(Rectangle()) }
         .buttonStyle(.plain).accessibilityLabel(label)
         .accessibilityHint(onFront && pickedUp == nil ? "Then tap another control to move it there." : "")
         .accessibilityIdentifier((onFront ? "placed-" : "add-") + widget.rawValue)
+      if widget == .inputs {
+        hit.highPriorityGesture(LongPressGesture(minimumDuration: 0.46).onEnded { _ in selectInputs() })
+      } else { hit }
     }
     .background(Palette.faceKey.opacity(targeted || selected ? 0.72 : 0.22), in: RoundedRectangle(cornerRadius: 14))
     .overlay {
@@ -753,14 +875,17 @@ private struct EditableRemoteWidget<Content: View>: View {
         .allowsHitTesting(false)
     }
     if onFront {
-      tile
-        .overlay(alignment: .topTrailing) {
-          Image(systemName: "line.3.horizontal").font(.system(size: 11, weight: .bold))
-            .foregroundStyle(Palette.accentInk).frame(width: 31, height: 19)
-            .background(Palette.panelFar, in: Capsule()).padding(.trailing, 8).offset(y: -3)
-            .allowsHitTesting(false).accessibilityHidden(true)
+      let payload = deviceID + "/" + widget.rawValue
+      Group {
+        if widget == .inputs {
+          tile.overlay(alignment: .topTrailing) {
+            grip.frame(width: 44, height: 44, alignment: .topTrailing).contentShape(Rectangle())
+              .draggable(payload)
+          }
+        } else {
+          tile.overlay(alignment: .topTrailing) { grip.allowsHitTesting(false) }.draggable(payload)
         }
-        .draggable(deviceID + "/" + widget.rawValue)
+      }
         .overlay(alignment: .topLeading) {
           Button(action: remove) { badge("minus", color: Palette.faceInk) }
             .buttonStyle(.plain)
@@ -778,6 +903,13 @@ private struct EditableRemoteWidget<Content: View>: View {
           .allowsHitTesting(false).accessibilityHidden(true)
       }
     }
+  }
+
+  private var grip: some View {
+    Image(systemName: "line.3.horizontal").font(.system(size: 11, weight: .bold))
+      .foregroundStyle(Palette.accentInk).frame(width: 31, height: 19)
+      .background(Palette.panelFar, in: Capsule()).padding(.trailing, 8).offset(y: -3)
+      .accessibilityHidden(true)
   }
 
   private func badge(_ symbol: String, color: Color) -> some View {

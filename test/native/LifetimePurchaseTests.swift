@@ -1,5 +1,6 @@
 import StoreKit
 import StoreKitTest
+import SwiftUI
 import XCTest
 @testable import Otoha
 
@@ -21,6 +22,51 @@ final class LifetimePurchaseTests: XCTestCase {
       session.clearTransactions()
     }
     return session
+  }
+
+  func testBannerLeavesControlsClearInEachAccessStateAndWindowSize() throws {
+    struct BottomControl: UIViewRepresentable {
+      let view: UIButton
+      func makeUIView(context: Context) -> UIButton { view }
+      func updateUIView(_ uiView: UIButton, context: Context) {}
+    }
+
+    let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    let parent = UIViewController()
+    window.rootViewController = parent
+    window.isHidden = false
+    defer { window.isHidden = true }
+
+    func footerSpace(width: CGFloat, height: CGFloat, access: LifetimePurchase.Access) -> CGFloat {
+      let button = UIButton()
+      let layout = AdSupportedLayout(access: access) {
+        Color.clear.overlay(alignment: .bottom) { BottomControl(view: button).frame(width: 100, height: 44) }
+      }
+      .environmentObject(Advertising())
+      .environment(\.scenePhase, .background) // Measure layout without requesting a network ad.
+      let host = UIHostingController(rootView: layout)
+      host.safeAreaRegions = []
+      parent.addChild(host)
+      parent.view.addSubview(host.view)
+      host.didMove(toParent: parent)
+      defer {
+        host.willMove(toParent: nil)
+        host.view.removeFromSuperview()
+        host.removeFromParent()
+      }
+      host.view.frame = CGRect(x: 0, y: 0, width: width, height: height)
+      host.view.layoutIfNeeded()
+      XCTAssertNotNil(button.superview)
+      return height - button.convert(button.bounds, to: host.view).maxY
+    }
+
+    for access in [LifetimePurchase.Access.checking, .free] {
+      XCTAssertEqual(footerSpace(width: 390, height: 763, access: access), 62, accuracy: 0.5)
+    }
+    XCTAssertEqual(footerSpace(width: 390, height: 763, access: .adFree), 0, accuracy: 0.5)
+    XCTAssertEqual(footerSpace(width: 300, height: 763, access: .free), 0, accuracy: 0.5)
+    XCTAssertEqual(footerSpace(width: 763, height: 350, access: .free), 0, accuracy: 0.5)
   }
 
   func testPurchaseRestoreRefundAndLiveOfferRedemption() async throws {

@@ -5,9 +5,14 @@ import XCTest
 
 @MainActor
 final class LifetimePurchaseTests: XCTestCase {
+  // Keep the local catalog installed between cases while resetting each simulated purchase history.
+  private static let localStore = Result {
+    let url = try XCTUnwrap(Bundle(for: LifetimePurchaseTests.self).url(forResource: "Otoha", withExtension: "storekit"))
+    return try SKTestSession(contentsOf: url)
+  }
+
   private func makeSession() throws -> SKTestSession {
-    let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "Otoha", withExtension: "storekit"))
-    let session = try SKTestSession(contentsOf: url)
+    let session = try Self.localStore.get()
     session.resetToDefaultState()
     session.clearTransactions()
     session.disableDialogs = true
@@ -52,18 +57,20 @@ final class LifetimePurchaseTests: XCTestCase {
     let session = try makeSession()
     try await redeemFriendOffer(in: session)
     let store = LifetimePurchase()
-    await store.refresh()
+    await store.refreshOnActivation()
     XCTAssertEqual(store.access, .adFree)
   }
 
-  func testForegroundRefreshFindsAnOfferRedeemedWhileInactive() async throws {
+  func testReturningToActiveUnlocksAnOfferRedeemedWhileInactive() async throws {
     let session = try makeSession()
     let store = LifetimePurchase()
-    await store.refresh()
+    let listener = Task { await store.observeTransactions() }
+    defer { listener.cancel() }
+    await store.refreshOnActivation()
     XCTAssertEqual(store.access, .free)
     try await redeemFriendOffer(in: session)
-    await store.refresh()
-    XCTAssertEqual(store.access, .adFree)
+    await store.refreshOnActivation()
+    try await waitForAccess(.adFree, in: store)
   }
 
   private func redeemFriendOffer(in session: SKTestSession) async throws {

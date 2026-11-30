@@ -40,7 +40,9 @@ final class LifetimePurchase: ObservableObject {
     }
   }
 
-  func finishInterruptedTransactions() async {
+  func refreshOnActivation() async {
+    await refresh()
+    // A verified unfinished purchase can arrive before the entitlement snapshot includes it.
     for await result in StoreKit.Transaction.unfinished {
       await deliver(result)
     }

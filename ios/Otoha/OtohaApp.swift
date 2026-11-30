@@ -25,9 +25,8 @@ import SwiftUI
           .environmentObject(purchase)
           .environmentObject(ads)
           .task { await purchase.observeTransactions() }
-          .task { await purchase.finishInterruptedTransactions() }
           .task(id: scene) {
-            if scene == .active { await purchase.refresh() }
+            if scene == .active { await purchase.refreshOnActivation() }
           }
       }
     }

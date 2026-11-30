@@ -44,6 +44,14 @@ The following controls describe the HK 3770. Other models use their own source l
 
 All remote controls are free to use. Open **Ads & purchases** on the setup screen or under **Settings** on a linked remote to buy lifetime ad removal, redeem a code, or restore a previous purchase. The US price is $7.99 once. Otoha displays the price from the customer’s App Store storefront.
 
+### Try it in the iPhone simulator
+
+Open `ios/Otoha.xcodeproj` in Xcode, select the **Otoha** scheme and an iPhone simulator, and press **⌘R**. Open **Ads & purchases** from setup. You can test without pairing a stereo. The scheme uses local StoreKit transactions with no charge, and the free tier shows a Google test banner.
+
+1. Tap **Remove ads for $7.99** and confirm in the Xcode purchase sheet. The banner disappears and Otoha shows **Lifetime ad-free access is active**.
+2. Keep that transaction and tap **Restore purchases**. Confirm the simulated account prompt if it appears. Otoha confirms that it restored your purchase.
+3. To try the friend code from the free tier, open **Debug → StoreKit → Manage Transactions** in Xcode and delete the simulator’s **Lifetime Ad-Free** transaction. Relaunch Otoha, tap **Redeem a code**, choose **Friends and family**, then confirm the free offer. The banner disappears again. [Apple’s guide to testing offer codes](https://developer.apple.com/documentation/storekit/supporting-offer-codes-in-your-app)
+
 ### Release setup
 
 The unpublished Otoha app is priced at $0.00. The **Lifetime Ad-Free** non-consumable uses product ID `com.zkatancik.otoha.lifetime_no_ads`, a US base price of $7.99, and Apple’s equivalent storefront prices. The purchase draft includes its English description and review screenshot. Submit the first in-app purchase with the app version when it is ready for review. [App Store Connect purchase record](https://appstoreconnect.apple.com/apps/6841102676/distribution/iaps/6841105332)

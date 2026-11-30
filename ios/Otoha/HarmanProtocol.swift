@@ -6,7 +6,7 @@ struct RemoteError: LocalizedError {
   var errorDescription: String? { message }
 }
 
-struct HKDevice: Codable, Identifiable {
+struct HKDevice: Codable, Identifiable, Equatable {
   let id, host, model, name, profile: String
   var descriptionURL: URL?
   var renderer: URL?
@@ -15,6 +15,24 @@ struct HKDevice: Codable, Identifiable {
   var infraredWake: InfraredWakeMethod? {
     guard let entry = HarmanCatalog.shared.model(model), entry.profile == profile else { return nil }
     return entry.infraredWake
+  }
+}
+
+enum LinkedStereo {
+  static let key = "directReceiver.v1"
+  static var controlDefaults: UserDefaults? { UserDefaults(suiteName: "group.com.zkatancik.otoha") }
+
+  static func device(in defaults: UserDefaults?) -> HKDevice? {
+    defaults?.data(forKey: key).flatMap { try? JSONDecoder().decode(HKDevice.self, from: $0) }
+  }
+
+  static func share(_ device: HKDevice?, with defaults: UserDefaults?) {
+    guard let defaults, device != self.device(in: defaults) else { return }
+    if let device {
+      defaults.set(try? JSONEncoder().encode(device), forKey: key)
+    } else {
+      defaults.removeObject(forKey: key)
+    }
   }
 }
 

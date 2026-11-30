@@ -42,6 +42,7 @@ struct Receiver {
   private let discover: () async throws -> [HKDevice]
   private let discoverBlasters: (Bool, Bool) async throws -> [LocalBlaster]
   private let defaults: UserDefaults
+  private let controlDefaults: UserDefaults?
   private let monitor = NWPathMonitor()
   private var lastPath: NWPath?
   private struct ConnectionEpoch: Equatable {
@@ -57,7 +58,6 @@ struct Receiver {
   private var feedbackTask: Task<Void, Never>?
   private static let harmanPressInterval = Duration.milliseconds(600)
   private var nextHarmanPress = ContinuousClock.Instant.now.advanced(by: Remote.harmanPressInterval)
-  private static let selectionKey = "directReceiver.v1"
   private static let pendingOfferKey = "pendingInfraredOffer.v1"
 
   var hasPendingInfraredOffer: Bool {
@@ -71,15 +71,18 @@ struct Receiver {
     defaults.removeObject(forKey: Self.pendingOfferKey)
   }
 
-  init(defaults: UserDefaults = .standard, discover: @escaping () async throws -> [HKDevice] = HarmanNetwork.discover,
+  init(defaults: UserDefaults = .standard, controlDefaults: UserDefaults? = nil,
+       discover: @escaping () async throws -> [HKDevice] = HarmanNetwork.discover,
        discoverBlasters: @escaping (Bool, Bool) async throws -> [LocalBlaster] = DirectInfrared.discover) {
     self.discover = discover
     self.discoverBlasters = discoverBlasters
     self.defaults = defaults
+    self.controlDefaults = controlDefaults
     struct OldEquipment: Decodable { let device: HKDevice? }
-    let saved = defaults.data(forKey: Self.selectionKey).flatMap { try? JSONDecoder().decode(HKDevice.self, from: $0) }
+    let saved = LinkedStereo.device(in: defaults)
     let previous = defaults.data(forKey: "lastRemoteEquipment.v1").flatMap { try? JSONDecoder().decode(OldEquipment.self, from: $0) }
     if let device = saved ?? previous?.device { receiver = snapshot(device) }
+    LinkedStereo.share(receiver?.device, with: controlDefaults)
     monitor.pathUpdateHandler = { [weak self] path in
       Task { @MainActor in
         guard let self else { return }
@@ -144,7 +147,8 @@ struct Receiver {
   private func accept(_ device: HKDevice) throws {
     guard var state = snapshot(device) else { throw RemoteError("This model isn’t supported.") }
     let bytes = try JSONEncoder().encode(device)
-    if defaults.data(forKey: Self.selectionKey) != bytes { defaults.set(bytes, forKey: Self.selectionKey) }
+    if defaults.data(forKey: LinkedStereo.key) != bytes { defaults.set(bytes, forKey: LinkedStereo.key) }
+    LinkedStereo.share(device, with: controlDefaults)
     state.connection = .connected
     receiver = state
   }
@@ -229,8 +233,7 @@ struct Receiver {
 
   private func identify(_ saved: HKDevice, throttleDiscovery: Bool = false) async -> HKDevice? {
     let version = epoch
-    if let url = saved.descriptionURL, let device = try? await HarmanNetwork.describe(url),
-       device.id == saved.id, device.model == saved.model { return device }
+    if let device = await HarmanNetwork.identifyAtSavedAddress(saved) { return device }
     guard epoch == version, !Task.isCancelled else { return nil }
     // Check the saved address on every refresh. Only a search across the LAN needs a cooldown.
     if throttleDiscovery {
@@ -293,8 +296,11 @@ struct Receiver {
           message = source.name + " requested."
         } else if action == "speaker-volume", state.speaker, let level = value.flatMap(Int.init), (0...100).contains(level) {
           packets = [profile.packet("set_system_volume", value: String(level))]
+          message = "Requested \(level)%."
         } else if state.actions.contains(action), let key = profile.keys[action] {
           packets = [profile.packet(key)]
+          let name = ["mute-on": "Mute", "mute-off": "Unmute", "ok": "OK"][action] ?? action.capitalized
+          message = name + " sent."
         } else { return false }
         _ = try await HarmanNetwork.transmit(device, packets: packets)
         try check(version)

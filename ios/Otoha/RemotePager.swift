@@ -1,19 +1,16 @@
 import SwiftUI
 import UIKit
 
-/// The physical thumb has an independent vertical gesture. The surrounding faceplate
-/// belongs to the pager, including the space around the thumb.
-@MainActor protocol RemoteDragControl: AnyObject {
-  func reservesDrag(at point: CGPoint) -> Bool
-}
-
 struct RemotePager<Content: View>: View {
   @Binding var page: Int
-  let count: Int
+  let titles: [String]
+  private var count: Int { titles.count }
   let enabled: Bool
+  let swipeEnabled: Bool
   let layout: FaceGeometry
   @ViewBuilder let content: (Int) -> Content
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.dynamicTypeSize) private var typeSize
   @State private var offset: CGFloat = 0
   @State private var settling = false
   @State private var revision = 0
@@ -29,7 +26,7 @@ struct RemotePager<Content: View>: View {
         ForEach(visible, id: \.self) { item in
           content(item)
             .frame(width: size.width, height: height)
-            .background(Palette.paper)
+            .background(Palette.face)
             .allowsHitTesting(item == index && offset == 0 && !settling)
             .accessibilityElement(children: .contain)
             .accessibilityHidden(item != index)
@@ -47,7 +44,7 @@ struct RemotePager<Content: View>: View {
     }
     .background {
       PagePan(
-        available: enabled && count > 1 && !settling, previous: index > 0, next: index + 1 < count
+        available: enabled && swipeEnabled && count > 1 && !settling, previous: index > 0, next: index + 1 < count
       ) { pan in
         track(pan, from: index, height: height)
       }
@@ -57,7 +54,7 @@ struct RemotePager<Content: View>: View {
       reset()
       page = max(0, min(page, count - 1))
     }
-    .onChange(of: enabled) { if !enabled { reset() } }
+    .onChange(of: enabled && swipeEnabled) { reset() }
     .onDisappear { reset() }
   }
 
@@ -82,18 +79,19 @@ struct RemotePager<Content: View>: View {
   }
 
   private func pageHint(_ index: Int, height: CGFloat) -> some View {
-    let hint: LocalizedStringKey
-    if index == 0 {
-      hint = "Swipe up for more controls"
-    } else if index == count - 1 {
-      hint = "Swipe down to return"
-    } else {
-      hint = "Swipe up or down for more controls"
-    }
-    return Text(hint)
-      .font(.caption).foregroundStyle(Palette.controlTint)
-      .accessibilityLabel("Remote page")
-      .accessibilityValue("Page \(index + 1) of \(count)")
+    HStack(spacing: 8) {
+      HStack(spacing: 3) {
+        ForEach(0..<count, id: \.self) { item in
+          RoundedRectangle(cornerRadius: 1)
+            .fill(item == index ? Palette.accentInk : Palette.faceLine)
+            .frame(width: item == index ? 12 : 5, height: 4)
+        }
+        Text(typeSize.isAccessibilitySize ? "\(index + 1) / \(count)" : titles[index])
+          .font(RemoteType.label(13, relativeTo: .caption)).padding(.leading, 4)
+      }
+      .foregroundStyle(Palette.faceSecondary)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel("Remote page").accessibilityValue("\(titles[index]), page \(index + 1) of \(count)")
       .accessibilityAdjustableAction { direction in
         switch direction {
         case .increment: settle(from: index, to: index + 1, height: height)
@@ -101,6 +99,20 @@ struct RemotePager<Content: View>: View {
         @unknown default: break
         }
       }
+      Spacer(minLength: 2)
+      if index > 0 {
+        Button { settle(from: index, to: index - 1, height: height) } label: {
+          Label(typeSize.isAccessibilitySize ? "Back" : titles[index - 1], systemImage: "arrow.down").frame(minHeight: 44)
+        }.accessibilityLabel("Previous controls")
+      }
+      if index + 1 < count {
+        Button { settle(from: index, to: index + 1, height: height) } label: {
+          Label(typeSize.isAccessibilitySize ? "Next" : titles[index + 1], systemImage: "arrow.up").frame(minHeight: 44)
+        }.accessibilityLabel("Next controls")
+      }
+    }.font(RemoteType.label(15, relativeTo: .subheadline).weight(.medium)).padding(.horizontal, 19)
+      .background(alignment: .top) { Rectangle().fill(Palette.faceLine).frame(height: 1).padding(.horizontal, 16) }
+      .disabled(!enabled || settling)
   }
 
   private func settle(from index: Int, to next: Int, height: CGFloat) {
@@ -157,7 +169,16 @@ private struct PagePan: UIViewRepresentable {
     override func didMoveToWindow() {
       super.didMoveToWindow()
       detach()
-      window?.addGestureRecognizer(pan)
+      guard window != nil else { return }
+      // Sheets share the window with the remote. Restrict paging to its own hosted view.
+      var responder = next
+      while let current = responder {
+        if let controller = current as? UIViewController {
+          controller.view.addGestureRecognizer(pan)
+          return
+        }
+        responder = current.next
+      }
     }
     func detach() { pan.view?.removeGestureRecognizer(pan) }
 
@@ -165,14 +186,12 @@ private struct PagePan: UIViewRepresentable {
       guard configuration?.available == true, bounds.contains(touch.location(in: self)) else {
         return false
       }
-      var view = touch.view
-      while let candidate = view {
-        if let control = candidate as? RemoteDragControl,
-          control.reservesDrag(at: touch.location(in: candidate))
-        {
-          return false
-        }
-        view = candidate.superview
+      var target = touch.view
+      while let view = target {
+        if view is RockerSurface { return false }
+        // The second page owns vertical swipes inside its widget list.
+        if configuration?.previous == true, view is UIScrollView { return false }
+        target = view.superview
       }
       return true
     }

@@ -1,0 +1,94 @@
+import { AmbientLight, Box3, Color, DirectionalLight, Group, MathUtils, OrthographicCamera,
+  PMREMGenerator, Scene, Vector3, WebGLRenderer } from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const report = state => window.webkit.messageHandlers.modelState.postMessage(state);
+
+async function openStudio() {
+  const canvas = document.querySelector('canvas');
+  const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
+  renderer.setClearColor(new Color(0), 0);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  const scene = new Scene();
+  const pmrem = new PMREMGenerator(renderer);
+  const room = new RoomEnvironment();
+  const lightMap = pmrem.fromScene(room, 0.025, 0.1, 100, { size: 64 });
+  scene.environment = lightMap.texture;
+  room.dispose();
+  pmrem.dispose();
+  scene.add(new AmbientLight(0xffffff, 0.7));
+  const light = new DirectionalLight(0xffead6, 2.3);
+  light.position.set(-2, 4, 3);
+  scene.add(light);
+
+  const decoder = new DRACOLoader();
+  decoder.setDecoderPath('./').setDecoderConfig({ type: 'js' }).setWorkerLimit(1);
+  const loader = new GLTFLoader().setDRACOLoader(decoder);
+  const asset = await loader.loadAsync('model.glb');
+  decoder.dispose();
+  const bounds = new Box3().setFromObject(asset.scene);
+  const size = bounds.getSize(new Vector3());
+  asset.scene.position.sub(bounds.getCenter(new Vector3()));
+  const turntable = new Group();
+  turntable.add(asset.scene);
+  scene.add(turntable);
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 0.001, 100);
+  const radius = Math.hypot(size.x, size.z);
+  const tilt = 0.26;
+  const front = -0.36;
+  let yaw = front;
+  let rearPanel = false;
+  const marker = document.querySelector('#marker');
+  // HK3770 fitting centres in metres, in the GLB's Y-up coordinates.
+  const display = new Vector3(-0.042, 0.0905, 0.1533);
+  const networkJack = new Vector3(0.164, 0.094, -0.1516);
+  const point = new Vector3();
+  let animation = 0;
+  function draw() {
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    if (!width || !height) return;
+    const aspect = width / height;
+    const span = Math.max(radius / aspect, size.y + radius * Math.sin(tilt)) * 1.045;
+    camera.left = -span * aspect / 2;
+    camera.right = -camera.left;
+    camera.top = span / 2;
+    camera.bottom = -camera.top;
+    camera.position.set(0, 2 * Math.sin(tilt), 2 * Math.cos(tilt));
+    camera.lookAt(0, 0, 0);
+    camera.updateProjectionMatrix();
+    turntable.rotation.y = yaw;
+    renderer.render(scene, camera);
+    point.copy(rearPanel ? networkJack : display);
+    asset.scene.localToWorld(point).project(camera);
+    marker.style.left = ((point.x + 1) * 50) + '%';
+    marker.style.top = ((1 - point.y) * 50) + '%';
+    marker.hidden = Math.cos(yaw) * (rearPanel ? -1 : 1) < 0.8;
+    marker.dataset.label = rearPanel ? 'LAN' : 'DISPLAY';
+  }
+  new ResizeObserver(() => {
+    renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+    draw();
+  }).observe(canvas);
+  window.turnTo = (rear, reduceMotion) => {
+    cancelAnimationFrame(animation);
+    const start = yaw;
+    rearPanel = rear;
+    const target = front + (rear ? Math.PI : 0);
+    const distance = Math.atan2(Math.sin(target - start), Math.cos(target - start));
+    const since = performance.now();
+    function advance(now) {
+      const t = reduceMotion ? 1 : MathUtils.clamp((now - since) / 400, 0, 1);
+      yaw = start + distance * (1 - (1 - t) ** 3);
+      draw();
+      if (t < 1) animation = requestAnimationFrame(advance);
+    }
+    advance(since);
+  };
+  canvas.addEventListener('webglcontextlost', () => report('unavailable'));
+  draw();
+  report('ready');
+}
+openStudio().catch(() => report('unavailable'));

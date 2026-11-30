@@ -2,7 +2,7 @@
 
 Reviewed November 22, 2026. Three recent Awwwards Sites of the Day informed the design direction for the native remote.
 
-**Preymaker · November 14.** A mountain photograph contracts into the silhouette of the studio’s bird mark, revealing a quiet page of partner credits. The mark does a job during the transition. For Otoha, the waveform on the app icon can identify the remote at rest, and its amber accent can carry through to the moving fader. Keep the controls available immediately and preserve a still version for Reduce Motion. [Awwwards award record](https://www.awwwards.com/sites/preymaker) · [Recorded mask transition](https://www.awwwards.com/inspiration/mask-transition-preymaker)
+**Preymaker · November 14.** A mountain photograph contracts into the silhouette of the studio’s bird mark, revealing a quiet page of partner credits. The mark does a job during the transition. For Otoha, the waveform identifies the app, and the volume rocker’s grip travels with the thumb and returns to its amber center mark on release. Keep the controls available immediately and preserve a still version for Reduce Motion. [Awwwards award record](https://www.awwwards.com/sites/preymaker) · [Recorded mask transition](https://www.awwwards.com/inspiration/mask-transition-preymaker)
 
 **ViV · November 6.** Lundqvist & Dallyn built the identity around the logo and turned a nested artist roster into a visual grid. The useful part for a remote is recognition at a glance. Give Phono, TV, and More inputs consistent positions and visible names. Leave the larger volume surface easy to find by feel. [Awwwards award record](https://www.awwwards.com/sites/viv) · [Studio case study](https://www.lundqvistdallyn.studio/work/viv)
 
@@ -10,7 +10,7 @@ Reviewed November 22, 2026. Three recent Awwwards Sites of the Day informed the 
 
 ## Hardware portraits
 
-Open [the design board](../design/equipment-board.jpg) for the linked HK 3770 and RM mini 3 at their relative sizes and a selection of other enclosures. [Otoha Hardware.blend](../design/Otoha%20Hardware.blend) opens on that pairing. Choose a product in Blender’s scene selector to edit its individual parts, typography, lights and portrait camera. The [GLBs](../design/models/) use metres. The iPhone uses a transparent portrait of each GLB.
+Open [the design board](../design/equipment-board.jpg) for the linked HK 3770 and RM mini 3 at their relative sizes and a selection of other enclosures. [Otoha Hardware.blend](../design/Otoha%20Hardware.blend) opens on that pairing. Choose a product in Blender’s scene selector to edit its individual parts, typography, lights and portrait camera. The [GLBs](../design/models/) use metres. The iPhone uses each model’s transparent portrait on the remote. The setup guide projects callouts onto the bundled HK 3770 model to locate the front display and rear network jack. The local viewer is built from [design/viewer](../design/viewer) with `npm ci` and `npm run build` in that directory. Xcode packages the built viewer and the existing model catalog.
 
 ### Model coverage and references
 

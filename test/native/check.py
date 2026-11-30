@@ -46,6 +46,8 @@ class Descriptor(http.server.BaseHTTPRequestHandler):
         body = b"<root><device><manufacturer>Harman Kardon</manufacturer><modelName>HK 3770</modelName><friendlyName>Test &amp; Stereo</friendlyName><UDN>uuid:otoha-test</UDN></device></root>"
         if self.path == "/avr.xml":
             body = body.replace(b"HK 3770", b"AVR 170").replace(b"otoha-test", b"otoha-avr")
+        elif self.path == "/speaker.xml":
+            body = body.replace(b"HK 3770", b"Aura").replace(b"otoha-test", b"otoha-speaker")
         elif state == "other":
             body = body.replace(b"otoha-test", b"other-stereo")
         self.send_response(200)
@@ -67,19 +69,20 @@ class Descriptor(http.server.BaseHTTPRequestHandler):
 class Receiver(socketserver.StreamRequestHandler):
     def handle(self):
         while request_line := self.rfile.readline():
-            assert request_line.lower() == b"post avr http/1.1\r\n"
+            assert request_line.lower() in (b"post avr http/1.1\r\n", b"post mm http/1.1\r\n")
             headers = {}
             while (line := self.rfile.readline()) != b"\r\n":
                 name, value = line.decode().split(":", 1)
                 headers[name] = value.strip()
             body = self.rfile.read(int(headers["Content-Length"])).decode()
-            assert body.endswith("</control></common></avr></harman>")
+            tag = "mm" if request_line.lower().startswith(b"post mm ") else "avr"
+            assert body.endswith(f"</control></common></{tag}></harman>")
             key = body.split("<name>")[1].split("</name>")[0]
             if key == "heart-alive":
                 if self.server.power_state.read_text() in ("off", "booting"):
                     return
-                self.wfile.write(b"<harman><avr><common><status><name>heart-")
-                self.wfile.write(b"alive</name></status></common></avr></harman>")
+                self.wfile.write(f"<harman><{tag}><common><status><name>heart-".encode())
+                self.wfile.write(f"alive</name></status></common></{tag}></harman>".encode())
             else:
                 frames.append((key, body.split("<para>")[1].split("</para>")[0]))
                 if key == "harman_volume":
@@ -207,15 +210,17 @@ with tempfile.TemporaryDirectory() as folder, http.server.ThreadingHTTPServer((h
     itach.commands = []
     for server in (web, stereo, mini, rm4, itach):
         threading.Thread(target=server.serve_forever, daemon=True).start()
-    files = ["HarmanProtocol", "HarmanNetwork", "LocalNetwork", "BroadLink", "LocalInfrared", "Remote"]
+    files = ["HarmanProtocol", "HarmanNetwork", "LocalNetwork", "BroadLink", "LocalInfrared", "Remote", "FrontPage"]
     binary = Path(folder) / "check"
     shutil.copy(root / "ios/Otoha/receiver-profiles.json", folder)
     subprocess.run(["xcrun", "swiftc", "-o", str(binary), *[str(root / f"ios/Otoha/{name}.swift") for name in files],
+                    str(root / "ios/OtohaControls/StereoVolumeCommand.swift"),
                     str(Path(__file__).with_name("DirectRemoteCheck.swift"))], check=True)
     subprocess.run([str(binary), host, str(web.server_port), str(mini.server_address[1]), str(rm4.server_address[1]),
                     str(power_state), str(itach.server_address[1])], check=True, timeout=45)
     cycle = [("harman_volume", "")]
-    assert frames == ([("volume-up", ""), ("source-selection", "USB"), ("source-selection", "iPod")] +
+    assert frames == ([("volume-up", ""), ("volume-down", ""), ("mute-toggle", ""), ("mute-on", ""),
+                       ("volume-up", ""), ("source-selection", "USB"), ("source-selection", "iPod")] +
                       cycle * 3 + [("volume-down", ""), ("power-on", "")] + cycle * 4), frames
     sys.path.insert(0, str(root / "scripts"))
     from ir_preset import power_on_nec_hex, power_on_pulses

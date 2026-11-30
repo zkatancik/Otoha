@@ -2,7 +2,7 @@ import Security
 import SwiftUI
 
 @main struct OtohaApp: App {
-  @StateObject private var remote = Remote()
+  @StateObject private var remote = Remote(controlDefaults: LinkedStereo.controlDefaults)
   init() { Self.removeRetiredWebhookCredentials(.standard) }
 
   var body: some Scene {

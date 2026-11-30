@@ -1,6 +1,57 @@
+import CoreGraphics
 import Foundation
 
 @main struct DirectRemoteCheck {
+  private static func verifyWidgetLayout(_ receiver: Receiver, defaults: UserDefaults) {
+    let available = RemoteModule.available(for: receiver)
+    precondition(Set(available) == Set(RemoteModule.allCases))
+    let phone = FaceGeometry(size: CGSize(width: 390, height: 710), fold: nil,
+                             wide: false, accessibility: false, speaker: false, footer: 44)
+    var draft = RemoteArrangement.standard(receiver)
+    let original = draft
+    let first = phone.pages(for: draft, available: available)[0].widgets
+    let added = phone.adding(.playback, to: draft, available: available)!
+    precondition(phone.pages(for: added, available: available)[0].widgets == first + [.playback])
+    precondition(phone.adding(.navigation, to: draft, available: [.volume, .power]) == nil)
+    draft.place(.playback, at: first.first, front: first)
+    precondition(phone.pages(for: draft, available: available)[0].widgets.first == .playback)
+    draft.save(receiver.device.id, defaults: defaults)
+    precondition(RemoteArrangement.load(receiver.device.id, receiver: receiver, defaults: defaults) == draft)
+    precondition(RemoteArrangement.load("other-device", receiver: receiver, defaults: defaults) == nil)
+    draft.modules = []
+    let empty = phone.pages(for: draft, available: available)
+    precondition(empty.count == 2 && empty[0].widgets.isEmpty && Set(empty[1].widgets) == Set(available))
+
+    let layouts = [phone,
+      FaceGeometry(size: CGSize(width: 320, height: 420), fold: nil, wide: false, accessibility: true, speaker: false, footer: 44),
+      FaceGeometry(size: CGSize(width: 800, height: 310), fold: nil, wide: true, accessibility: false, speaker: false, footer: 44),
+      FaceGeometry(size: CGSize(width: 700, height: 670), fold: CGRect(x: 0, y: 285, width: 700, height: 12),
+                   wide: true, accessibility: false, speaker: false, footer: 44)]
+    for layout in layouts {
+      for mask in 0..<(1 << available.count) {
+        draft.modules = Set(available.enumerated().compactMap { mask & (1 << $0.offset) == 0 ? nil : $0.element })
+        let pages = layout.pages(for: draft, available: available)
+        let widgets = pages.flatMap(\.widgets)
+        precondition((1...2).contains(pages.count) && Set(widgets) == Set(available) && widgets.count == available.count)
+        precondition(Set(pages[0].widgets).isSubset(of: draft.modules))
+        precondition(pages[0].widgets == draft.ordered(available).filter(pages[0].widgets.contains))
+        precondition(pages.count == 1 || (pages[1].extra && !pages[1].widgets.isEmpty))
+        for widget in pages.dropFirst().flatMap(\.widgets) {
+          let fitsAlone = layout.pages(for: RemoteArrangement(modules: [widget], inputs: []),
+                                       available: available)[0].widgets.contains(widget)
+          let added = layout.adding(widget, to: draft, available: available)
+          precondition((added != nil) == fitsAlone)
+          if let added {
+            precondition(layout.pages(for: added, available: available)[0].widgets.contains(widget))
+            precondition(added.inputs == draft.inputs)
+          }
+        }
+      }
+    }
+    let speakerControls: [RemoteModule] = [.volume, .power]
+    precondition(phone.pages(for: original, available: speakerControls).map(\.widgets) == [speakerControls])
+  }
+
   @MainActor static func main() async throws {
     if CommandLine.arguments[1] == "--read-saved-mode" {
       let prefs = UserDefaults(suiteName: CommandLine.arguments[2])!
@@ -15,13 +66,16 @@ import Foundation
     let suite = "OtohaTest." + UUID().uuidString
     let prefs = UserDefaults(suiteName: suite)!
     defer { prefs.removePersistentDomain(forName: suite) }
+    let controlsSuite = suite + ".controls"
+    let controls = UserDefaults(suiteName: controlsSuite)!
+    defer { controls.removePersistentDomain(forName: controlsSuite) }
     let search: () async throws -> [HKDevice] = {
       guard let (url, _) = HarmanNetwork.advertisement(packet) else { fatalError("Missing advertisement") }
       return [try await HarmanNetwork.describe(url)]
     }
     var interruptNextSearch: (() -> Void)?
     var searches = 0
-    let remote = Remote(defaults: prefs, discover: {
+    let remote = Remote(defaults: prefs, controlDefaults: controls, discover: {
       searches += 1
       if let interrupt = interruptNextSearch {
         interruptNextSearch = nil
@@ -35,11 +89,35 @@ import Foundation
     precondition(devices.count == 1 && devices[0].name == "Test & Stereo")
     precondition(remote.receiver == nil && !remote.hasPendingInfraredOffer)
     do {
+      try await StereoVolumeCommand.up.send(using: controls)
+      fatalError("Unlinked control should require setup")
+    } catch is RemoteError {}
+    do {
       try await remote.linkDevice("unselected-id")
       fatalError("Unexpected connection")
     } catch is RemoteError { }
     precondition(remote.receiver == nil && !remote.hasPendingInfraredOffer)
     try await remote.linkDevice(devices[0].id)
+    verifyWidgetLayout(remote.receiver!, defaults: prefs)
+    precondition(LinkedStereo.device(in: controls) == remote.receiver?.device)
+    for command in [StereoVolumeCommand.up, .down, .mute] {
+      try await command.send(using: controls, discover: { fatalError("The saved address is valid") })
+    }
+    let speakerURL = location.deletingLastPathComponent().appendingPathComponent("speaker.xml")
+    let speaker = try await HarmanNetwork.describe(speakerURL)
+    LinkedStereo.share(speaker, with: controls)
+    try await StereoVolumeCommand.mute.send(using: controls)
+    for command in [StereoVolumeCommand.up, .down] {
+      do {
+        try await command.send(using: controls)
+        fatalError("An absolute-volume speaker needs an explicit level")
+      } catch let error as RemoteError {
+        precondition(error.message.contains("Open Volume"))
+      }
+    }
+    controls.removeObject(forKey: LinkedStereo.key)
+    _ = Remote(defaults: prefs, controlDefaults: controls)
+    precondition(LinkedStereo.device(in: controls) == remote.receiver?.device, "Migrate an existing link on launch")
     precondition(remote.hasPendingInfraredOffer)
     precondition(remote.receiver?.online == true && remote.receiver?.infrared?.phase == "idle")
     precondition(remote.receiver?.harmanVolume.mode == nil)
@@ -84,6 +162,10 @@ import Foundation
     await remote.refresh()
     precondition(searches == searchesWhileOff, "Repeated a network-wide search during standby")
     try setPowerState("other")
+    do {
+      try await StereoVolumeCommand.mute.send(using: controls, discover: search)
+      fatalError("Control must reject another receiver at the saved address")
+    } catch is RemoteError {}
     await remote.refresh()
     precondition(remote.receiver?.online == false, "Reconnected to another stereo at the saved address")
     try setPowerState("booting")

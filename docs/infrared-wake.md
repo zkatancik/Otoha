@@ -2,7 +2,7 @@
 
 When a receiver disconnects from the home network in standby, Otoha can send Power On through a compatible IR blaster. The blaster receives the command over Wi-Fi and sends infrared light to the receiver’s front sensor, just like the original remote. Other controls go directly from your phone to the awake device.
 
-1. Select your receiver and tap **Connect**. On an eligible model, choose **Connect an IR blaster**. Choose **Not now** if Wi-Fi already wakes your receiver or you want to decide later. To return, open **Power → Infrared wake**.
+1. Select your receiver and tap **Connect to stereo**. On an eligible model, choose **Connect an IR blaster**. Choose **Continue without a blaster** if Wi-Fi already wakes your receiver or you want to decide later. To return, open **Power → Infrared wake**.
 2. Set up the blaster on your home network using the manufacturer’s app. Place it within sight of the receiver. For BroadLink, turn off **Lock device** in its app.
 3. Tap **Find a blaster**. When multiple blasters appear, choose the one beside this receiver. With multicast discovery enabled, the HK 3700 and HK 3770 also offer a separate Global Caché search, which can take about a minute.
 4. For an **HK 3700 or HK 3770**, Otoha uses the shared handset’s built-in On signal. For an **AVR 170/1700, 370/3700 or 151S/1510S**, use a BroadLink RM infrared model and the original handset. Select AVR mode on the handset if available. Point it at the blaster, tap **Learn Power On**, and press **On** once when the app is listening.

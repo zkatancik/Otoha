@@ -1,12 +1,14 @@
 import SwiftUI
 
-private enum HardwareArt {
+enum HardwareArt {
   private static func key(_ label: String) -> String {
     label.lowercased().filter { !$0.isWhitespace }
   }
 
   private static let catalog: [String: String] = {
-    guard let url = Bundle.main.url(forResource: "catalog", withExtension: "json", subdirectory: "hardware"),
+    guard
+      let url = Bundle.main.url(
+        forResource: "catalog", withExtension: "json", subdirectory: "hardware"),
       let data = try? Data(contentsOf: url),
       let labels = try? JSONDecoder().decode([String: String].self, from: data)
     else { return [:] }
@@ -15,19 +17,47 @@ private enum HardwareArt {
     return lookup
   }()
 
+  static func asset(_ label: String) -> String? { catalog[key(label)] }
+
   static func portrait(_ label: String) -> UIImage? {
-    guard let asset = catalog[key(label)] else { return nil }
+    guard let asset = asset(label) else { return nil }
     return UIImage(named: "hardware/\(asset).webp")
   }
 }
 
+struct ModelPortrait: View {
+  let label: String
+  var body: some View {
+    Group {
+      if let art = HardwareArt.portrait(label) {
+        Image(uiImage: art).resizable().interpolation(.high).scaledToFit()
+      } else {
+        Image(systemName: "hifispeaker").resizable().scaledToFit().padding()
+      }
+    }.accessibilityHidden(true)
+  }
+}
+
 struct OtohaSignature: View {
+  var font: Font = .system(size: 23, weight: .heavy)
+  var tracking: CGFloat = -1.3
+
   var body: some View {
     HStack(spacing: 7) {
-      Image("OtohaMark").resizable().interpolation(.high).frame(width: 28, height: 28)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-      Text("Otoha").font(.system(size: 21, weight: .heavy, design: .rounded)).tracking(-1.05)
+      Image("OtohaMark").resizable().frame(width: 27, height: 27)
+        .scaleEffect(1.5)
+        .clipShape(RoundedRectangle(cornerRadius: 7))
+      Text("Otoha").font(font).tracking(tracking)
     }.accessibilityElement(children: .ignore).accessibilityLabel("Otoha")
+  }
+}
+
+struct InstrumentLabel: View {
+  let text: String
+  init(_ text: String) { self.text = text }
+  var body: some View {
+    Text(text.uppercased()).font(.system(.caption2, design: .monospaced, weight: .semibold))
+      .tracking(1.2)
   }
 }
 
@@ -40,110 +70,144 @@ struct ConnectionLabel: View {
       if connection == .connecting {
         ProgressView().controlSize(.mini).accessibilityHidden(true)
       } else if showsStatusLight {
-        Circle().fill(connection == .connected ? Color(red: 0.06, green: 0.29, blue: 0.14) : .black.opacity(0.5))
-          .frame(width: 6, height: 6).accessibilityHidden(true)
+        Circle().fill(
+          connection == .connected ? Color(red: 0.07, green: 0.29, blue: 0.17) : .black.opacity(0.5)
+        )
+        .frame(width: 6, height: 6).accessibilityHidden(true)
       }
       Text(connection.rawValue)
     }
   }
 }
 
-struct EquipmentPlate: View {
+/// The same drafting surface supports a single receiver, an infrared pair and the live model.
+struct BenchSurface: View {
+  var body: some View {
+    ZStack {
+      LinearGradient(
+        colors: [
+          Color(red: 1, green: 0.83, blue: 0.61),
+          Color(red: 0.98, green: 0.62, blue: 0.40),
+        ],
+        startPoint: .topLeading, endPoint: .bottomTrailing)
+      Canvas { ctx, size in
+        var dots = Path()
+        for x in stride(from: 8, to: size.width, by: 10) {
+          for y in stride(from: 8, to: size.height, by: 10) {
+            dots.addEllipse(in: CGRect(x: x, y: y, width: 1, height: 1))
+          }
+        }
+        ctx.fill(dots, with: .color(.black.opacity(0.14)))
+        for x in [CGFloat(12), size.width - 12] {
+          for y in [CGFloat(12), size.height - 12] {
+            var mark = Path()
+            mark.move(to: CGPoint(x: x - 3, y: y))
+            mark.addLine(to: CGPoint(x: x + 3, y: y))
+            mark.move(to: CGPoint(x: x, y: y - 3))
+            mark.addLine(to: CGPoint(x: x, y: y + 3))
+            ctx.stroke(mark, with: .color(.black.opacity(0.45)), lineWidth: 1)
+          }
+        }
+      }
+    }.accessibilityHidden(true)
+  }
+}
+
+struct ConnectionPlate: View {
   let receiver: Receiver
-  let compact: Bool
+  @State private var showingJack = false
+  @State private var modelState = ModelState.loading
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 13) {
+        ModelPortrait(label: receiver.model).frame(width: 90, height: 58)
+        VStack(alignment: .leading, spacing: 3) {
+          Text(receiver.model).font(.headline)
+          ConnectionLabel(connection: receiver.connection, showsStatusLight: true).font(.subheadline)
+          Text(receiver.device.host).font(.caption.monospaced()).textSelection(.enabled)
+        }
+        Spacer(minLength: 0)
+      }
+      if ["HK3700", "HK3770"].contains(HardwareArt.asset(receiver.model) ?? "") {
+        Divider()
+        DisclosureGroup("Locate the network jack", isExpanded: $showingJack) {
+          if showingJack {
+            VStack(alignment: .leading, spacing: 8) {
+              HardwareGuide(model: receiver.model, state: $modelState, rear: true)
+                .frame(height: 155).clipShape(RoundedRectangle(cornerRadius: 8)).accessibilityHidden(true)
+              Text("Connect Ethernet from this jack to your router, then join the same network on your iPhone.")
+                .font(.subheadline)
+            }
+          }
+        }.font(.subheadline.weight(.semibold))
+          .accessibilityIdentifier("locateJack")
+          .onChange(of: showingJack) { if !showingJack { modelState = .loading } }
+      }
+      if let emitter = receiver.emitterLabel {
+        Divider()
+        HStack {
+          ModelPortrait(label: emitter).frame(width: 44, height: 32)
+          Text("Power on via " + emitter).font(.subheadline)
+        }
+      }
+    }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
+      .background(Palette.card, in: RoundedRectangle(cornerRadius: 12))
+  }
+}
+
+/// The display identifies the command destination and opens its connection settings.
+struct RemoteEquipmentHeader: View {
+  let receiver: Receiver
+  let message: String?
+  var editingLayout = false
+  let connectionSettings: () -> Void
+  @Environment(\.dynamicTypeSize) private var typeSize
+
+  private var name: String {
+    let room = receiver.device.name.trimmingCharacters(in: .whitespacesAndNewlines)
+    return room.isEmpty ? receiver.model : room
+  }
 
   var body: some View {
-    Group {
-      if compact {
-        HStack(spacing: 10) {
-          VStack(alignment: .leading, spacing: 1) {
-            OtohaSignature()
-            modelName
-            emitterName
-          }.layoutPriority(1)
-          Spacer(minLength: 0)
-          VStack(alignment: .trailing, spacing: 1) {
-            statusLight
-            portraits
-          }
-        }
-      } else {
-        VStack(spacing: 5) {
-          HStack {
-            OtohaSignature()
-            Spacer(minLength: 5)
-            statusLight
-          }
-          HStack(spacing: 7) {
-            VStack(alignment: .leading, spacing: 1) {
-              Text("harman/kardon").font(.system(size: 11, weight: .semibold)).tracking(-0.4)
-              modelName
-              emitterName
+    GeometryReader { area in
+      let compact = area.size.height < 100
+      let detail = message.flatMap { $0.count <= 36 ? $0 : nil }
+      let showsModel = !compact && name != receiver.model
+      Button(action: connectionSettings) {
+        HStack(spacing: 8) {
+          VStack(alignment: .leading, spacing: compact ? 1 : 3) {
+            HStack(spacing: 6) {
+              Circle().fill(receiver.online ? Palette.accentInk : Palette.faceSecondary)
+                .frame(width: 6, height: 6)
+              if !showsModel, let detail { Text(detail) }
+              else { ConnectionLabel(connection: receiver.connection) }
+            }.font(RemoteType.label(13, relativeTo: .caption)).foregroundStyle(Palette.faceSecondary)
+            Text(name)
+              .font(RemoteType.display(compact ? 28 : 36, relativeTo: compact ? .headline : .title))
+              .tracking(-0.4).lineLimit(2).minimumScaleFactor(0.73)
+            if showsModel {
+              Text(detail ?? receiver.model).font(RemoteType.label(13, relativeTo: .caption)).foregroundStyle(Palette.faceSecondary)
             }
-            Spacer(minLength: 0)
-            portraits
-          }
+          }.frame(maxWidth: .infinity, alignment: .leading)
+          VStack(alignment: .trailing, spacing: 0) {
+            ModelPortrait(label: receiver.model)
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+            HStack(spacing: 3) {
+              if !compact && !typeSize.isAccessibilitySize { Text(receiver.connection == .offline ? "Reconnect" : "Connection") }
+              Image(systemName: "arrow.up.right")
+            }.font(RemoteType.label(12, relativeTo: .caption)).foregroundStyle(Palette.accentInk)
+              .opacity(editingLayout ? 0 : 1)
+          }.frame(width: min(compact || typeSize.isAccessibilitySize ? 90 : 130, area.size.width * 0.36))
         }
-      }
-    }
-    .padding(.horizontal, compact ? 12 : 15).padding(.vertical, compact ? 7 : 11)
-    .foregroundStyle(Color(red: 0.13, green: 0.12, blue: 0.095))
-    .background {
-      ZStack {
-        LinearGradient(
-          colors: [
-            Color(red: 1, green: 0.75, blue: 0.54), Color(red: 1, green: 0.56, blue: 0.32),
-            Color(red: 0.91, green: 0.45, blue: 0.25),
-          ],
-          startPoint: .topLeading, endPoint: .bottomTrailing)
-        Canvas { context, size in
-          for x in stride(from: size.width * 0.44, to: size.width, by: 8) {
-            for y in stride(from: 0, to: size.height, by: 8) {
-              context.fill(
-                Path(ellipseIn: CGRect(x: x, y: y, width: 0.9, height: 0.9)),
-                with: .color(.black.opacity(0.15 * x / max(1, size.width))))
-            }
-          }
-        }
-      }.clipShape(RoundedRectangle(cornerRadius: 18))
-    }
-    .accessibilityIdentifier("linkedEquipment")
-  }
-
-  private var modelName: some View {
-    Text(receiver.model).font(.system(size: compact ? 20 : 34, weight: .black))
-      .lineLimit(1).minimumScaleFactor(0.68).tracking(compact ? -0.8 : -1.5)
-  }
-
-  @ViewBuilder private var emitterName: some View {
-    if let label = receiver.emitterLabel {
-      let name = label
-        .replacingOccurrences(of: "Global Caché ", with: "", options: [.anchored, .caseInsensitive])
-        .replacingOccurrences(of: "BroadLink ", with: "", options: [.anchored, .caseInsensitive])
-      Text("+ " + name).font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
-    }
-  }
-
-  private var statusLight: some View {
-    ConnectionLabel(connection: receiver.connection, showsStatusLight: true)
-      .font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.72)
-      .tint(.black.opacity(0.75))
-  }
-
-  private var portraits: some View {
-    HStack(alignment: .bottom, spacing: -4) {
-      if let portrait = HardwareArt.portrait(receiver.model) {
-        Image(uiImage: portrait).resizable().scaledToFit()
-      } else {
-        Image(systemName: receiver.speaker ? "hifispeaker.2.fill" : "hifispeaker.fill")
-          .resizable().scaledToFit().padding(9)
-      }
-      if let label = receiver.emitterLabel, let portrait = HardwareArt.portrait(label) {
-        Image(uiImage: portrait).resizable().scaledToFit().frame(width: compact ? 26 : 38)
-          .padding(.bottom, compact ? 3 : 6)
-      }
-    }
-    .frame(maxWidth: compact ? 180 : 265, maxHeight: .infinity)
-    .shadow(color: .black.opacity(0.24), radius: 3, y: 4).accessibilityHidden(true)
+        .foregroundStyle(Palette.faceInk)
+        .padding(.horizontal, 6).padding(.vertical, 4)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+      }.buttonStyle(.plain)
+        .accessibilityLabel(name + ", " + receiver.connection.rawValue)
+        .accessibilityHint(editingLayout ? "" : "Open receiver connection settings")
+        .accessibilityRemoveTraits(editingLayout ? .isButton : [])
+        .accessibilityIdentifier("linkedEquipment")
+    }.padding(.horizontal, 16).padding(.vertical, 3)
   }
 }

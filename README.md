@@ -2,32 +2,40 @@
 
 Otoha turns your iPhone into a Wi-Fi remote for a compatible Harman Kardon receiver or speaker. [Check your stereo model](docs/device-compatibility.md).
 
+![The HK 3770 remote before, during, and after moving Playback to the top](design/remote-preview.jpg)
+
+[Watch Playback move to the top of the remote](design/remote-in-use.mp4).
+
 ## Get connected
 
 1. Turn on your stereo and connect it to your home router. Use a network cable if the stereo requires one. Join the same home Wi-Fi on your iPhone.
-2. Open Otoha. On **Select a device**, allow local network access, then tap your stereo’s name.
-3. Tap **Connect**. Otoha checks that the selected device answers. On models that can lose their network connection in standby, Otoha offers an optional IR blaster for power-on. Choose **Connect an IR blaster** or **Not now**.
-4. Choose the controls you want on your remote, or tap **Use defaults**.
+2. Open Otoha. The setup guide marks the front display of an example HK 3770. Choose **Network** to locate its Ethernet jack. Tap **Find my stereo** and allow local network access when prompted.
+3. Select your stereo by name and tap **Connect to stereo**. Otoha checks that it answers. On eligible models, choose **Connect an IR blaster** for optional standby wake or **Continue without a blaster**.
+4. Your remote opens with the recommended controls ready to arrange. Tap **Done** to start using it.
 
-Otoha remembers your stereo. To switch, open **Settings → Search for devices**, select a device, and tap **Connect**. If it’s missing, check that it’s on, join the same home Wi-Fi, and allow Otoha under **Settings → Privacy & Security → Local Network** on your iPhone.
+Otoha remembers your stereo. To switch, open **Remote options (•••) → Settings → Search for devices**, select a device, and tap **Connect to stereo**. If it’s missing, check that it’s on, join the same home Wi-Fi, and allow Otoha under **Settings → Privacy & Security → Local Network** on your iPhone.
 
 ## Optional infrared wake
 
-An IR blaster, such as a BroadLink RM mini 3, sends the same infrared signal as your handheld remote. It lets the phone wake a receiver that has dropped off the home network in standby. If Wi-Fi power-on already works for you, choose **Not now**. You can add a blaster later under **Power → Infrared wake** on eligible models. [Blaster instructions](docs/infrared-wake.md) · [Standby behavior by model](docs/standby-wake.md)
+An IR blaster, such as a BroadLink RM mini 3, sends the same infrared signal as your handheld remote. It lets the phone wake a receiver that has dropped off the home network in standby. If Wi-Fi power-on already works for you, choose **Continue without a blaster**. You can add a blaster later under **Power → Infrared wake** on eligible models. [Blaster instructions](docs/infrared-wake.md) · [Standby behavior by model](docs/standby-wake.md)
 
 ## Personalize your remote
 
-On iPhone, choose whole modules after linking a device. **Volume** includes the fader and mute, **Power** includes wake and standby, and **Inputs** lets you pin individual sources. **Use defaults** starts with the recommended layout. Saving opens the remote. On later launches, Otoha opens the saved remote for that device directly, including while the iPhone reconnects.
+Touch and hold an empty area of the remote or tap **Edit**. Drag a front-page control to another control’s position, or tap the two controls in order. The **+** at the top lists the controls you can add for this stereo. Tap **−** on a control to send it to **More controls**. While editing that second page, tap a control to bring it to the front.
 
-Swipe up on the remote to see the next page of controls. Swipe down to return to the previous page. Dragging the volume thumb adjusts the volume. With VoiceOver, focus **Remote page** and swipe up or down to turn a page. Change your selection under **Settings → Customize remote**. Earlier saved shortcut selections migrate to the corresponding modules.
+Changes save as you go. Tap **Done** to use the remote. While editing, **•••** lets you undo this editing session, restore the recommended layout, or choose which sources appear under **Quick inputs**.
+
+The front page fits the current screen and text size. All remaining widgets share one vertically scrollable **More controls** page. Use the footer to switch pages, or swipe up from the front page outside the rocker. With VoiceOver, adjust **Remote page**. Tap the receiver portrait to check the connection, switch stereos or configure infrared wake on supported models. For an HK 3700 or HK 3770, **Locate the network jack** highlights the Ethernet connection on its rear panel.
 
 ## Listening controls
 
+On iOS 18 or later, open Otoha once with your stereo linked. In Control Center, touch and hold an empty area, tap **Add a Control**, and search for **Otoha**. Add **Volume Down**, **Volume Up**, or **Mute** to send a command over home Wi-Fi. Each volume tap moves a compatible receiver by one step. **Open Volume** goes straight to the remote’s volume page. On Wi-Fi Aura and Onyx, use **Mute** to silence the speaker and **Open Volume** to set a level or unmute.
+
 The following controls describe the HK 3770. Other models use their own source list and supported controls. Wi-Fi Aura and Onyx offer a requested absolute speaker level, discrete mute and unmute, and standby.
 
-- **Master volume** sends the amplifier’s native volume keys. Drag the spring-loaded thumb up for louder or down for quieter. Tap the upper half (+) or lower half (−) for exactly one step. Hold it farther from center for faster repeats. Return to center or lift to stop. VoiceOver users can swipe up or down for one step. Mute sends the handset’s toggle.
-- **Harman Volume** defaults to the observed HK 3770 cycle **High → Off → Low → High**. In **Sync**, tap the mode on the receiver’s display. If your receiver follows a different order, adjust **Mode after Off** before tapping the displayed mode. Otoha remembers the cycle order and last tracked mode for each receiver across app launches and reconnections. Choosing a named mode sends the required number of spaced presses. Sync again if another remote changes the mode or Otoha reports an interrupted press.
-- **Phono and TV** are the quick inputs. The **More inputs** button beside them opens the remaining inputs, including CD, Bluetooth, radio, USB/iPod and network sources. “Last requested” identifies a command sent through Otoha. The receiver has no confirmed source readback.
+- **Volume** moves one step when you tap **−** or **+**. Move the silver grip up for louder or down for quieter, and hold it there to keep adjusting. Push it farther for faster repeats. Return to center or lift your thumb to stop. With VoiceOver, swipe up or down on **Volume rocker** for a single step. On Aura and Onyx, choose a percentage with the rocker or the level slider, then tap **Set** to send it.
+- **Harman Volume** defaults to the observed HK 3770 cycle **High → Off → Low → High**. Open **Sound mode → Sync with receiver** and tap the mode shown on the receiver’s display. If your receiver follows a different order, adjust **Mode after Off** before tapping the displayed mode. Otoha remembers the cycle order and last tracked mode for each receiver across app launches and reconnections. Choosing a named mode sends the required number of spaced presses. Sync again if another remote changes the mode or Otoha reports an interrupted press.
+- **Phono and TV** are the quick inputs. Press **More** in the input bank to see the remaining inputs, including CD, Bluetooth, radio, USB/iPod and network sources. “Last requested” identifies a command sent through Otoha. The receiver has no confirmed source readback.
 - **Power** offers network wake, standby, and the receiver’s sleep timer. A closed network control port prevents an IP wake. A BroadLink RM mini can wake the receiver from standby with its discrete infrared On command.
 
 ## Build and distribution

@@ -1,4 +1,38 @@
+import CoreGraphics
 import Foundation
+
+struct Source: Identifiable {
+  let id, name, icon, detail: String
+  static func available(_ receiver: Receiver?) -> [Source] {
+    guard let sources = receiver?.sources else { return all }
+    let mapped = sources.map { item in
+      Source(
+        id: item.id, name: item.name, icon: all.first { $0.id == item.id }?.icon ?? "hifispeaker",
+        detail: item.detail)
+    }
+    if receiver?.device.profile == "stereo" {
+      return ["phono", "tv"].compactMap { id in mapped.first { $0.id == id } }
+        + mapped.filter { !["phono", "tv"].contains($0.id) }
+    }
+    return mapped
+  }
+
+  static let all = [
+    Source(id: "phono", name: "Phono", icon: "opticaldisc", detail: "Turntable"),
+    Source(id: "tv", name: "TV", icon: "tv", detail: "Television"),
+    Source(
+      id: "bluetooth", name: "Bluetooth", icon: "antenna.radiowaves.left.and.right",
+      detail: "Wireless audio"),
+    Source(id: "fm", name: "FM / AM", icon: "radio", detail: "Radio tuner"),
+    Source(id: "cd", name: "CD", icon: "opticaldisc", detail: "Disc player"),
+    Source(id: "network", name: "Network", icon: "network", detail: "Media server"),
+    Source(id: "usb", name: "USB / iPod", icon: "cable.connector", detail: "Connected device"),
+    Source(
+      id: "cable", name: "Cable / Sat", icon: "antenna.radiowaves.left.and.right",
+      detail: "Set-top box"),
+    Source(id: "internet", name: "Internet radio", icon: "globe", detail: "vTuner"),
+  ]
+}
 
 enum RemoteModule: String, CaseIterable, Identifiable, Codable {
   case volume, power, inputs, harman, playback, navigation
@@ -8,14 +42,14 @@ enum RemoteModule: String, CaseIterable, Identifiable, Codable {
     case .volume: "Volume"
     case .power: "Power"
     case .inputs: "Inputs"
-    case .harman: "Harman Volume"
+    case .harman: "Sound mode"
     case .playback: "Playback"
     case .navigation: "Receiver menu"
     }
   }
   var symbol: String {
     switch self {
-    case .volume: "slider.vertical.3"
+    case .volume: "speaker.wave.2"
     case .power: "power"
     case .inputs: "cable.connector"
     case .harman: "waveform"
@@ -45,6 +79,25 @@ enum RemoteModule: String, CaseIterable, Identifiable, Codable {
 struct RemoteArrangement: Codable, Equatable {
   var modules: Set<RemoteModule>
   var inputs: Set<String>
+  var order: [RemoteModule]?
+  static let defaultOrder: [RemoteModule] = [.volume, .inputs, .harman, .power, .playback, .navigation]
+
+  func ordered(_ available: [RemoteModule]) -> [RemoteModule] {
+    var remaining = Set(available)
+    return ((order ?? []) + Self.defaultOrder).filter { remaining.remove($0) != nil }
+  }
+
+  /// Insert a library widget at a front-page position, or move a placed widget to it.
+  mutating func place(_ widget: RemoteModule, at target: RemoteModule?, front: [RemoteModule]) {
+    guard widget != target else { return }
+    let previous = ordered(RemoteModule.allCases)
+    var placed = front.filter { $0 != widget }
+    let index = target.flatMap { front.firstIndex(of: $0) } ?? placed.count
+    placed.insert(widget, at: min(index, placed.count))
+    order = placed + previous.filter { !placed.contains($0) }
+    modules.insert(widget)
+  }
+
   static let storageKey = "remoteModulesByDevice.v1"
 
   static func standard(_ receiver: Receiver) -> Self {
@@ -76,47 +129,31 @@ struct RemoteArrangement: Codable, Equatable {
   }
 }
 
-// A compact layout keeps a module together. Overflow pages contain whole modules.
-enum ModulePages {
-  static func make(
-    _ modules: [RemoteModule], height: CGFloat, compact: Bool,
-    accessibility: Bool, speaker: Bool
-  ) -> [[RemoteModule]] {
-    var pages: [[RemoteModule]] = []
-    var used: CGFloat = 0
-    for module in modules {
-      let minimum = module.minimumHeight(
-        compact: compact, accessibility: accessibility, speaker: speaker)
-      if pages.isEmpty || (used > 0 && used + minimum + 7 > height) {
-        pages.append([])
-        used = 0
-      }
-      used += (used == 0 ? 0 : 7) + minimum
-      pages[pages.count - 1].append(module)
-    }
-    return pages.isEmpty ? [[]] : pages
-  }
-}
-
 extension RemoteModule {
+  // Two adjacent utilities share a row in the same order as the layout editor.
+  static func bands(_ modules: [Self], paired: Bool) -> [[Self]] {
+    var result: [[Self]] = []
+    for module in modules {
+      if paired, let previous = result.last, previous.count == 1,
+         Set(previous + [module]) == Set([.power, .harman]) {
+        result[result.count - 1].append(module)
+      } else {
+        result.append([module])
+      }
+    }
+    return result
+  }
+
   func minimumHeight(compact: Bool, accessibility: Bool, speaker: Bool) -> CGFloat {
     switch self {
-    case .volume: speaker ? 154 : compact ? 150 : 216
-    case .power: accessibility ? 58 : 44
-    case .inputs: 56
-    case .harman: accessibility ? 125 : 103
-    case .playback: accessibility ? 121 : 102
-    case .navigation: accessibility ? 236 : 219
-    }
-  }
-
-  var expansionWeight: CGFloat {
-    switch self {
-    case .volume: 5
-    case .navigation: 3
-    case .harman, .playback: 2
-    case .inputs: 1.4
-    case .power: 1
+    case .volume:
+      let rockerHeight: CGFloat = accessibility ? 156 : compact ? 136 : 144
+      // Speakers also have a 44-point level row and four points of spacing.
+      return rockerHeight + (speaker ? 48 : 0)
+    case .power, .harman: return accessibility ? 109 : 74
+    case .inputs: return accessibility ? 119 : 97
+    case .playback: return accessibility ? 121 : 102
+    case .navigation: return accessibility ? 236 : 219
     }
   }
 }
@@ -125,10 +162,14 @@ struct RemoteFace {
   let side: [RemoteModule]
   let columns: [[RemoteModule]]
   let extra: Bool
+  let headerHeight: CGFloat
+
+  var widgets: [RemoteModule] { side + columns.flatMap { $0 } }
+  var name: String { extra ? "More controls" : "Front page" }
 }
 
 /// All dimensions are in the remote's safe viewport, including the Duo division.
-struct FaceGeometry {
+struct FaceGeometry: Equatable {
   let size: CGSize
   let fold: CGRect?
   let wide, accessibility, speaker: Bool
@@ -137,31 +178,66 @@ struct FaceGeometry {
   var compact: Bool { accessibility || (wide ? tabletop || size.height < 455 : size.height < 620) }
   var leftWidth: CGFloat { max(1, fold?.minX ?? (size.width - 8) / 2) }
   var gutter: CGFloat { fold?.width ?? 8 }
+  var pairsUtilities: Bool { !wide && !accessibility && size.width >= 345 }
   var splitX: CGFloat { wide && !tabletop ? leftWidth + gutter : 0 }
 
-  func headerHeight(extra: Bool) -> CGFloat {
-    if extra { return compact ? 42 : 52 }
-    if compact { return size.height < 565 ? 82 : 94 }
-    return min(174, size.height * 0.22)
+  private func headerHeight(extra: Bool) -> CGFloat {
+    if compact { return accessibility ? 96 : 76 }
+    return extra ? 86 : min(142, max(104, size.height * 0.163))
   }
-  func pages(_ modules: [RemoteModule], extra: Bool) -> [RemoteFace] {
-    guard !modules.isEmpty else { return [] }
-    let main = modules.filter { $0 != .inputs && $0 != .power }
-    let side = wide && !main.isEmpty ? modules.filter { !main.contains($0) } : []
-    let bank = wide && !main.isEmpty ? main : modules
-    var height = size.height - footer
-    if tabletop {
-      height -= fold?.maxY ?? 0
-    } else if !wide {
-      height -= headerHeight(extra: extra) + 6
+  func pages(for arrangement: RemoteArrangement, available: [RemoteModule]) -> [RemoteFace] {
+    let supported = arrangement.ordered(available)
+    let chosen = supported.filter(arrangement.modules.contains)
+    // When everything fits, the remote can reclaim the page switcher's height.
+    if chosen.count == supported.count {
+      let only = frontPage(chosen, pageFooter: 0)
+      if only.widgets.count == supported.count { return [only] }
     }
-    let columns = ModulePages.make(
-      bank, height: max(1, height), compact: compact,
-      accessibility: accessibility, speaker: speaker)
-    let span = tabletop ? 2 : 1
-    return stride(from: 0, to: columns.count, by: span).map { start in
-      RemoteFace(
-        side: side, columns: Array(columns[start..<min(start + span, columns.count)]), extra: extra)
+    let front = frontPage(chosen, pageFooter: footer)
+    let remaining = supported.filter { !front.widgets.contains($0) }
+    return [front, RemoteFace(side: [], columns: [remaining], extra: true, headerHeight: headerHeight(extra: true))]
+  }
+
+  /// Add at the last position that actually fits on this screen.
+  func adding(_ widget: RemoteModule, to arrangement: RemoteArrangement, available: [RemoteModule]) -> RemoteArrangement? {
+    guard available.contains(widget) else { return nil }
+    let front = pages(for: arrangement, available: available)[0].widgets
+    for index in (0...front.count).reversed() {
+      var next = arrangement
+      next.place(widget, at: index < front.count ? front[index] : nil, front: front)
+      if pages(for: next, available: available)[0].widgets.contains(widget) { return next }
     }
+    return nil
+  }
+
+  private func frontPage(_ chosen: [RemoteModule], pageFooter: CGFloat) -> RemoteFace {
+    let header = headerHeight(extra: false)
+    let height = max(0, size.height - pageFooter)
+    let capacities: [CGFloat]
+    if tabletop, let fold {
+      capacities = [fold.minY - header - 7, height - fold.maxY, height - fold.maxY]
+    } else if wide {
+      capacities = [height - header - 7, height]
+    } else {
+      capacities = [height - header - 6]
+    }
+
+    var columns = Array(repeating: [RemoteModule](), count: capacities.count)
+    var current = 0
+    for widget in chosen {
+      for index in current..<capacities.count {
+        let bands = RemoteModule.bands(columns[index] + [widget], paired: pairsUtilities)
+        let used = bands.reduce(CGFloat(7 * (bands.count - 1))) { sum, band in
+          sum + (band.map { $0.minimumHeight(compact: compact, accessibility: accessibility, speaker: speaker) }.max() ?? 0)
+        }
+        if used <= capacities[index] {
+          columns[index].append(widget)
+          current = index
+          break
+        }
+      }
+    }
+    let side = wide ? columns.removeFirst() : []
+    return RemoteFace(side: side, columns: columns, extra: false, headerHeight: header)
   }
 }

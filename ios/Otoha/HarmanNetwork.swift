@@ -86,6 +86,12 @@ enum HarmanNetwork {
                     renderer: renderer.flatMap { LocalHTTP.allowed($0, host: host) && $0.port == url.port ? $0 : nil })
   }
 
+  static func identifyAtSavedAddress(_ saved: HKDevice) async -> HKDevice? {
+    guard let url = saved.descriptionURL, let device = try? await describe(url),
+          device.id == saved.id, device.model == saved.model else { return nil }
+    return device
+  }
+
   static func advertisement(_ packet: Datagram) -> (URL, HKDevice?)? {
     let lines = String(decoding: packet.bytes, as: UTF8.self).components(separatedBy: .newlines)
     var headers: [String: String] = [:]

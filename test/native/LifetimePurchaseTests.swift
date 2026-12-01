@@ -40,7 +40,7 @@ final class LifetimePurchaseTests: XCTestCase {
 
     func footerSpace(width: CGFloat, height: CGFloat, access: LifetimePurchase.Access, enabled: Bool = true) -> CGFloat {
       let button = UIButton()
-      let layout = AdSupportedLayout(access: access, enabled: enabled) {
+      let layout = AdSupportedLayout(access: access, enabled: enabled) { _ in
         Color.clear.overlay(alignment: .bottom) { BottomControl(view: button).frame(width: 100, height: 44) }
       }
       .environmentObject(Advertising(purchase: LifetimePurchase()))

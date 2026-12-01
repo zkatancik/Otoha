@@ -14,7 +14,7 @@ func verifyISCPFixture(host: String, port: UInt16) async throws {
   precondition(controls.sources.map(\.id) == (legacy ? [] : ["10", "2B"]))
   if !legacy { precondition(controls.sources.first?.name == "Blu-ray & DVD") }
   let stored = try JSONDecoder().decode(ReceiverDevice.self, from: JSONEncoder().encode(device))
-  let online = await ISCPReceiver.online(stored)
+  let online = await NetworkAudioAPI.eiscp.online(stored)
   precondition(online && stored == device)
   for action in ["louder", "quieter", "mute", "standby", "wake"] {
     try await ISCPReceiver.send(action, value: nil, to: stored)

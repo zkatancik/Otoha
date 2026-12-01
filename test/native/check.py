@@ -233,7 +233,7 @@ with tempfile.TemporaryDirectory() as folder, http.server.ThreadingHTTPServer((h
         fixture.verify(binary, host)
     cycle = [("harman_volume", "")]
     assert frames == ([("volume-up", ""), ("volume-down", ""), ("mute-toggle", ""), ("mute-on", ""),
-                       ("volume-up", ""), ("source-selection", "USB"), ("source-selection", "iPod")] +
+                       ("standby", ""), ("power-on", ""), ("volume-up", ""), ("source-selection", "USB"), ("source-selection", "iPod")] +
                       cycle * 3 + [("volume-down", ""), ("power-on", "")] + cycle * 4), frames
     sys.path.insert(0, str(root / "scripts"))
     from ir_preset import power_on_nec_hex, power_on_pulses

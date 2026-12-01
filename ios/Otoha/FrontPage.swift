@@ -191,6 +191,7 @@ struct FaceGeometry: Equatable {
   let fold: CGRect?
   let wide, accessibility, speaker: Bool
   let footer: CGFloat
+  var book = false
   var rightToolbarHeight: CGFloat = 0
   var tabletop: Bool { fold.map { $0.width > $0.height } ?? false }
   var compact: Bool { accessibility || (wide ? tabletop || size.height < 455 : size.height < 620) }
@@ -274,7 +275,7 @@ struct FaceGeometry: Equatable {
       }
     }
     // Give both open panes a purpose even when a short layout fits below the receiver.
-    if rightToolbarHeight > 0, columns.count == 2, columns[1].isEmpty, capacities[1] >= capacities[0] {
+    if book, columns.count == 2, columns[1].isEmpty, capacities[1] >= capacities[0] {
       let bands = RemoteModule.bands(columns[0], paired: pairsUtilities)
       if bands.count > 1 {
         columns = [bands[0], bands.dropFirst().flatMap { $0 }]

@@ -36,7 +36,7 @@ enum SoundTouchPlayer {
     }
   }
 
-  private static func playingSource(_ url: URL, id: String) async throws -> String {
+  static func playingSource(_ url: URL, id: String) async throws -> String {
     let reply = try await state(url, path: "now_playing", root: "nowPlaying", id: id)
     guard let source = reply.attributes["source"], !source.isEmpty, source != "INVALID_SOURCE" else { throw unexpected }
     return source

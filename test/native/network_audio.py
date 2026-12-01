@@ -37,12 +37,14 @@ class AudioDevice(http.server.BaseHTTPRequestHandler):
                                   dict(id="main", func_list=["power", "volume", "mute"], input_list=["hdmi1", "phono"],
                                        range_step=[dict(id="volume", min=0, max=100, step=2)])]
             elif command == "getStatus":
-                result.update(power="on", volume=14, max_volume=15, mute=server.muted)
+                result.update(power=server.power, volume=14, max_volume=15, mute=server.muted)
             elif command in ("setVolume", "setPower", "setInput", "setMute"):
                 args = parse_qs(query)
                 server.writes.append((command, args))
                 if command == "setMute":
                     server.muted = args["enable"] == ["true"]
+                if command == "setPower":
+                    server.power, = args["power"]
                 if args.get("input") == ["phono"]:
                     result["response_code"] = 4
             else:
@@ -59,12 +61,14 @@ class AudioDevice(http.server.BaseHTTPRequestHandler):
               <Source><FuncName>CBL/SAT</FuncName><DefaultName>TV Box</DefaultName></Source>
               <Source><FuncName>nonexistent</FuncName></Source></List></InputSource></DeviceZoneCapabilities></Device_Info>""")
         elif command == "formMainZone_MainZoneXmlStatus.xml" and server.legacy:
-            self.reply(f"<item><Power><value>ON</value></Power><Mute><value>{'on' if server.muted else 'off'}</value></Mute></item>")
+            self.reply(f"<item><Power><value>{server.power.upper()}</value></Power><Mute><value>{'on' if server.muted else 'off'}</value></Mute></item>")
         elif command == "formiPhoneAppDirect.xml":
             wire = unquote(query)
             server.writes.append(wire)
             if wire in ("MUON", "MUOFF"):
                 server.muted = wire == "MUON"
+            if wire in ("ZMON", "ZMOFF"):
+                server.power = "on" if wire == "ZMON" else "standby"
             self.reply("")
         else:
             self.reply("", 404)
@@ -74,7 +78,7 @@ class AudioDevice(http.server.BaseHTTPRequestHandler):
         if self.path != "/goform/AppCommand.xml" or self.server.legacy:
             self.reply("", 404)
         elif b"GetAllZonePowerStatus" in query:
-            self.reply("<rx><cmd><zone1>ON</zone1></cmd></rx>")
+            self.reply(f"<rx><cmd><zone1>{self.server.power.upper()}</zone1></cmd></rx>")
         elif b"GetAllZoneMuteStatus" in query:
             self.reply(f"<rx><cmd><zone1>{'on' if self.server.muted else 'off'}</zone1></cmd></rx>")
         else:
@@ -88,6 +92,7 @@ def verify(binary, host):
     for brand, legacy in [("Yamaha Corporation", False), ("Yamaha Corporation", True), ("Denon", False), ("Marantz", True)]:
         with http.server.ThreadingHTTPServer((host, 0), AudioDevice) as server:
             server.brand, server.legacy = brand, legacy
+            server.power = "standby"
             server.replaced = server.muted = False
             server.writes = []
             threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -96,12 +101,12 @@ def verify(binary, host):
                                 brand], check=True, timeout=20)
                 if brand.startswith("Yamaha"):
                     expected = [("setInput", {"input": ["hdmi1"]}), ("setInput", {"input": ["phono"]}),
-                                ("setPower", {"power": ["standby"]}), ("setPower", {"power": ["on"]}),
+                                ("setPower", {"power": ["on"]}), ("setPower", {"power": ["standby"]}),
                                 ("setVolume", {"volume": ["15" if legacy else "up"]}),
                                 ("setVolume", {"volume": ["12" if legacy else "down"]}),
                                 ("setMute", {"enable": ["true"]}), ("setMute", {"enable": ["false"]})]
                 else:
-                    expected = ["SISAT/CBL", "ZMOFF", "ZMON", "MVUP", "MVDOWN", "MUON", "MUOFF"]
+                    expected = ["SISAT/CBL", "ZMON", "ZMOFF", "MVUP", "MVDOWN", "MUON", "MUOFF"]
                 assert server.writes == expected, (server.writes, expected)
             finally:
                 server.shutdown()

@@ -79,12 +79,14 @@ enum ISCPReceiver {
     }
   }
 
-  static func online(_ device: ReceiverDevice) async -> Bool {
-    guard let port = port(of: device) else { return false }
-    return (try? await localNetworkTask {
+  static func powerIsOn(_ device: ReceiverDevice) async throws -> Bool {
+    guard let port = port(of: device) else { throw unsupported }
+    return try await localNetworkTask {
       let connection = try Session(host: device.host, port: port)
-      return try binaryState(connection.reply("PWRQSTN"))
-    }) == true
+      let power = try connection.reply("PWRQSTN")
+      guard binaryState(power) else { throw unconfirmed }
+      return power == "01"
+    }
   }
 
   static func send(_ action: String, value: String?, to device: ReceiverDevice) async throws {

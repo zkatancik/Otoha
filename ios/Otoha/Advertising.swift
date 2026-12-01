@@ -98,14 +98,14 @@ struct AdSupportedLayout<Content: View>: View {
   let enabled: Bool
   var offerResolved = true
   var invitation: AdFreeInvitation? = nil
-  @ViewBuilder let content: () -> Content
+  @ViewBuilder let content: (GeometryProxy) -> Content
   @EnvironmentObject private var ads: Advertising
   @Environment(\.scenePhase) private var scene
 
   var body: some View {
     GeometryReader { area in
       VStack(spacing: 0) {
-        content()
+        content(area)
         if enabled, access != .adFree, ads.bannerID != nil, FreeAdBanner.fits(in: area) {
           // Reserve the row before StoreKit, consent, or an ad request finishes.
           ZStack {

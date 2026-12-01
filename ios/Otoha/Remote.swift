@@ -12,6 +12,18 @@ struct InfraredStatus {
 }
 
 struct Receiver {
+  enum PowerAction: String {
+    case wake, standby, toggle
+
+    var label: String {
+      switch self {
+      case .wake: "Turn on"
+      case .standby: "Standby"
+      case .toggle: "On / standby"
+      }
+    }
+  }
+
   enum Connection: String {
     case connecting = "Connecting…"
     case connected = "Connected"
@@ -30,6 +42,18 @@ struct Receiver {
   var speaker: Bool { device.profile == "mm" }
   var irWake: Bool { infrared?.phase == "linked" }
   var emitterLabel: String? { irWake ? infrared?.label : nil }
+  var canWake: Bool { actions.contains("wake") || irWake }
+  var lastPowerRequest: PowerAction?
+
+  var powerButtonAction: PowerAction? {
+    guard connection != .connecting else { return nil }
+    guard online, actions.contains("standby") else { return canWake ? .wake : nil }
+    guard canWake else { return .standby }
+    if NetworkAudioAPI(rawValue: device.profile) != nil { return .toggle }
+    // The IR handset can see only its blaster. Start with On until a power key has been sent.
+    if let lastPowerRequest { return lastPowerRequest == .standby ? .wake : .standby }
+    return device.handset == nil ? .standby : .wake
+  }
 }
 
 @MainActor final class Remote: ObservableObject {
@@ -48,7 +72,7 @@ struct Receiver {
     stereoNames[device.id] = trimmed.isEmpty || trimmed == device.defaultDisplayName ? nil : trimmed
     defaults.set(stereoNames, forKey: "stereoNames.v1")
   }
-  var canWake: Bool { receiver?.actions.contains("wake") == true || receiver?.irWake == true }
+  var canWake: Bool { receiver?.canWake == true }
 
   private let discover: () async throws -> [ReceiverDevice]
   private let discoverBlasters: (Bool, Bool) async throws -> [LocalBlaster]
@@ -123,15 +147,17 @@ struct Receiver {
   }
 
   private func snapshot(_ device: ReceiverDevice) -> Receiver? {
+    let lastPower = defaults.string(forKey: "lastPowerRequest." + device.id).flatMap(Receiver.PowerAction.init(rawValue:))
     if device.profile == IRHandset.profile, let handset = device.handset, handset.valid {
-      return Receiver(device: device, sources: [], actions: handset.actions)
+      return Receiver(device: device, sources: [], actions: handset.actions, lastPowerRequest: lastPower)
     }
     if NetworkAudioAPI(rawValue: device.profile) != nil, let controls = device.networkControls {
       return Receiver(device: device, sources: controls.sources, actions: controls.actions)
     }
     guard let profile = HarmanCatalog.shared.profiles[device.profile] else { return nil }
     var result = Receiver(device: device, sources: profile.sources.filter { device.model != "HK 3700" || $0.id != "bluetooth" },
-                          actions: profile.keys.keys.filter { device.model == "HK 3770" || $0 != "harman" })
+                          actions: profile.keys.keys.filter { device.model == "HK 3770" || $0 != "harman" },
+                          lastPowerRequest: lastPower)
     if result.actions.contains("harman") { result.harmanVolume = .saved(for: device.id, in: defaults) }
     if device.infraredWake != nil {
       let ir = blaster(for: device)
@@ -278,7 +304,14 @@ struct Receiver {
     if state.online {
       let online = await ReceiverNetwork.online(state.device)
       guard version == epoch, !Task.isCancelled else { return }
-      if !online { disconnected() }
+      if !online {
+        // A Harman receiver that drops off the network in standby may be woken by another remote.
+        if HarmanCatalog.shared.profiles[state.device.profile] != nil {
+          defaults.removeObject(forKey: "lastPowerRequest." + state.device.id)
+          receiver?.lastPowerRequest = nil
+        }
+        disconnected()
+      }
       return
     }
     guard let match = await identify(state.device, throttleDiscovery: true), version == epoch, !Task.isCancelled,
@@ -316,7 +349,8 @@ struct Receiver {
     return await perform(action, value, state: state)
   }
 
-  private func perform(_ action: String, _ value: String?, state: Receiver) async -> Bool {
+  private func perform(_ requestedAction: String, _ value: String?, state: Receiver) async -> Bool {
+    var action = requestedAction
     let device = state.device
     let profile = HarmanCatalog.shared.profiles[device.profile]
     epoch.operation += 1
@@ -339,6 +373,10 @@ struct Receiver {
         let target = state.online ? device : await identify(device)
         try check(version)
         guard let target else { throw RemoteError("Couldn’t find this stereo on Wi-Fi.") }
+        if action == Receiver.PowerAction.toggle.rawValue {
+          action = try await api.powerIsOn(target) ? "standby" : "wake"
+          try check(version)
+        }
         try await api.send(action, value: value, to: target)
         try check(version)
         if action == "source" { receiver?.lastSource = value }
@@ -377,6 +415,10 @@ struct Receiver {
       }
       try check(version)
       if action == "standby" || action == "wake" {
+        if NetworkAudioAPI(rawValue: device.profile) == nil {
+          defaults.set(action, forKey: "lastPowerRequest." + device.id)
+          receiver?.lastPowerRequest = Receiver.PowerAction(rawValue: action)
+        }
         receiver?.lastSource = nil
         nextRediscovery = .now
       }

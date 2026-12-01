@@ -10,9 +10,13 @@ import Foundation
     var draft = RemoteArrangement.standard(receiver)
     let original = draft
     let duo = FaceGeometry(size: CGSize(width: 867, height: 635), fold: nil, wide: true,
-                           accessibility: false, speaker: false, footer: 44, rightToolbarHeight: 68)
+                           accessibility: false, speaker: false, footer: 44, book: true, rightToolbarHeight: 68)
     let open = duo.pages(for: draft, available: available)[0]
     precondition(open.side == [.volume] && open.columns == [[.inputs, .harman, .power]])
+    var sideToolbar = duo
+    sideToolbar.rightToolbarHeight = 0
+    let openWithSideToolbar = sideToolbar.pages(for: draft, available: available)[0]
+    precondition(openWithSideToolbar.columns == open.columns && openWithSideToolbar.side == open.side)
     var solo = draft
     solo.modules = [.power]
     let paired = phone.pairing(beside: .power, in: solo, available: available)!
@@ -103,10 +107,14 @@ import Foundation
       let rejected = await remote.send("source", "phono")
       precondition(!rejected && remote.receiver?.lastSource == "hdmi1")
     }
-    for action in ["standby", "wake", "louder"] {
-      let sent = await remote.send(action)
+    // A reachable main zone can already be in standby before the first tap.
+    precondition(state.powerButtonAction == .toggle)
+    for _ in 0..<2 {
+      let sent = await remote.send(state.powerButtonAction!.rawValue)
       precondition(sent)
     }
+    let louder = await remote.send("louder")
+    precondition(louder)
     let reopened = Remote(defaults: defaults, controlDefaults: shared, discover: { [] })
     await reopened.refresh()
     precondition(reopened.receiver?.online == true && reopened.receiver?.sources == state.sources)
@@ -231,6 +239,11 @@ import Foundation
     precondition(remote.hasPendingInfraredOffer)
     precondition(remote.receiver?.online == true && remote.receiver?.infrared?.phase == "idle")
     precondition(remote.receiver?.harmanVolume.mode == nil)
+    precondition(remote.receiver?.powerButtonAction == .standby)
+    let standby = await remote.send("standby")
+    precondition(standby && remote.receiver?.powerButtonAction == .wake)
+    let wake = await remote.send(remote.receiver!.powerButtonAction!.rawValue)
+    precondition(wake && remote.receiver?.powerButtonAction == .standby)
     precondition(remote.syncHarmanVolume(.off, cycle: .highFirst, for: devices[0].id))
     let steps = [("louder", nil), ("source", "usb"), ("set-mode", "Off"), ("set-mode", "Low")]
     for (action, value) in steps {
@@ -258,6 +271,7 @@ import Foundation
     try setPowerState("off")
     await remote.refresh()
     precondition(remote.receiver?.connection == .offline)
+    precondition(remote.receiver?.powerButtonAction == .wake)
     remote.becameActive()
     precondition(remote.receiver?.connection == .connecting)
     interruptNextSearch = {

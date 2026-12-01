@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 struct VolumeConsole<Keys: View>: View {
-  let editLayout: () -> Void
+  let editLayout: (() -> Void)?
   let requested: Int?
   let enabled: Bool
   let seek: ((Int) -> Void)?
@@ -16,13 +16,15 @@ struct VolumeConsole<Keys: View>: View {
     VStack(spacing: 4) {
       GeometryReader { area in
         HStack(spacing: 12) {
-          VStack(alignment: .leading, spacing: 8) {
+          let label = VStack(alignment: .leading, spacing: 8) {
             Text("Volume").font(RemoteType.display(35, relativeTo: .title))
               .lineLimit(1).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader)
             keys()
           }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .contentShape(Rectangle())
-            .highPriorityGesture(LongPressGesture(minimumDuration: 0.46).onEnded { _ in editLayout() })
+          if let editLayout {
+            label.highPriorityGesture(LongPressGesture(minimumDuration: 0.46).onEnded { _ in editLayout() })
+          } else { label }
           ZStack {
             RockerPaddle(pull: pull)
             RockerInput(enabled: enabled, requested: requested, step: step) { value in
@@ -33,6 +35,7 @@ struct VolumeConsole<Keys: View>: View {
           }
           .frame(width: min(116, area.size.height * 0.85, area.size.width * 0.43))
           .opacity(enabled ? 1 : 0.48)
+          .widgetRegion(.rocker)
         }
       }
       if let requested, let seek, let apply {
@@ -45,7 +48,7 @@ struct VolumeConsole<Keys: View>: View {
               .font(RemoteType.label(15, relativeTo: .subheadline).weight(.semibold)).fixedSize()
               .padding(.horizontal, 12).padding(.vertical, 5)
           }.buttonStyle(PanelKeyStyle(ink: Palette.signal))
-        }.disabled(!enabled)
+        }.disabled(!enabled).widgetRegion(.speakerLevel)
       }
     }
     .padding(.horizontal, 18).padding(.vertical, 8)

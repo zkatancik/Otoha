@@ -91,16 +91,37 @@ enum NetworkAudioAPI: String, CaseIterable {
       case .upnp: return await UPnPPlayer.online(device)
       case .heos: return await HEOSPlayer.online(device)
       case .soundTouch: return await SoundTouchPlayer.online(device)
-      case .eiscp: return await ISCPReceiver.online(device)
+      case .eiscp, .denon:
+        _ = try await powerIsOn(device)
+        return true
       case .bluos: return try await BluOSPlayer.status(url).name == "status"
       case .musicCast:
         let status: YamahaStatus = try await yamaha(url, path: "main/getStatus")
         return ["on", "standby"].contains(status.power ?? "") || status.volume != nil || status.input != nil
-      case .denon:
-        let state = try await denonState(url, mute: false)
-        return ["ON", "OFF", "STANDBY"].contains(state)
       }
     } catch { return false }
+  }
+
+  func powerIsOn(_ device: ReceiverDevice) async throws -> Bool {
+    guard let url = device.descriptionURL else { throw Self.unsupported }
+    switch self {
+    case .soundTouch: return try await SoundTouchPlayer.playingSource(url, id: device.id) != "STANDBY"
+    case .eiscp: return try await ISCPReceiver.powerIsOn(device)
+    case .musicCast:
+      let status: YamahaStatus = try await yamaha(url, path: "main/getStatus")
+      switch status.power {
+      case "on": return true
+      case "standby": return false
+      default: throw Self.invalidResponse
+      }
+    case .denon:
+      switch try await denonState(url, mute: false) {
+      case "ON": return true
+      case "OFF", "STANDBY": return false
+      default: throw Self.invalidResponse
+      }
+    default: throw Self.unsupported
+    }
   }
 
   func send(_ action: String, value: String?, to device: ReceiverDevice) async throws {

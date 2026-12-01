@@ -81,7 +81,7 @@ launch(*linked)
 _, remote = screen("Customize remote")
 assert "Your remote is ready." not in remote
 
-# Override only the last impression for each launch. Leave the simulator clock
+# Override only the last full offer for each launch. Leave the simulator clock
 # and StoreKit's transaction dates alone.
 def revisit(days):
     last_shown = int(time.time() - days * 86400)
@@ -89,23 +89,27 @@ def revisit(days):
 
 
 revisit(6)
-screen("Customize remote")
-time.sleep(2)
+_, ordinary = screen("Go ad-free")
+assert "Customize remote" in ordinary and "Otoha without ads" not in ordinary
+time.sleep(6)
 _, remote = screen("Customize remote")
 assert {"Go ad-free", "Otoha without ads"}.isdisjoint(remote)
-revisit(7)
-_, remote = screen("Go ad-free")
-assert "Customize remote" in remote and "Otoha without ads" not in remote
-tap("Go ad-free")
-screen("Otoha without ads")
-tap("Maybe later")
-screen("Customize remote")
-revisit(8)
+
+# Resume the same process from a real background visit.
+subprocess.run(["xcrun", "simctl", "launch", args.udid, "com.apple.Preferences"], check=True)
+time.sleep(1)
+subprocess.run(["xcrun", "simctl", "launch", args.udid, "com.zkatancik.otoha"], check=True)
 screen("Go ad-free")
-tap("Maybe later")
-launch(*linked)
-screen("Customize remote")
-time.sleep(2)
+
+revisit(7)
+_, weekly = screen("Otoha without ads")
+assert {"Continue free with ads", "More choices"}.issubset(weekly)
+assert any(label and label.startswith("Remove ads for life") for label in weekly)
+assert {"Go ad-free", "Restore purchases", "Redeem a code"}.isdisjoint(weekly)
+tap("Continue free with ads")
 _, remote = screen("Customize remote")
 assert {"Go ad-free", "Otoha without ads"}.isdisjoint(remote)
-print("First setup, weekly reminder, dismissal and relaunch passed.")
+launch(*linked)
+_, ordinary = screen("Go ad-free")
+assert "Otoha without ads" not in ordinary
+print("First setup, timed visit banner, background return and automatic weekly sheet passed.")

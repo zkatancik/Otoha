@@ -2,10 +2,13 @@ import Security
 import SwiftUI
 
 @main struct OtohaApp: App {
-  @StateObject private var purchase = LifetimePurchase()
-  @StateObject private var ads = Advertising()
+  @StateObject private var purchase: LifetimePurchase
+  @StateObject private var ads: Advertising
   @StateObject private var remote = Remote(controlDefaults: LinkedStereo.controlDefaults)
   init() {
+    let purchase = LifetimePurchase()
+    _purchase = StateObject(wrappedValue: purchase)
+    _ads = StateObject(wrappedValue: Advertising(purchase: purchase))
     Diagnostics.configure()
     Self.removeRetiredWebhookCredentials(.standard)
   }

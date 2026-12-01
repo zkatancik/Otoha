@@ -8,6 +8,15 @@ final class Advertising: ObservableObject {
   @Published private(set) var ready = false
   @Published private(set) var privacyOptionsRequired = false
   private var startedSDK = false
+  private let purchase: LifetimePurchase
+  var canServeAds: Bool { purchase.access == .free }
+
+  init(purchase: LifetimePurchase) { self.purchase = purchase }
+
+  func deactivate() {
+    ready = false
+    privacyOptionsRequired = false
+  }
 
   let bannerID: String? = {
     let info = Bundle.main.infoDictionary
@@ -18,26 +27,36 @@ final class Advertising: ObservableObject {
   }()
 
   // The free-tier view owns this task, so an upgrade cancels pending work.
-  func prepare() async {
-    guard bannerID != nil, !ready else { return }
-    let consent = ConsentInformation.shared
-    while !Task.isCancelled {
+  func prepare(allowPrompts: Bool) async {
+    guard canServeAds, bannerID != nil, !ready else { return }
+    while canServeAds && !Task.isCancelled {
+      // Ask iOS directly. Once Apple has a decision, UMP has no IDFA explainer
+      // to offer and can still present any required regional privacy choices.
+      if ATTrackingManager.trackingAuthorizationStatus == .notDetermined {
+        guard allowPrompts, UIApplication.shared.applicationState == .active else { return }
+        let decision = await ATTrackingManager.requestTrackingAuthorization()
+        guard canServeAds, !Task.isCancelled else { return }
+        if decision == .notDetermined {
+          do { try await Task.sleep(for: .seconds(1)) } catch { return }
+          continue
+        }
+      }
+      let consent = ConsentInformation.shared
       do {
         try await consent.requestConsentInfoUpdate(with: RequestParameters())
-        guard !Task.isCancelled else { return }
-        try await ConsentForm.loadAndPresentIfRequired(from: nil)
+        guard canServeAds, !Task.isCancelled else { return }
+        if allowPrompts { try await ConsentForm.loadAndPresentIfRequired(from: nil) }
       } catch {
         // UMP can authorize requests using a previous session's consent while offline.
       }
-      guard !Task.isCancelled else { return }
+      guard canServeAds, !Task.isCancelled else { return }
       privacyOptionsRequired = consent.privacyOptionsRequirementStatus == .required
+      // Preload for returning users. Any consent UI waits until the invitation has faded.
+      if !allowPrompts {
+        guard consent.canRequestAds, consent.consentStatus == .obtained || consent.consentStatus == .notRequired
+        else { return }
+      }
       if consent.canRequestAds {
-        // iOS withholds the advertising identifier after denial. Contextual ads can still load.
-        if ATTrackingManager.trackingAuthorizationStatus == .notDetermined,
-           UIApplication.shared.applicationState == .active {
-          _ = await ATTrackingManager.requestTrackingAuthorization()
-        }
-        guard !Task.isCancelled, consent.canRequestAds else { return }
         await startSDK()
         return
       }
@@ -46,8 +65,10 @@ final class Advertising: ObservableObject {
   }
 
   private func startSDK() async {
+    guard canServeAds, !Task.isCancelled else { return }
     if !startedSDK {
       let sdk = MobileAds.shared
+      sdk.disableSDKCrashReporting()
       sdk.requestConfiguration.maxAdContentRating = .general
       sdk.requestConfiguration.publisherPrivacyPersonalizationState = .disabled
       sdk.requestConfiguration.setPublisherFirstPartyIDEnabled(false)
@@ -55,15 +76,18 @@ final class Advertising: ObservableObject {
       _ = await sdk.start()
       startedSDK = true
     }
-    if !Task.isCancelled { ready = ConsentInformation.shared.canRequestAds }
+    if canServeAds, !Task.isCancelled { ready = ConsentInformation.shared.canRequestAds }
   }
 
   func showPrivacyOptions() async throws {
+    guard canServeAds else { return }
     ready = false
     defer {
-      let consent = ConsentInformation.shared
-      ready = startedSDK && consent.canRequestAds
-      privacyOptionsRequired = consent.privacyOptionsRequirementStatus == .required
+      if canServeAds {
+        let consent = ConsentInformation.shared
+        ready = startedSDK && consent.canRequestAds
+        privacyOptionsRequired = consent.privacyOptionsRequirementStatus == .required
+      }
     }
     try await ConsentForm.presentPrivacyOptionsForm(from: nil)
   }
@@ -72,7 +96,8 @@ final class Advertising: ObservableObject {
 struct AdSupportedLayout<Content: View>: View {
   let access: LifetimePurchase.Access
   let enabled: Bool
-  var reminder: WeeklyAdReminder? = nil
+  var offerResolved = true
+  var invitation: AdFreeInvitation? = nil
   @ViewBuilder let content: () -> Content
   @EnvironmentObject private var ads: Advertising
   @Environment(\.scenePhase) private var scene
@@ -84,9 +109,9 @@ struct AdSupportedLayout<Content: View>: View {
         if enabled, access != .adFree, ads.bannerID != nil, FreeAdBanner.fits(in: area) {
           // Reserve the row before StoreKit, consent, or an ad request finishes.
           ZStack {
-            if access == .free && scene != .background {
-              if let reminder { reminder }
-              else { FreeAdBanner() }
+            if access == .free, offerResolved, scene != .background {
+              FreeAdBanner(isVisible: invitation == nil)
+              if let invitation { invitation }
             }
           }
           .frame(height: FreeAdBanner.size.height)
@@ -97,10 +122,14 @@ struct AdSupportedLayout<Content: View>: View {
   }
 }
 
-struct WeeklyAdReminder: View {
+struct AdFreeInvitation: View {
   let open: () -> Void
-  let later: () -> Void
-  let appeared: () -> Void
+  let dismiss: () -> Void
+  @Environment(\.scenePhase) private var scene
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  private enum Action: Hashable { case open, dismiss }
+  @AccessibilityFocusState private var focusedAction: Action?
+  @State private var fading = false
 
   var body: some View {
     HStack(spacing: 4) {
@@ -111,19 +140,36 @@ struct WeeklyAdReminder: View {
           .padding(.leading, 14).contentShape(Rectangle())
       }
       .foregroundStyle(Palette.apricot)
-      Button(action: later) {
+      .accessibilityFocused($focusedAction, equals: .open)
+      Button(action: dismiss) {
         Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle())
       }
       .accessibilityLabel("Maybe later").foregroundStyle(Palette.faceSecondary)
+      .accessibilityFocused($focusedAction, equals: .dismiss)
     }
     .buttonStyle(.plain)
     .frame(width: FreeAdBanner.size.width, height: FreeAdBanner.size.height)
     .background(Palette.panelFar, in: RoundedRectangle(cornerRadius: 7))
-    .onAppear(perform: appeared)
+    .opacity(fading ? 0 : 1)
+    .allowsHitTesting(!fading)
+    .task(id: scene == .active && focusedAction == nil) {
+      guard scene == .active, focusedAction == nil else { return }
+      fading = false
+      do {
+        try await Task.sleep(for: .seconds(5))
+        if !reduceMotion {
+          withAnimation(.easeOut(duration: 0.3)) { fading = true }
+          try await Task.sleep(for: .milliseconds(300))
+        }
+        dismiss()
+      } catch { /* Leaving the banner cancels its timer. */ }
+    }
+    .onDisappear(perform: dismiss)
   }
 }
 
 struct FreeAdBanner: View {
+  let isVisible: Bool
   static let size = cgSize(for: AdSizeBanner)
   static let controlSpacing: CGFloat = 12
 
@@ -144,18 +190,20 @@ struct FreeAdBanner: View {
   }
 
   @EnvironmentObject private var ads: Advertising
+  @Environment(\.scenePhase) private var scene
   @State private var loaded = false
   @State private var attempt = 0
 
   var body: some View {
     VStack(spacing: 0) {
       if ads.ready, let unitID = ads.bannerID {
-        Banner(unitID: unitID, loaded: $loaded)
+        Banner(unitID: unitID, isVisible: isVisible, ads: ads, loaded: $loaded)
           .frame(width: Self.size.width, height: Self.size.height)
           .clipped()
-          .opacity(loaded ? 1 : 0)
-          .accessibilityHidden(!loaded)
-          .allowsHitTesting(loaded)
+          .opacity(loaded && isVisible ? 1 : 0)
+          .accessibilityHidden(!loaded || !isVisible)
+          .allowsHitTesting(loaded && isVisible)
+          .accessibilityIdentifier("partner-ad-banner")
           .task(id: loaded) {
             guard !loaded else { return }
             // Retry an empty slot after loss of connectivity or an unfilled request.
@@ -167,11 +215,13 @@ struct FreeAdBanner: View {
     }
     .frame(maxWidth: .infinity)
     .onChange(of: ads.ready) { loaded = false }
-    .task { await ads.prepare() }
+    .task(id: isVisible && scene == .active) { await ads.prepare(allowPrompts: isVisible && scene == .active) }
   }
 
   private struct Banner: UIViewRepresentable {
     let unitID: String
+    let isVisible: Bool
+    let ads: Advertising
     @Binding var loaded: Bool
 
     func makeCoordinator() -> Coordinator { Coordinator(loaded: $loaded) }
@@ -179,14 +229,17 @@ struct FreeAdBanner: View {
     func makeUIView(context: Context) -> BannerView {
       let view = BannerView(adSize: AdSizeBanner)
       view.adUnitID = unitID
+      view.isHidden = !isVisible
       view.delegate = context.coordinator
-      view.load(Request())
+      if ads.canServeAds { view.load(Request()) }
       return view
     }
 
-    func updateUIView(_ view: BannerView, context: Context) {}
+    func updateUIView(_ view: BannerView, context: Context) { view.isHidden = !isVisible }
 
     static func dismantleUIView(_ view: BannerView, coordinator: Coordinator) {
+      view.isHidden = true
+      view.isAutoloadEnabled = false
       view.delegate = nil
     }
 

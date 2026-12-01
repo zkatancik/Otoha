@@ -43,7 +43,7 @@ final class LifetimePurchaseTests: XCTestCase {
       let layout = AdSupportedLayout(access: access, enabled: enabled) {
         Color.clear.overlay(alignment: .bottom) { BottomControl(view: button).frame(width: 100, height: 44) }
       }
-      .environmentObject(Advertising())
+      .environmentObject(Advertising(purchase: LifetimePurchase()))
       .environment(\.scenePhase, .background) // Measure layout without requesting a network ad.
       let host = UIHostingController(rootView: layout)
       host.safeAreaRegions = []
@@ -73,9 +73,13 @@ final class LifetimePurchaseTests: XCTestCase {
   func testPurchaseRestoreRefundAndLiveOfferRedemption() async throws {
     let session = try makeSession()
     let store = LifetimePurchase()
+    let ads = Advertising(purchase: store)
     XCTAssertEqual(store.access, .checking)
+    XCTAssertFalse(ads.canServeAds)
+    XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "GADDelayAppMeasurementInit") as? Bool, true)
     await store.refresh()
     XCTAssertEqual(store.access, .free)
+    XCTAssertTrue(ads.canServeAds)
     await store.loadProduct()
     let product = try XCTUnwrap(store.product)
     XCTAssertEqual(product.type, .nonConsumable)
@@ -83,9 +87,14 @@ final class LifetimePurchaseTests: XCTestCase {
 
     await store.buy()
     XCTAssertEqual(store.access, .adFree, store.message ?? "")
+    XCTAssertFalse(ads.canServeAds)
+    await ads.prepare(allowPrompts: true)
+    XCTAssertFalse(ads.ready)
     let restored = LifetimePurchase()
+    let restoredAds = Advertising(purchase: restored)
     await restored.restore()
     XCTAssertEqual(restored.access, .adFree, restored.message ?? "")
+    XCTAssertFalse(restoredAds.canServeAds)
     let latest = await product.latestTransaction
     let purchase = try XCTUnwrap(latest).payloadValue
     XCTAssertEqual(purchase.environment, .xcode)
@@ -94,10 +103,12 @@ final class LifetimePurchaseTests: XCTestCase {
     defer { listener.cancel() }
     try session.refundTransaction(identifier: transaction.identifier)
     try await waitForAccess(.free, in: restored)
+    XCTAssertTrue(restoredAds.canServeAds)
 
     // Receiving the refund proves this listener is active before the external redemption.
     try await redeemFriendOffer(in: session)
     try await waitForAccess(.adFree, in: restored)
+    XCTAssertFalse(restoredAds.canServeAds)
   }
 
   func testExternalOfferRedeemedBeforeLaunchUnlocksLifetimeAccess() async throws {

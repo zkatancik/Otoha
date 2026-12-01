@@ -7,13 +7,13 @@ struct AdSettings: View {
   @State private var loading = false
   @State private var redeeming = false
   @State private var moreChoicesExpanded = false
-  var isReminder = false
+  var isReturning = false
   var continueWithAds: (() -> Void)? = nil
   @Environment(\.dynamicTypeSize) private var typeSize
   @State private var sheetHeight: CGFloat = 320
 
   private var title: String {
-    if isReminder { return "Otoha without ads" }
+    if isReturning { return "Otoha without ads" }
     return continueWithAds == nil ? "Ads & purchases" : "Your remote is ready."
   }
 
@@ -42,10 +42,9 @@ struct AdSettings: View {
           Label("Lifetime ad-free access is active", systemImage: "checkmark.seal.fill")
             .foregroundStyle(Palette.apricot)
         case .free:
-          Text(isReminder ? "One purchase removes banner ads from all your remotes."
-               : "Every control is free with banner ads. Ad measurement is optional.")
+          Text("Every control is free with banner ads. Ad measurement is optional.")
             .foregroundStyle(Palette.faceSecondary)
-          if let continueWithAds, !isReminder {
+          if let continueWithAds {
             Button(action: continueWithAds) {
               HStack {
                 Text("Continue free with ads")
@@ -101,11 +100,6 @@ struct AdSettings: View {
         if let message = purchase.message {
           Text(message).font(.footnote).foregroundStyle(Palette.faceSecondary)
         }
-        if isReminder, let continueWithAds {
-          Button("Maybe later", action: continueWithAds)
-            .frame(minHeight: 44).disabled(purchase.busy)
-        }
-
         if continueWithAds == nil {
           Divider().overlay(Palette.faceLine)
           if ads.privacyOptionsRequired {

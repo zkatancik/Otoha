@@ -98,7 +98,7 @@ struct SetupWelcome: View {
             Spacer()
             Menu {
               NavigationLink("Ads & purchases") { AdSettings() }
-              Link("Support", destination: URL(string: "https://otoha-remote.rateddream128.chatgpt.site/")!)
+              Link("Support", destination: URL(string: "https://otoharemote.com/support")!)
             } label: {
               Image(systemName: "ellipsis").frame(width: 44, height: 44)
             }.accessibilityLabel("Setup options")

@@ -149,8 +149,8 @@ struct AdSettings: View {
   }
 
   @ViewBuilder private var helpLinks: some View {
-    Link("Support", destination: URL(string: "https://otoha-remote.rateddream128.chatgpt.site/")!).frame(minHeight: 44)
-    Link("Privacy policy", destination: URL(string: "https://otoha-remote.rateddream128.chatgpt.site/privacy.html")!).frame(minHeight: 44)
+    Link("Support", destination: URL(string: "https://otoharemote.com/support")!).frame(minHeight: 44)
+    Link("Privacy policy", destination: URL(string: "https://otoharemote.com/privacy")!).frame(minHeight: 44)
   }
 
   private func loadPrice(requested: Bool) async {

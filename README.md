@@ -2,7 +2,7 @@
 
 Remote for Harman Kardon, Yamaha, Denon, Marantz and more.
 
-Otoha Remote controls network stereos, receivers, powered speakers and streamers from an iPhone. It also learns volume, mute and optional power buttons from an original infrared handset through a compatible blaster. Look up your model, available controls, evidence and setup requirements in **Supported devices** in the app or in the [device directory](docs/supported-devices.md) or the [public model list](https://otoha-remote.rateddream128.chatgpt.site/devices). The [3D equipment index](design/product-library.md) links each listed device to its portrait, GLB and editable Blender library.
+Otoha Remote controls network stereos, receivers, powered speakers and streamers from an iPhone. It also learns volume, mute and optional power buttons from an original infrared handset through a compatible blaster. Look up your model, available controls, evidence and setup requirements in **Supported devices** in the app or in the [device directory](docs/supported-devices.md) or the [public model list](https://otoharemote.com/devices). The [3D equipment index](design/product-library.md) links each listed device to its portrait, GLB and editable Blender library.
 
 ![Otoha Remote’s Lifetime Ad-Free screens showing the stereo remote, supported models, Wi-Fi setup, layout editing, and playback controls](design/app-store/Otoha-Remote-gallery.jpg)
 

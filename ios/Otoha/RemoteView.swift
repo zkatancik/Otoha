@@ -613,13 +613,13 @@ struct RemoteView: View {
       ForEach(RemoteModule.bands(modules, paired: layout.pairsUtilities), id: \.self) { band in
         HStack(spacing: spacing) {
           ForEach(band) { widget in
-            widgetView(widget, device: device, onFront: onFront).id(widget)
+            widgetView(widget, device: device, layout: layout, onFront: onFront).id(widget)
               .widgetRegion(onFront ? .widget(widget) : nil)
           }
           if onFront, layout.pairsUtilities, band.count == 1, let anchor = band.first, let partner = anchor.halfRowPartner,
              let pair = layout.pairing(beside: anchor, in: arrangement, available: RemoteModule.available(for: device)) {
             HalfRowSlot(partner: partner, anchor: anchor) { storeLayout(pair) }
-                .widgetRegion(.halfRow(beside: anchor))
+              .widgetRegion(.halfRow(beside: anchor))
           }
         }
         .frame(height: editing ? nil : band.map {
@@ -650,7 +650,7 @@ struct RemoteView: View {
           ForEach(bands.indices, id: \.self) { index in
             HStack(spacing: 7) {
               ForEach(bands[index]) { kind in
-                widgetView(kind, device: device, onFront: true)
+                widgetView(kind, device: device, layout: layout, onFront: true)
                   .widgetRegion(.widget(kind))
               }
             }.frame(height: minima[index] * min(1, budget / baseline)
@@ -661,7 +661,7 @@ struct RemoteView: View {
     }
   }
 
-  @ViewBuilder private func widgetView(_ widget: RemoteModule, device: Receiver, onFront: Bool) -> some View {
+  @ViewBuilder private func widgetView(_ widget: RemoteModule, device: Receiver, layout: FaceGeometry, onFront: Bool) -> some View {
     let face = AnyView(module(widget, device: device, onFront: onFront)).frame(maxWidth: .infinity, maxHeight: .infinity)
     if editing {
       EditableRemoteWidget(widget: widget, onFront: onFront, pickedUp: pickedUp, selectInputs: { panel = .quickInputs }) {
@@ -673,8 +673,8 @@ struct RemoteView: View {
         next.modules.remove(widget)
         storeLayout(next)
       } content: {
-        face.frame(minHeight: widget.minimumHeight(compact: layoutGeometry?.compact ?? false,
-                                                  accessibility: typeSize.isAccessibilitySize, speaker: device.speaker))
+        face.frame(minHeight: widget.minimumHeight(compact: layout.compact, accessibility: layout.accessibility,
+                                                   speaker: device.speaker))
       }
       .modifier(EditWiggle(widget: widget, still: pickedUp == widget || lifted == widget))
       .opacity(lifted == widget ? 0.24 : 1)
@@ -766,18 +766,20 @@ struct RemoteView: View {
       Button {
         if let action { Task { await remote.send(action.rawValue) } }
       } label: {
-        utility("Power", detail: action?.label ?? device.connection.rawValue, symbol: "power", showsChevron: false)
+        utility("Power", detail: action?.label ?? device.connection.rawValue, symbol: "power", showsChevron: editing)
       }
       .disabled(action == nil || remote.busy)
       .accessibilityLabel(action == .toggle ? "Toggle power" : "Power")
       .accessibilityValue(action?.label ?? device.connection.rawValue)
       .accessibilityIdentifier("powerButton")
 
-      Button { panel = .power } label: {
-        Image(systemName: "chevron.down").font(.caption2).foregroundStyle(Palette.faceSecondary)
-          .frame(width: 44).frame(maxHeight: .infinity).contentShape(Rectangle())
+      if !editing {
+        Button { panel = .power } label: {
+          Image(systemName: "chevron.down").font(.caption2).foregroundStyle(Palette.faceSecondary)
+            .frame(width: 44).frame(maxHeight: .infinity).contentShape(Rectangle())
+        }
+        .accessibilityLabel("Power options")
       }
-      .accessibilityLabel("Power options")
     }
     .overlay(alignment: .top) { Rectangle().fill(Palette.faceLine).frame(height: 1).allowsHitTesting(false) }
   }
@@ -1034,7 +1036,7 @@ private struct EditableRemoteWidget<Content: View>: View {
   var body: some View {
     let tile = ZStack {
       content()
-        .padding(.horizontal, 12).padding(.top, 32).padding(.bottom, 10)
+        .padding(.horizontal, 12).padding(.top, 38).padding(.bottom, 12)
         .allowsHitTesting(false).accessibilityElement(children: .ignore).accessibilityHidden(true)
       let hit = Button(action: activate) { Color.clear.contentShape(Rectangle()) }
         .buttonStyle(.plain).accessibilityLabel(label)
@@ -1056,13 +1058,13 @@ private struct EditableRemoteWidget<Content: View>: View {
         .overlay(alignment: .topLeading) {
           Button(action: remove) { badge("minus", color: Palette.faceInk) }
             .buttonStyle(.plain)
-            .offset(x: -2, y: -6)
+            .offset(y: -2)
             .accessibilityLabel("Move " + widget.name + " to More controls")
             .accessibilityIdentifier("remove-" + widget.rawValue)
         }
     } else {
       tile.overlay(alignment: .topTrailing) {
-        badge("plus", color: Palette.signal).offset(x: 2, y: -6)
+        badge("plus", color: Palette.signal).offset(y: -2)
           .allowsHitTesting(false).accessibilityHidden(true)
       }
     }

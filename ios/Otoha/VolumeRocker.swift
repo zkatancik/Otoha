@@ -49,6 +49,7 @@ struct VolumeConsole<Keys: View>: View {
               .padding(.horizontal, 12).padding(.vertical, 5)
           }.buttonStyle(PanelKeyStyle(ink: Palette.signal))
         }.disabled(!enabled).widgetRegion(.speakerLevel)
+          .sensoryFeedback(.selection, trigger: requested)
       }
     }
     .padding(.horizontal, 18).padding(.vertical, 8)
@@ -307,7 +308,6 @@ private struct RockerInput: UIViewRepresentable {
       let success = valid ? await step(louder) : false
       self.inFlight = false
       guard self.isEnabled, self.window != nil else { return }
-      if success { self.selectionFeedback.selectionChanged() }
       if token != self.revision {
         self.sendNext()
       } else if !success {

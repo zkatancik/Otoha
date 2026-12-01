@@ -181,6 +181,7 @@ import Foundation
     }
     var interruptNextSearch: (() -> Void)?
     var searches = 0
+    var sentCommands: [String] = []
     let remote = Remote(defaults: prefs, controlDefaults: controls, discover: {
       searches += 1
       if let interrupt = interruptNextSearch {
@@ -189,7 +190,7 @@ import Foundation
         return [ReceiverDevice(id: "uuid:old-network", host: host, model: "HK 3770", name: "Old stereo", profile: "stereo")]
       }
       return try await search()
-    })
+    }, commandSent: { sentCommands.append($0) })
     interruptNextSearch = { remote.networkPathChanged() }
     let devices = try await remote.locateDevices()
     precondition(devices.count == 1 && devices[0].name == "Test & Stereo")
@@ -240,6 +241,8 @@ import Foundation
     precondition(remote.receiver?.online == true && remote.receiver?.infrared?.phase == "idle")
     precondition(remote.receiver?.harmanVolume.mode == nil)
     precondition(remote.receiver?.powerButtonAction == .standby)
+    let unsupported = await remote.send("unknown")
+    precondition(!unsupported && sentCommands.isEmpty)
     let standby = await remote.send("standby")
     precondition(standby && remote.receiver?.powerButtonAction == .wake)
     let wake = await remote.send(remote.receiver!.powerButtonAction!.rawValue)
@@ -253,6 +256,8 @@ import Foundation
     precondition(remote.receiver?.harmanVolume.mode == .low && remote.receiver?.lastSource == "usb")
     let tappedAgain = await remote.send("set-mode", "Off")
     precondition(tappedAgain)
+    precondition(sentCommands == ["standby", "wake", "louder", "source", "harman", "harman", "harman"],
+                 "Give feedback once per remote press, including each press used to reach a mode")
     let powerState = URL(fileURLWithPath: CommandLine.arguments[5])
     func waitForDisplay(_ mode: String, at name: String = "display") async throws {
       let display = powerState.deletingLastPathComponent().appendingPathComponent(name)

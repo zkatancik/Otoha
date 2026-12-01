@@ -4,7 +4,12 @@ import SwiftUI
 @main struct OtohaApp: App {
   @StateObject private var purchase: LifetimePurchase
   @StateObject private var ads: Advertising
-  @StateObject private var remote = Remote(controlDefaults: LinkedStereo.controlDefaults)
+  @StateObject private var remote = Remote(controlDefaults: LinkedStereo.controlDefaults, commandSent: {
+    [volumeTick = UIImpactFeedbackGenerator(style: .light), keyPress = UIImpactFeedbackGenerator(style: .medium)] action in
+    let feedback = action == "louder" || action == "quieter" ? volumeTick : keyPress
+    feedback.impactOccurred()
+    feedback.prepare()
+  })
   init() {
     let purchase = LifetimePurchase()
     _purchase = StateObject(wrappedValue: purchase)

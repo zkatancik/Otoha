@@ -216,7 +216,6 @@ struct RemoteView: View {
     }
     .onChange(of: page) { pickedUp = nil }
     .sensoryFeedback(.selection, trigger: editing)
-    .sensoryFeedback(.impact(weight: .light), trigger: remote.pulse)
     .onChange(of: scene, initial: true) { _, phase in
       if phase == .background {
         remote.disconnected()

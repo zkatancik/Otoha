@@ -149,6 +149,7 @@ struct IRHandsetSetup: View {
       guard operation == id else { return }
       self.selected = current
       signals[key] = signal
+      UINotificationFeedbackGenerator().notificationOccurred(.success)
       message = (labels[key] ?? key) + " learned."
     }
   }

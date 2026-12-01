@@ -77,6 +77,8 @@ struct ReceiverSheet: View {
       }
       .tint(Palette.controlTint)
     }
+    .sensoryFeedback(.selection, trigger: selectedInputs)
+    .sensoryFeedback(.selection, trigger: selectedDeviceID) { _, selected in selected != nil }
     .onChange(of: remote.receiver?.irWake) { _, linked in
       if panel == .infraredOffer && linked == true {
         remote.notify("IR blaster connected for Power On.")
@@ -147,6 +149,7 @@ struct ReceiverSheet: View {
             if let id = equipment?.device.id,
               remote.syncHarmanVolume(mode, cycle: modeCycle, for: id)
             {
+              UISelectionFeedbackGenerator().selectionChanged()
               dismiss()
             }
           }.disabled(remote.busy || remote.receiver?.online != true)

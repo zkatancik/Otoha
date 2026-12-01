@@ -126,6 +126,7 @@ struct RemotePager<Content: View>: View {
       offset = CGFloat(index - next) * height
     } completion: {
       guard token == revision else { return }
+      if next != index { UISelectionFeedbackGenerator().selectionChanged() }
       var transaction = Transaction()
       transaction.disablesAnimations = true
       withTransaction(transaction) {

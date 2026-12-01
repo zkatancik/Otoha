@@ -60,7 +60,6 @@ struct Receiver {
   @Published private(set) var receiver: Receiver?
   @Published private(set) var busy = false
   @Published private(set) var feedback: String?
-  @Published private(set) var pulse = 0
   @Published private(set) var savedHandsets: [ReceiverDevice] = []
   @Published private var stereoNames: [String: String]
 
@@ -77,6 +76,7 @@ struct Receiver {
   private let discover: () async throws -> [ReceiverDevice]
   private let discoverBlasters: (Bool, Bool) async throws -> [LocalBlaster]
   private let defaults: UserDefaults
+  private let commandSent: (String) -> Void
   private let controlDefaults: UserDefaults?
   private let monitor = NWPathMonitor()
   private var lastPath: NWPath?
@@ -108,10 +108,12 @@ struct Receiver {
 
   init(defaults: UserDefaults = .standard, controlDefaults: UserDefaults? = nil,
        discover: @escaping () async throws -> [ReceiverDevice] = ReceiverNetwork.discover,
-       discoverBlasters: @escaping (Bool, Bool) async throws -> [LocalBlaster] = DirectInfrared.discover) {
+       discoverBlasters: @escaping (Bool, Bool) async throws -> [LocalBlaster] = DirectInfrared.discover,
+       commandSent: @escaping (String) -> Void = { _ in }) {
     self.discover = discover
     self.discoverBlasters = discoverBlasters
     self.defaults = defaults
+    self.commandSent = commandSent
     stereoNames = defaults.dictionary(forKey: "stereoNames.v1") as? [String: String] ?? [:]
     self.controlDefaults = controlDefaults
     if let data = defaults.data(forKey: "infraredHandsets.v1"),
@@ -394,6 +396,9 @@ struct Receiver {
         guard action != "set-mode" || target != nil else { return false }
         message = try await changeHarmanVolume(to: action == "set-mode" ? target : nil, state: state,
                                                packet: profile.packet(key), version: version)
+        try check(version)
+        notify(message)
+        return true
       } else {
         guard let profile else { return false }
         var packets: [Data]
@@ -422,7 +427,8 @@ struct Receiver {
         receiver?.lastSource = nil
         nextRediscovery = .now
       }
-      if action != "louder" && action != "quieter" { pulse += 1; notify(message) }
+      commandSent(action)
+      if action != "louder" && action != "quieter" { notify(message) }
       return true
     } catch {
       Diagnostics.report(error, during: .command, model: device.model)
@@ -438,7 +444,6 @@ struct Receiver {
     receiver?.harmanVolume = volume
     // The owner may have just pressed the physical button to read the display.
     nextHarmanPress = .now.advanced(by: Self.harmanPressInterval)
-    pulse += 1
     notify("Tracking " + mode.rawValue + ".")
     return true
   }
@@ -469,6 +474,7 @@ struct Receiver {
         throw RemoteError("Harman Volume press interrupted. Sync with the receiver display.")
       }
       volume.mode = volume.mode.map(volume.cycle.next)
+      commandSent("harman")
       volume.save(for: id, in: defaults)
       receiver?.harmanVolume = volume
     }

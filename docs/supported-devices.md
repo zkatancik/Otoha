@@ -1,6 +1,6 @@
 # Supported stereos, music players and infrared blasters
 
-Find **Supported devices** on Otoha’s setup screen or in the device search screen. Search by brand, model number or protocol, then open the entry for its controls and setup requirements. This reference describes the accompanying source build.
+Find **Supported devices** on Otoha’s setup screen or in the device search screen. Search by brand, model number or protocol, then open the entry for its controls and setup requirements. Choose **View in 3D** to rotate its enclosure illustration. This reference describes the accompanying source build. The [model index](../design/product-library.md) also links to the individual files.
 
 For a network stereo, turn it on, join the same home network and choose **Find my stereo**. Otoha checks the controls the device offers. Unlisted models can qualify if they answer one of the supported protocols. For a stereo with an original infrared handset, choose **Teach an infrared remote** and use a compatible learning blaster.
 

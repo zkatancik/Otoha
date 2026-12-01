@@ -1,5 +1,6 @@
 """Compose the design board from the Blender still and the app's exported portraits (Pillow)."""
 
+import argparse
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -83,5 +84,36 @@ def main():
     sheet.save(DESIGN / "equipment-board.jpg", quality=94, subsampling=0, optimize=True)
 
 
+def product_board():
+    sheet = Image.new("RGB", (W, 1200), PAPER)
+    draw = ImageDraw.Draw(sheet)
+    draw.text((MARGIN, 24), "Otoha equipment library", font=face(44, True), fill=INK)
+    groups = [
+        ("Receivers and amplifiers", [
+            ("OnkyoTXNR696", "Onkyo TX-NR696"), ("YamahaRN2000A", "Yamaha R-N2000A"),
+            ("MarantzMODEL40n", "Marantz MODEL 40n"), ("PioneerSCLX502", "Pioneer SC-LX502"),
+            ("TEACNT503", "TEAC NT-503")]),
+        ("Network players", [
+            ("BluesoundN100", "Bluesound NODE N100"), ("WiiMUltra", "WiiM Ultra"),
+            ("BluesoundN530", "Bluesound NODE ICON"), ("LUMINU2", "LUMIN U2"), ("NADM10", "NAD M10")]),
+        ("Speakers", [
+            ("DenonHEOS7", "Denon HEOS 7"), ("SonosS17", "Sonos Move"),
+            ("BoseSoundTouch20", "Bose SoundTouch 20"), ("PSBAlphaiQ", "PSB Alpha iQ"),
+            ("WiiMSound", "WiiM Sound")]),
+        ("Components and infrared", [
+            ("YamahaMusicCastVINYL500", "Yamaha MusicCast VINYL 500"), ("GlobalCacheGC10012", "Global Caché GC-100-12"),
+            ("ESPHomeM5StackATOMLitewithOtohaIRconfiguration", "M5Stack ATOM Lite"),
+            ("BoseWaveSoundTouchMusicSystemIV", "Bose Wave SoundTouch IV"), ("IRKit", "IRKit")]),
+    ]
+    for i, (title, items) in enumerate(groups):
+        row(sheet, 102 + 277*i, 256, title, items)
+    sheet.save(DESIGN / "product-library.jpg", quality=92, optimize=True)
+
+
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--products", action="store_true", help="compose the expanded equipment board")
+    if parser.parse_args().products:
+        product_board()
+    else:
+        main()

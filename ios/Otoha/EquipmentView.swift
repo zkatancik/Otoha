@@ -2,7 +2,8 @@ import SwiftUI
 
 enum HardwareArt {
   private static func key(_ label: String) -> String {
-    label.lowercased().filter { !$0.isWhitespace }
+    label.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+      .lowercased().filter { $0.isLetter || $0.isNumber || $0 == "+" }
   }
 
   private static let catalog: [String: String] = {
@@ -17,7 +18,29 @@ enum HardwareArt {
     return lookup
   }()
 
-  static func asset(_ label: String) -> String? { catalog[key(label)] }
+  static func asset(_ label: String) -> String? {
+    // Bonjour names append an instance name after the manufacturer's family.
+    let family = label.components(separatedBy: " · ").first ?? label
+    return catalog[key(label)] ?? catalog[key(family)]
+  }
+
+  static func label(for device: ReceiverDevice) -> String {
+    let identities = [device.artworkModelNumber, device.model].compactMap { $0 }
+    if let manufacturer = device.artworkManufacturer {
+      for identity in identities {
+        let label = manufacturer + " " + identity
+        if asset(label) != nil { return label }
+      }
+    }
+    // A bare marketing term from an unidentified renderer cannot identify its chassis.
+    let generic = ["amp", "mini", "pro", "proplus", "ultra", "sound", "one", "node"]
+    return identities.first { !generic.contains(key($0)) && asset($0) != nil } ?? ""
+  }
+
+  static func label(brand: String, model: String) -> String {
+    let qualified = brand + " " + model
+    return asset(qualified) == nil ? model : qualified
+  }
 
   static func portrait(_ label: String) -> UIImage? {
     guard let asset = asset(label) else { return nil }
@@ -121,7 +144,7 @@ struct ConnectionPlate: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 13) {
-        ModelPortrait(label: receiver.model).frame(width: 90, height: 58)
+        ModelPortrait(label: HardwareArt.label(for: receiver.device)).frame(width: 90, height: 58)
         VStack(alignment: .leading, spacing: 3) {
           Text(name).font(.headline)
           if name != receiver.model { Text(receiver.model).font(.caption) }
@@ -189,7 +212,7 @@ struct RemoteEquipmentHeader: View {
             }
           }.frame(maxWidth: .infinity, alignment: .leading)
           VStack(alignment: .trailing, spacing: 0) {
-            ModelPortrait(label: receiver.model)
+            ModelPortrait(label: HardwareArt.label(for: receiver.device))
               .frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack(spacing: 3) {
               if !compact && !typeSize.isAccessibilitySize { Text(receiver.connection == .offline ? "Reconnect" : "Connection") }

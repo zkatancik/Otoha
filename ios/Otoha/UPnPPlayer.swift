@@ -93,7 +93,9 @@ enum UPnPPlayer {
     controls.actions = Set(controls.actions).sorted()
     guard !controls.actions.isEmpty else { throw unsupported }
     return ReceiverDevice(id: "upnp." + id, host: host, model: String(model.prefix(96)), name: String(name.prefix(96)),
-                          profile: "upnp", descriptionURL: url, networkControls: controls, upnpServices: services)
+                          profile: "upnp", descriptionURL: url, networkControls: controls, upnpServices: services,
+                          artworkManufacturer: (outer.value("manufacturer") ?? player.value("manufacturer")).map { String($0.prefix(96)) },
+                          artworkModelNumber: (outer.value("modelNumber") ?? player.value("modelNumber")).map { String($0.prefix(96)) })
   }
 
   private static let playback = ["play": "Play", "pause": "Pause", "next": "Next", "previous": "Previous"]

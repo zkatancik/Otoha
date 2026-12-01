@@ -16,7 +16,9 @@ enum BluOSPlayer {
     // Installation players can share one chassis and MAC address across several listening rooms.
     return ReceiverDevice(id: "bluos.\(mac.uppercased()).\(url.port ?? 80)", host: host, model: model,
                           name: String(name.prefix(96)), profile: "bluos", descriptionURL: url,
-                          networkControls: NetworkAudioControls(actions: actions))
+                          networkControls: NetworkAudioControls(actions: actions),
+                          artworkManufacturer: node.attributes["brand"].map { String($0.prefix(96)) },
+                          artworkModelNumber: node.attributes["model"].map { String($0.prefix(96)) })
   }
 
   static func status(_ identity: URL) async throws -> AudioXML {

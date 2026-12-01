@@ -36,8 +36,11 @@ async function openStudio() {
   scene.add(turntable);
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.001, 100);
   const radius = Math.hypot(size.x, size.z);
-  const tilt = 0.26;
-  const front = -0.36;
+  const params = new URLSearchParams(location.search);
+  const productView = params.get('view') === 'product';
+  const rackPlate = params.has('plate') ? params.get('plate') === 'rack' : size.x > 1.9 * size.y;
+  const tilt = productView ? Math.atan2(rackPlate ? 0.38 : 0.8, Math.hypot(0.52, 1.7)) : 0.26;
+  const front = productView ? -Math.atan2(0.52, 1.7) : -0.36;
   let yaw = front;
   let rearPanel = false;
   const marker = document.querySelector('#marker');
@@ -61,12 +64,28 @@ async function openStudio() {
     camera.updateProjectionMatrix();
     turntable.rotation.y = yaw;
     renderer.render(scene, camera);
+    if (productView) { marker.hidden = true; return; }
     point.copy(rearPanel ? networkJack : display);
     asset.scene.localToWorld(point).project(camera);
     marker.style.left = ((point.x + 1) * 50) + '%';
     marker.style.top = ((1 - point.y) * 50) + '%';
     marker.hidden = Math.cos(yaw) * (rearPanel ? -1 : 1) < 0.8;
     marker.dataset.label = rearPanel ? 'LAN' : 'DISPLAY';
+  }
+  if (productView) {
+    let drag;
+    canvas.style.touchAction = 'pan-y';
+    canvas.addEventListener('pointerdown', event => {
+      cancelAnimationFrame(animation);
+      drag = { x: event.clientX, yaw, id: event.pointerId };
+      canvas.setPointerCapture(event.pointerId);
+    });
+    canvas.addEventListener('pointermove', event => {
+      if (!drag || drag.id !== event.pointerId) return;
+      yaw = drag.yaw + (event.clientX - drag.x) * 2 * Math.PI / Math.max(1, canvas.clientWidth);
+      draw();
+    });
+    canvas.addEventListener('lostpointercapture', () => { drag = undefined; });
   }
   new ResizeObserver(() => {
     renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);

@@ -1,0 +1,173 @@
+# Brand | enclosure drawing | nominal width depth height (mm) | model labels or hardware codes
+Yamaha|yamaha-glass|435 377 171|RX-A2A;RX-V6A;TSR-700;RX-V4A;TSR-400
+Yamaha|yamaha-aventage-glass|435 442 192|RX-A4A;RX-A6A;RX-A8A
+Yamaha|yamaha-aventage-door|435 474 192|CX-A5200;CX-A5100;RX-A3080;RX-A2080;RX-A3070;RX-A2070;RX-A3060;RX-A2060;RX-A3050;RX-A2050;RX-V3085;RX-V2085;RX-V3079;RX-V2079
+Yamaha|yamaha-aventage-door|435 439 182|RX-A1080;RX-A1070;RX-A1060;RX-A1050;RX-V1085;RX-V1079
+Yamaha|yamaha-aventage|435 382 171|RX-A880;RX-A780;RX-A680;RX-A870;RX-A770;RX-A670;RX-A860;RX-A760;RX-A660;RX-A850;RX-A750;RX-A550
+Yamaha|yamaha-av|435 378 171|RX-V685;RX-V585;RX-V683;RX-V583;RX-V781;RX-V681;RX-V581;RX-V779;RX-V679;RX-V579;TSR-7850;TSR-7810;TSR-7790;TSR-5810;TSR-5790;HTR-5072;HTR-5071;HTR-6069;HTR-5069;HTR-6068
+Yamaha|yamaha-av|435 327 161|RX-V485;RX-D485;RX-V483;RX-V481;RX-V481D;RX-V479;HTR-4072;HTR-4071;HTR-4069;HTR-4068
+Yamaha|yamaha-slim|435 327 111|RX-S602;RX-S601/D;RX-AS710/D
+Yamaha|yamaha-hifi|435 392 151|R-N803/D;R-N602;R-N800A;R-N1000A
+Yamaha|yamaha-hifi|435 340 141|R-N303/D;R-N402/D;R-N600A
+Yamaha|yamaha-meters|435 473 157|R-N2000A
+Yamaha|yamaha-tuner|435 289 87|NP-S303
+Yamaha|yamaha-mini-cd|270 330 110|MCR-N570/D;MCR-N470/D;CRX-N470/D
+Yamaha|yamaha-cd|314 338 70|MCR-N870/D;MCR-N670/D;CD-NT670/D
+Yamaha|wxa|215 252 51|WXA-50;WXC-50
+Yamaha|quad-zone|437 453 46|XDA-QS5400RK
+Yamaha|turntable|450 368 136|TT-N503
+Yamaha|piano-bar|980 111 60|YAS-408;YMS-4080;ATS-4080
+Yamaha|projector-bar|944 154 51|YSP-2700
+Yamaha|piano-bar|950 131 72|YAS-706;YAS-306
+Yamaha|projector-bar|1100 93 212|YSP-5600
+Yamaha|projector-bar|1000 130 65|YSP-1600
+Yamaha|soundbase|780 370 76|SRT-1500
+Yamaha|restio-small|195 90 195|ISX-18/D
+Yamaha|restio|302 65 302|ISX-80
+Yamaha|wx-compact|120 130 160|WX-010
+Yamaha|wx-horizontal|243 157 156|WX-030
+Yamaha|oval-speaker|150 130 186|MusicCast 20
+Yamaha|oval-speaker|400 200 123|MusicCast 50
+Yamaha|monitor-pair|170 293 285|NX-N500
+Bluesound|node|220 146 46|N132;N130;N110;N125
+Bluesound|node-silver|220 146 46|N131
+Bluesound|node-nano|143 143 36|N030
+Bluesound|node-icon|220 193 84|N530
+Bluesound|gen1-player|248 202 172|N100;N150
+Bluesound|gen1-vault|293 239 188|VAULT
+Bluesound|node|220 190 70|N180;N225;N225v2;N330
+Bluesound|node|220 190 82|N331
+Bluesound|node-edge|219 193 44|N230
+Bluesound|vault|220 192 90|V525;V510
+Bluesound|pulse-bar|1073 141 70|P530
+Bluesound|pulse-bar|838 105 70|P431
+Bluesound|pulse-bar|1073 70 141|P400;P425;P430
+Bluesound|pulse-flex|125 100 183|P100;P125;P130
+Bluesound|pulse-m|171 149 204|P230
+Bluesound|pulse-mini|335 155 172|P200;P225
+Bluesound|pulse-wide|420 192 198|P300;P325;P310
+NAD|nad-retro|435 355 110|C 3030S;C 3050 + MDC2 BluOS-D
+NAD|nad-classic|435 405 100|C 658;C 399 + MDC2 BluOS-D;C 389 + MDC2 BluOS-D
+NAD|nad-half-display|218 266 96|C 700;C 700 V2
+NAD|nad-edge-display|215 260 100|M10;M10 V2;M10 V3
+NAD|nad-masters|435 432 133|M33;M33 V2;M66
+NAD|nad-disc|435 380 133|M50;M50.2
+NAD|install-amp|482 271 46|CI 580;CI 580 V2
+NAD|install-blade|70 257 186|CI 720;CI 720 V2
+NAD|install-mini|158 202 42|CI-S2;CI-SA2-120
+Bluesound Professional|install-mini|112 226 42|B100S
+Bluesound Professional|install-mini|112 226 42|B160S;B170S
+Bluesound Professional|install-amp|482 254 45|B400S
+Bluesound Professional|ceiling|275 275 180|BCS300
+Bluesound Professional|install-speaker|143 148 200|BSP125;BSP200
+Bluesound Professional|install-speaker|205 195 300|BSP500
+Bluesound Professional|install-speaker|255 230 385|BSP1000
+Monitor Audio|install-amp|438 248 43|IMS-4
+PSB|monitor-pair|146 192 246|Alpha iQ;iQ1;iQ2
+DALI|dali-hub|300 213 76|SOUND HUB + NPM-2i
+Roksan|roksan-attessa|432 373 76|Attessa Streaming Amplifier
+Roksan|roksan-caspian|432 378 93|Caspian 4G Streaming Amplifier;Caspian 4G Streaming Pre-Amplifier
+Cyrus|cyrus-40|220 365 88|40 ST
+Cyrus|cyrus-classic|215 365 75|Classic STREAM;Stream-XR
+Sonos|sonos-play1|120 120 161|S1 hardware
+Sonos|sonos-one|120 120 161|S13;S18;S38
+Sonos|sonos-oval|120 131 183|S39
+Sonos|sonos-move|160 126 240|S17
+Sonos|sonos-roam|62 60 168|S27
+Sonos|sonos-wide|268 160 132|S3
+Sonos|sonos-wide|364 154 203|S6
+Sonos|sonos-beam|651 100 69|S14
+Sonos|sonos-ray|559 95 71|S36
+Sonos|sonos-playbar|900 140 85|S9
+Sonos|sonos-amp|217 217 64|S16
+IKEA / Sonos|bookshelf|100 150 310|S21;S33
+Sony|sony-av|430 388 158|STR-DN2010
+Sony|sony-lantern|141 141 123|SA-NS300
+Sony|sony-lantern|140 140 123|SA-NS310
+Sony|sony-lantern|240 240 273|SA-NS400
+Sony|sony-lantern|240 240 273|SA-NS410
+Bose|bose-console-new|406 258 65|Lifestyle 550;Lifestyle 600;Lifestyle 650
+Bose|bose-console|421 237 76|Lifestyle SoundTouch 135;Lifestyle SoundTouch 235;Lifestyle SoundTouch 525;Lifestyle SoundTouch 535;Lifestyle 135 Series II;Lifestyle 135 Series III;Lifestyle 235 Series II;Lifestyle 235 Series III;Lifestyle 525 Series II;Lifestyle 525 Series III;Lifestyle 535 Series II;Lifestyle 535 Series III
+Bose|bose-small-console|313 208 64|CineMate 120;CineMate 130;CineMate 220;CineMate 520;SoundTouch 120;SoundTouch 130;SoundTouch 220;SoundTouch 520
+Bose|bose-st10|141 87 212|SoundTouch 10
+Bose|bose-st20|314 104 188|SoundTouch 20;SoundTouch 20 Series II;SoundTouch 20 Series III
+Bose|bose-st30|435 181 246|SoundTouch 30;SoundTouch 30 Series II;SoundTouch 30 Series III
+Bose|bose-st20|247 64 152|SoundTouch Portable;SoundTouch Portable Series II
+Bose|bose-glass-bar|978 108 57|SoundTouch 300 Soundbar;SoundTouch Soundbar System
+Bose|bose-sa4|361 182 86|SoundTouch SA-4
+Bose|bose-sa5|184 300 77|SoundTouch SA-5
+Bose|bose-adapter|88 88 25|SoundTouch Wireless Link Adapter
+Bose|jewel-pair|57 84 112|SoundTouch Stereo JC;SoundTouch Stereo JC II
+Bose|cube-pair|79 81 79|SoundTouch Acoustimass 3 II
+Bose|wave|368 219 142|Wave SoundTouch Music System;Wave SoundTouch Music System IV
+Bose|videowave|1116 155 699|VideoWave III 46
+Bose|videowave|1300 155 786|VideoWave III 55
+Onkyo|onkyo-cd|205 350 117|CR-N575D;CR-N765;CR-N775;CR-N775D
+Onkyo|onkyo-av|435 378 173|HT-R693;HT-R695;TX-NR474;TX-NR555;TX-NR575E;TX-NR585;TX-NR626;TX-NR636;TX-NR646;TX-NR656;TX-NR676;TX-NR676E;TX-NR686;TX-NR696
+Onkyo|onkyo-av|435 390 201|TX-NR797
+Onkyo|onkyo-rz|435 395 201|TX-RZ630;TX-RZ730;TX-RZ840
+Onkyo|onkyo-rz|435 464 201|TX-RZ70;TX-RZ900
+Onkyo|onkyo-slim|435 330 70|TX-L20D;TX-L50
+Onkyo|onkyo-stereo|435 328 149|TX-8130;TX-8150;TX-8250;TX-8270;TX-8390
+Onkyo|onkyo-tuner|435 317 100|NS-6130;NS-6170
+Onkyo|onkyo-mini|275 283 87|R-N855
+Onkyo|wx-horizontal|229 88 99|NCP-302
+Integra|integra-av|435 378 174|DRX-3.1;DRX-3.2;DRX-3.3;DTR-40.5
+Integra|integra-av|435 398 174|DRX-5.2
+Integra|onkyo-slim|435 325 70|DSX-3
+Integra|onkyo-stereo|435 328 149|DTM-6
+Pioneer|pioneer-mini-cd|215 325 115|HM76;HM86;HM86D
+Pioneer|pioneer-av|435 370 173|VSX-1131;VSX-831;VSX-832;VSX-933;VSX-LX101;VSX-LX103;VSX-LX104;VSX-LX302;VSX-LX303
+Pioneer|pioneer-elite|435 441 185|SC-LX502
+Pioneer|pioneer-stereo|435 321 149|SX-N30AE
+Pioneer|pioneer-slim|435 325 70|VSX-S520D
+TEAC|teac|290 249 81|NT-503
+Denon|denon-av|434 330 151|AVR-1713;AVR-X1100W;AVR-X2000;AVR-X2100W
+Denon|denon-door|434 389 167|AVR-3313;AVR-X4000;AVR-X4100W;AVR-X4500H;AVC-X3700H
+Denon|denon-door|434 482 195|AVC-X8500H;AVC-A10H
+Denon|ceol|200 240 90|DRA-N4
+Denon|home-cloth|120 120 187|Denon Home 150;Denon Home 150 NV
+Denon|home-cloth|295 120 216|Denon Home 250
+Denon|home-cloth|380 180 225|Denon Home 350
+Denon|home-oval|140 140 222|Denon Home 200
+Denon|home-oval|300 150 220|Denon Home 400
+Denon|home-oval|380 200 245|Denon Home 600
+Denon|heos-amp-new|217 234 86|Denon Home Amp
+Denon|home-bar|650 120 75|Denon Home Sound Bar 550
+Denon|denon-hifi|434 376 131|PMA-900HNE
+Denon|heos-1|129 128 189|HEOS 1
+Denon|heos-3|130 165 272|HEOS 3
+Denon|heos-5|294 166 209|HEOS 5;HEOS 5 HS2
+Denon|heos-7|479 164 203|HEOS 7;HEOS 7 HS2
+Denon|heos-amp|222 214 94|HEOS Amp;HEOS Amp HS2
+Denon|heos-link|155 150 74|HEOS Link;HEOS Link HS2
+Denon|heos-avr|434 277 90|HEOS AVR
+Denon|home-bar|1100 148 73|HEOS Bar
+Denon|home-bar|1017 94 82|HEOS HomeCinema;HEOS HomeCinema HS2
+Denon|install-amp|430 402 88|HEOS Drive
+Marantz|marantz-porthole|440 411 185|AV7703
+Marantz|marantz-porthole|440 398 161|SR5008;SR6011;SR6012
+Marantz|marantz-slim|440 367 105|NR1604;NR1609
+Marantz|melody|292 302 112|M-CR510;M-CR610
+Marantz|marantz-mini|217 239 84|MODEL M1
+Marantz|marantz-m4|442 392 106|MODEL M4
+Marantz|marantz-40|443 432 130|MODEL 40n;MODEL 60n
+WiiM|puck|69 69 24|Mini
+WiiM|wiim-pro|140 140 42|Pro;Pro Plus
+WiiM|wiim-amp|190 190 63|Amp
+WiiM|wiim-ultra|211 200 72|Ultra
+WiiM|wiim-sound|146 146 193|Sound
+LUMIN|lumin|300 244 60|D3
+LUMIN|lumin|350 350 60|T3X;U2
+LUMIN|lumin-billet|350 350 60|U2X;X2
+LUMIN|lumin|300 244 60|U2 MINI
+Linn|linn-sneaky|345 274 44|Sneaky DS
+Linn|linn-akurate|380 380 91|Akurate DSM
+Global Caché|gc-module|76 65 28|Global Connect Infrared module
+Global Caché|gc100|152 76 37|GC-100-06
+Global Caché|gc100|305 76 37|GC-100-12
+Global Caché|gc100|457 76 37|GC-100-18
+Global Caché|gc100-rack|482 76 44|GC-100-18R
+Tasmota|athom|50 50 19|Athom Tasmota IR & RF433 Smart Bridge
+ESPHome|atom|24 24 10|M5Stack ATOM Lite with Otoha IR configuration
+Any brand|handset|44 148 18|Stereo, amplifier or receiver with a learnable infrared handset

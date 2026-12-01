@@ -28,11 +28,47 @@ struct HardwareGuide: View {
   }
 }
 
+struct ProductModelPreview: View {
+  let label, asset: String
+  @State private var retry = 0
+  @State private var opened = false
+  @State private var state = ModelState.loading
+  @State private var rear = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  var body: some View {
+    VStack(spacing: 8) {
+      ZStack {
+        BenchSurface()
+        if !opened || state != .ready { ModelPortrait(label: label).padding(14) }
+        if opened {
+          ModelViewport(asset: asset, state: $state, rear: rear, reduceMotion: reduceMotion, interactive: true)
+            .id(retry).opacity(state == .ready ? 1 : 0)
+        }
+      }.frame(height: 174).clipShape(RoundedRectangle(cornerRadius: 12))
+      if opened && state == .ready {
+        Button(rear ? "Show front" : "Show back", systemImage: "rotate.3d") { rear.toggle() }
+          .accessibilityHint("You can also drag the model to rotate it.")
+      } else if opened && state == .loading {
+        ProgressView("Loading 3D model")
+      } else {
+        Button(opened ? "Retry 3D view" : "View in 3D", systemImage: "cube") {
+          state = .loading
+          opened = true
+          retry += 1
+        }
+      }
+    }.id(asset)
+  }
+
+}
+
 private struct ModelViewport: UIViewRepresentable {
   let asset: String
   @Binding var state: ModelState
   let rear: Bool
   let reduceMotion: Bool
+  var interactive = false
 
   func makeCoordinator() -> Coordinator { Coordinator(asset: asset, state: $state) }
 
@@ -47,7 +83,14 @@ private struct ModelViewport: UIViewRepresentable {
     view.scrollView.backgroundColor = .clear
     view.scrollView.isScrollEnabled = false
     view.navigationDelegate = context.coordinator
-    view.load(URLRequest(url: URL(string: "otoha://studio/index.html")!))
+    var page = "otoha://studio/index.html"
+    if interactive {
+      page += "?view=product"
+      if let size = UIImage(named: "hardware/\(asset).webp")?.size {
+        page += size.width > 1.5 * size.height ? "&plate=rack" : "&plate=compact"
+      }
+    }
+    view.load(URLRequest(url: URL(string: page)!))
     return view
   }
 

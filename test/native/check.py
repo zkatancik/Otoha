@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, urlsplit
 
 root = Path(__file__).resolve().parents[2]
 subprocess.run([sys.executable, str(root / "scripts/device_directory.py"), "--check"], check=True)
+subprocess.run([sys.executable, str(root / "design/verify_products.py")], check=True)
 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
     route.connect(("239.255.255.250", 1900))
     host = route.getsockname()[0]

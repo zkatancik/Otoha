@@ -29,6 +29,14 @@ The [artwork catalog](../design/hardware_catalog.py) lists receivers, speakers a
 | Nature Remo | Remo 1, 2 and 3, mini, mini 2, and the black and blue mini 2 Premium finishes have design assets. Bonjour reports “Nature Remo”, so the app uses the Remo 3 silhouette with the family label. Nature lists nano as cloud-only and Lapis local support as pending. [Model identification](https://support.nature.global/hc/ja/articles/900003939086) · [Premium finishes](https://nature.global/press/release/6764/) · [Local API availability](https://developer.nature.global/en/) |
 | Tasmota IR | The exposed ESP board with an IR diode represents a configured IRsend output. The firmware supports many board and case designs. An external webhook carries no hardware identity. [Tasmota transmitter reference](https://tasmota.github.io/docs/IR-Remote/) |
 
+### Additional equipment
+
+Use the [complete model index](../design/product-library.md) to find a product, its equipment portrait, its GLB and the editable Blender library that contains its scene. [Preview a selection of the models](../design/product-library.jpg). The iPhone loads all art locally. Each directory entry opens its own illustration and an optional rotating model.
+
+[Enclosure drawings](../design/product-forms.tsv) assign each model a panel layout and nominal family dimensions in millimetres, ordered width, depth, height. [Product references](../design/product-measurements.json) override those dimensions where a manufacturer gives measurements. The scene stores its reference and enclosure drawing. Receivers in a series can share controls and proportions. Treat the artwork as an identification aid. Consult the manufacturer drawing for installation dimensions or connector locations.
+
+The additional models use the HK library’s orthographic studio, materials and GLB export. Run `python3 design/build_products.py --list` to see the available libraries. To regenerate a library, run `blender -b --factory-startup --python-exit-code 1 -P design/build_products.py -- Sonos`. Omit the pack name to rebuild them all. Refresh the aliases with `python3 design/product_catalog.py`, the index with `python3 design/verify_products.py --write-index`, and the preview with `python3 design/board.py --products` (Pillow). Run `python3 design/verify_products.py` to check coverage, or pass `--bundle /path/to/Otoha.app` to compare the packaged resources byte for byte. Blender can also verify every scene name with `blender -b --factory-startup --python-exit-code 1 -P design/build_products.py -- --check-libraries`.
+
 ### Blender workflow
 
 From the Otoha repository, start the installed MCP extension on loopback with the library open. On macOS the Blender executable is normally at `/Applications/Blender.app/Contents/MacOS/Blender`.

@@ -789,6 +789,10 @@ def make(model):
         small_ir(model)
     parts = list(scene.objects)
     category = "rack" if form.startswith(("avr", "bds", "stereo")) else "compact"
+    bake(scene, model, parts, category)
+
+
+def bake(scene, model, parts, category):
     filename = export_model(scene, model, parts)
     proof = new_scene("GLB proof")
     bpy.ops.import_scene.gltf(filepath=filename)
@@ -817,13 +821,9 @@ def make(model):
     print("PORTRAIT", model.key, flush=True)
 
 
-if __name__ == "__main__":
-    keys = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
-    unknown = set(keys) - {m.key for m in MODELS}
-    if unknown:
-        raise ValueError(f"Unknown model keys: {unknown}")
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    empty = bpy.context.scene
+def initialize_materials():
+    global graphite, metal, glass, silver, nickel, key, void, rubber, phosphor, frost
+    global bone, porcelain, clear, smoke, grayshell, gold, blue, irblue, red, pcb, navy
     graphite = material("Graphite powder coat", (0.039, 0.044, 0.049), 0.30, 0.39)
     metal = material("Brushed charcoal aluminium", (0.066, 0.071, 0.075), 0.67, 0.31)
     glass = material("Smoked fascia", (0.014, 0.020, 0.025), 0.32, 0.15)
@@ -849,14 +849,24 @@ if __name__ == "__main__":
     # Keep shared palette entries available between isolated builds.
     for mat in bpy.data.materials:
         mat.use_fake_user = True
+
+
+if __name__ == "__main__":
+    keys = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    unknown = set(keys) - {m.key for m in MODELS}
+    if unknown:
+        raise ValueError(f"Unknown model keys: {unknown}")
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    empty = bpy.context.scene
+    initialize_materials()
     APP_ART.mkdir(exist_ok=True, parents=True)
     GLBS.mkdir(exist_ok=True)
     for model in MODELS:
         if not keys or model.key in keys:
             make(model)
     if not keys:
-        aliases = {label: m.key for m in MODELS for label in (m.label, *m.aliases)}
-        (APP_ART / "catalog.json").write_text(json.dumps(aliases, indent=2, ensure_ascii=False) + "\n")
+        from product_catalog import save_aliases
+        save_aliases()
         bpy.data.scenes.remove(empty)
         from study import render_study
 

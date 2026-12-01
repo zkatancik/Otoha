@@ -1,0 +1,712 @@
+{
+  "Yamaha": {
+    "CX-A5200": {
+      "size": [
+        435.0,
+        474.0,
+        193.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/cx-a5200/specs.html"
+    },
+    "RX-A3080": {
+      "size": [
+        435.0,
+        474.0,
+        192.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-a3080/specs.html"
+    },
+    "RX-A2080": {
+      "size": [
+        435.0,
+        474.0,
+        192.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-a2080/specs.html"
+    },
+    "RX-A1080": {
+      "size": [
+        435.0,
+        439.0,
+        182.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-a1080/specs.html"
+    },
+    "RX-A880": {
+      "size": [
+        435.0,
+        382.0,
+        171.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-a880/specs.html"
+    },
+    "RX-A780": {
+      "size": [
+        435.0,
+        380.0,
+        171.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-a780/specs.html"
+    },
+    "RX-A680": {
+      "size": [
+        435.0,
+        330.0,
+        161.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-a680/specs.html"
+    },
+    "RX-V3085": {
+      "size": [
+        435.0,
+        474.0,
+        192.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-v3085/specs.html"
+    },
+    "RX-V2085": {
+      "size": [
+        435.0,
+        474.0,
+        192.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-v2085/specs.html"
+    },
+    "RX-V1085": {
+      "size": [
+        435.0,
+        439.0,
+        182.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-v1085/specs.html"
+    },
+    "RX-V685": {
+      "size": [
+        435.0,
+        378.0,
+        171.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-v685/specs.html"
+    },
+    "RX-V585": {
+      "size": [
+        435.0,
+        327.0,
+        161.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-v585/specs.html"
+    },
+    "RX-V485": {
+      "size": [
+        435.0,
+        327.0,
+        161.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-v485/specs.html"
+    },
+    "RX-D485": {
+      "size": [
+        435.0,
+        327.0,
+        161.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-d485/specs.html"
+    },
+    "RX-S602": {
+      "size": [
+        435.0,
+        328.0,
+        111.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-s602/specs.html"
+    },
+    "HTR-5072": {
+      "size": [
+        435.0,
+        327.0,
+        161.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/htr-5072/specs.html"
+    },
+    "HTR-4072": {
+      "size": [
+        435.0,
+        327.0,
+        161.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/htr-4072/specs.html"
+    },
+    "RX-A3070": {
+      "size": [
+        435.0,
+        474.0,
+        192.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-a3070/specs.html"
+    },
+    "RX-A2070": {
+      "size": [
+        435.0,
+        474.0,
+        192.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-a2070/specs.html"
+    },
+    "RX-A1070": {
+      "size": [
+        435.0,
+        439.0,
+        182.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-a1070/specs.html"
+    },
+    "RX-A770": {
+      "size": [
+        435.0,
+        380.0,
+        171.0
+      ],
+      "source": "https://au.yamaha.com/en/products/audio_visual/av_receivers_amps/rx-a770/specs.html"
+    },
+    "RX-A670": {
+      "size": [
+        435.0,
+        330.0,
+        161.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-a670/specs.html"
+    },
+    "RX-V683": {
+      "size": [
+        435.0,
+        378.0,
+        171.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-v683/specs.html"
+    },
+    "RX-V583": {
+      "size": [
+        435.0,
+        327.0,
+        161.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-v583/specs.html"
+    },
+    "RX-V483": {
+      "size": [
+        435.0,
+        327.0,
+        161.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-v483/specs.html"
+    },
+    "R-N803/D": {
+      "size": [
+        435.0,
+        392.0,
+        151.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/hifi-components/r-n803/specs.html"
+    },
+    "R-N303/D": {
+      "size": [
+        435.0,
+        340.0,
+        141.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/hifi-components/r-n303/specs.html"
+    },
+    "NP-S303": {
+      "size": [
+        435.0,
+        289.0,
+        87.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/hifi-components/np-s303/specs.html"
+    },
+    "RX-A3060": {
+      "size": [
+        435.0,
+        474.0,
+        192.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-a3060/specs.html"
+    },
+    "RX-A2060": {
+      "size": [
+        435.0,
+        474.0,
+        192.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-a2060/specs.html"
+    },
+    "RX-A1060": {
+      "size": [
+        435.0,
+        439.0,
+        182.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-a1060/specs.html"
+    },
+    "RX-A860": {
+      "size": [
+        435.0,
+        382.0,
+        171.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-a860/specs.html"
+    },
+    "RX-A760": {
+      "size": [
+        435.0,
+        380.0,
+        171.0
+      ],
+      "source": "https://au.yamaha.com/en/products/audio_visual/av_receivers_amps/rx-a760/specs.html"
+    },
+    "RX-A660": {
+      "size": [
+        435.0,
+        330.0,
+        161.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-a660/specs.html"
+    },
+    "RX-V781": {
+      "size": [
+        435.0,
+        379.0,
+        171.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-v781/specs.html"
+    },
+    "RX-V681": {
+      "size": [
+        435.0,
+        378.0,
+        171.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-v681/specs.html"
+    },
+    "RX-V581": {
+      "size": [
+        435.0,
+        327.0,
+        161.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-v581/specs.html"
+    },
+    "RX-V481": {
+      "size": [
+        435.0,
+        327.0,
+        161.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-v481/specs.html"
+    },
+    "RX-V481D": {
+      "size": [
+        435.0,
+        327.0,
+        161.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/av-receivers-amps/rx-v481d/specs.html"
+    },
+    "YSP-2700": {
+      "size": [
+        944.0,
+        154.0,
+        51.0
+      ],
+      "source": "https://au.yamaha.com/en/products/audio_visual/sound_bar/ysp-2700/specs.html"
+    },
+    "R-N402/D": {
+      "size": [
+        435.0,
+        340.0,
+        141.0
+      ],
+      "source": "https://uk.yamaha.com/en/audio/home-audio/products/hifi-components/r-n402/specs.html"
+    }
+  },
+  "Bluesound": {
+    "PULSE CINEMA (P530)": {
+      "source": "https://www.bluesound.com/products/pulse-cinema",
+      "size": [
+        1200.0,
+        140.0,
+        74.0
+      ]
+    },
+    "PULSE CINEMA MINI (P431)": {
+      "source": "https://www.bluesound.com/products/pulse-cinema-mini",
+      "size": [
+        850.0,
+        140.0,
+        74.0
+      ]
+    },
+    "POWERNODE (N331)": {
+      "source": "https://www.bluesound.com/products/powernode",
+      "size": [
+        220,
+        190,
+        70
+      ]
+    },
+    "PULSE FLEX (P130)": {
+      "source": "https://www.bluesound.com/products/pulse-flex",
+      "size": [
+        131.0,
+        111.0,
+        196.0
+      ]
+    },
+    "POWERNODE EDGE (N230)": {
+      "source": "https://www.bluesound.com/products/powernode-edge",
+      "size": [
+        219,
+        193,
+        44.5
+      ]
+    },
+    "NODE ICON (N530)": {
+      "source": "https://www.bluesound.com/products/node-icon",
+      "size": [
+        220.0,
+        193.0,
+        84.0
+      ]
+    },
+    "NODE (N132)": {
+      "source": "https://www.bluesound.com/products/node",
+      "size": [
+        220.0,
+        146.0,
+        46.0
+      ]
+    },
+    "NODE NANO (N030)": {
+      "source": "https://www.bluesound.com/products/node-nano",
+      "size": [
+        143.0,
+        143.0,
+        36.0
+      ]
+    },
+    "NODE X (N131)": {
+      "source": "https://www.bluesound.com/products/node-x"
+    },
+    "NODE (N130)": {
+      "source": "https://www.bluesound.com/products/node-n130",
+      "size": [
+        220.0,
+        146.0,
+        46.0
+      ]
+    },
+    "NODE 2i (N125)": {
+      "source": "https://www.bluesound.com/products/node-2i"
+    },
+    "NODE 2 (N110)": {
+      "source": "https://www.bluesound.com/products/node-2"
+    },
+    "POWERNODE (N330)": {
+      "source": "https://www.bluesound.com/products/powernode-n330",
+      "size": [
+        220,
+        190,
+        70
+      ]
+    },
+    "POWERNODE 2i with HDMI (N225v2)": {
+      "source": "https://www.bluesound.com/products/powernode-2i-hdmi"
+    },
+    "POWERNODE 2i (N225)": {
+      "source": "https://www.bluesound.com/products/powernode-2i"
+    },
+    "POWERNODE 2 (N180)": {
+      "source": "https://www.bluesound.com/products/powernode-2"
+    },
+    "PULSE FLEX 2i (P125)": {
+      "source": "https://www.bluesound.com/products/pulse-flex-2i"
+    },
+    "PULSE FLEX (P100)": {
+      "source": "https://www.bluesound.com/products/pulse-flex-gen1"
+    },
+    "PULSE M (P230)": {
+      "source": "https://www.bluesound.com/products/pulse-m",
+      "size": [
+        171.0,
+        149.0,
+        204.0
+      ]
+    },
+    "PULSE MINI 2i (P225)": {
+      "source": "https://www.bluesound.com/products/pulse-mini",
+      "size": [
+        335,
+        155,
+        172
+      ]
+    },
+    "PULSE MINI (P200)": {
+      "source": "https://www.bluesound.com/products/pulse-mini-gen1",
+      "size": [
+        335,
+        155,
+        172
+      ]
+    },
+    "PULSE 2i (P325)": {
+      "source": "https://www.bluesound.com/products/pulse"
+    },
+    "PULSE 2 (P310)": {
+      "source": "https://www.bluesound.com/products/pulse-2"
+    },
+    "PULSE SOUNDBAR+ (P430)": {
+      "source": "https://www.bluesound.com/products/pulse-soundbar",
+      "size": [
+        1073.0,
+        70.0,
+        141.0
+      ]
+    },
+    "PULSE SOUNDBAR 2i (P425)": {
+      "source": "https://www.bluesound.com/products/pulse-soundbar-2i"
+    },
+    "VAULT 2i (V525)": {
+      "source": "https://www.bluesound.com/products/vault",
+      "size": [
+        220,
+        192,
+        90
+      ]
+    },
+    "VAULT 2 (V510)": {
+      "source": "https://www.bluesound.com/products/vault-2"
+    },
+    "NODE (N100)": {
+      "source": "https://www.bluesound.com/products/node-gen1"
+    },
+    "POWERNODE (N150)": {
+      "source": "https://www.bluesound.com/products/powernode-gen1"
+    },
+    "VAULT": {
+      "source": "https://www.bluesound.com/products/vault-gen1"
+    },
+    "PULSE SOUNDBAR (P400)": {
+      "source": "https://www.bluesound.com/products/pulse-soundbar-gen1",
+      "size": [
+        1073.0,
+        70.0,
+        141.0
+      ]
+    },
+    "PULSE (P300)": {
+      "source": "https://www.bluesound.com/products/pulse-gen1"
+    }
+  },
+  "Denon": {
+    "AVC-X8500H": {
+      "size": [
+        434,
+        482,
+        195
+      ],
+      "source": "https://manuals.denon.com/AVCX8500H/EU/EN/GFNFSYzjlkmxom.php"
+    },
+    "AVC-A10H": {
+      "size": [
+        434,
+        482,
+        195
+      ],
+      "source": "https://manuals.denon.com/AVCA10H/EU/EN/GFNFSYzjlkmxom.php"
+    },
+    "AVC-X3700H": {
+      "size": [
+        434,
+        389,
+        167
+      ],
+      "source": "https://manuals.denon.com/AVCX3700H/EU/EN/GFNFSYzjlkmxom.php"
+    },
+    "AVR-X1100W": {
+      "size": [
+        434,
+        339,
+        151
+      ],
+      "source": "https://manuals.denon.com/AVRX1100W/EU/EN/GFNFSYzjlkmxom.php"
+    },
+    "AVR-X2100W": {
+      "size": [
+        434,
+        339,
+        167
+      ],
+      "source": "https://manuals.denon.com/AVRX2100W/EU/EN/GFNFSYzjlkmxom.php"
+    },
+    "AVR-X4100W": {
+      "size": [
+        434,
+        389,
+        167
+      ],
+      "source": "https://manuals.denon.com/AVRX4100W/EU/EN/GFNFSYzjlkmxom.php"
+    },
+    "AVR-X4500H": {
+      "size": [
+        434,
+        389,
+        167
+      ],
+      "source": "https://manuals.denon.com/AVRX4500H/EU/EN/GFNFSYzjlkmxom.php"
+    },
+    "DRA-N4": {
+      "size": [
+        200,
+        240,
+        90
+      ],
+      "source": "https://manuals.denon.com/DRAN4/EU/EN/ZHOBSYkvedaleu.php"
+    },
+    "PMA-900HNE": {
+      "size": [
+        434,
+        375,
+        131
+      ],
+      "source": "https://manuals.denon.com/PMA900HNE/EU/EN/WBSPSYeehhthnl.php"
+    }
+  },
+  "Marantz": {
+    "AV7703": {
+      "size": [
+        440,
+        411,
+        185
+      ],
+      "source": "https://manuals.marantz.com/AV7703/EU/EN/GFNFSYzjlkmxom.php"
+    },
+    "NR1609": {
+      "size": [
+        440,
+        378,
+        105
+      ],
+      "source": "https://manuals.marantz.com/NR1609/EU/EN/GFNFSYzjlkmxom.php"
+    },
+    "SR6011": {
+      "size": [
+        440,
+        398,
+        161
+      ],
+      "source": "https://manuals.marantz.com/SR6011/EU/EN/GFNFSYzjlkmxom.php"
+    },
+    "SR6012": {
+      "size": [
+        440,
+        398,
+        161
+      ],
+      "source": "https://manuals.marantz.com/SR6012/EU/EN/GFNFSYzjlkmxom.php"
+    },
+    "MODEL 40n": {
+      "size": [
+        443,
+        432,
+        130
+      ],
+      "source": "https://manuals.marantz.com/MODEL40N/EU/EN/WBSPSYeehhthnl.php"
+    },
+    "MODEL 60n": {
+      "size": [
+        442,
+        431,
+        129
+      ],
+      "source": "https://manuals.marantz.com/MODEL60N/EU/EN/WBSPSYeehhthnl.php"
+    }
+  },
+  "Global Caché": {
+    "GC-100-06": {
+      "size": [
+        152.4,
+        76.2,
+        33.02
+      ],
+      "source": "https://www.globalcache.com/wp-content/uploads/2025/04/ds_gc-100.pdf"
+    },
+    "GC-100-12": {
+      "size": [
+        304.8,
+        76.2,
+        33.02
+      ],
+      "source": "https://www.globalcache.com/wp-content/uploads/2025/04/ds_gc-100.pdf"
+    },
+    "GC-100-18": {
+      "size": [
+        444.5,
+        76.2,
+        33.02
+      ],
+      "source": "https://www.globalcache.com/wp-content/uploads/2025/04/ds_gc-100.pdf"
+    },
+    "GC-100-18R": {
+      "size": [
+        482.6,
+        76.2,
+        44.45
+      ],
+      "source": "https://www.globalcache.com/wp-content/uploads/2025/04/ds_gc-100.pdf"
+    }
+  },
+  "Bluesound Professional": {
+    "BCS300": {
+      "size": [
+        182,
+        182,
+        126
+      ],
+      "source": "https://bluesoundprofessional.com/wp-content/uploads/2023/12/BCS300DatasheetPRE2023_12_18.pdf"
+    }
+  },
+  "Onkyo": {
+    "TX-NR696": {
+      "size": [
+        435,
+        379.5,
+        173.5
+      ],
+      "source": "https://onkyo.com/receivers/tx-nr696"
+    },
+    "TX-NR686": {
+      "size": [
+        435,
+        379.5,
+        173.5
+      ],
+      "source": "https://onkyo.com/tx-nr686"
+    },
+    "TX-NR797": {
+      "size": [
+        435,
+        379.5,
+        173.5
+      ],
+      "source": "https://onkyo.com/tx-nr797"
+    },
+    "TX-RZ840": {
+      "size": [
+        435,
+        398,
+        201.5
+      ],
+      "source": "https://onkyo.com/tx-rz840/"
+    }
+  }
+}

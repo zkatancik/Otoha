@@ -20,6 +20,8 @@ struct ReceiverDevice: Codable, Identifiable, Equatable {
   var networkControls: NetworkAudioControls?
   var upnpServices: UPnPPlayer.Services?
   var handset: IRHandset?
+  var artworkManufacturer: String?
+  var artworkModelNumber: String?
 
   var defaultDisplayName: String {
     let label = name.trimmingCharacters(in: .whitespacesAndNewlines)

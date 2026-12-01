@@ -82,6 +82,16 @@ struct CompatibilityView: View {
     ForEach(matches) { match in
       NavigationLink {
         List {
+          let label = HardwareArt.label(brand: match.group.brand, model: match.model)
+          if let asset = HardwareArt.asset(label) {
+            Section {
+              ProductModelPreview(label: label, asset: asset)
+            } footer: {
+              Text(asset == "AnybrandLearnedRemote" ? "Example handset. The appearance depends on your stereo."
+                : asset == "TasmotaIR" ? "Example transmitter. The board and case depend on your installation."
+                : "Enclosure illustration. Finishes and panel details can vary.")
+            }
+          }
           Section(match.group.brand) { Text(match.model).font(.headline); Text(family.controls) }
           if !match.group.note.isEmpty { Section("Setup") { Text(match.group.note) } }
           Section("Compatibility evidence") {

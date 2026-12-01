@@ -299,7 +299,7 @@ struct ReceiverSheet: View {
           receiverMessage = ""
         } label: {
           HStack(spacing: 12) {
-            ModelPortrait(label: device.model).frame(width: 65, height: 48)
+            ModelPortrait(label: HardwareArt.label(for: device)).frame(width: 65, height: 48)
             VStack(alignment: .leading, spacing: 2) {
               Text(remote.displayName(for: device)).font(.headline)
               if device.model != remote.displayName(for: device) {

@@ -85,18 +85,87 @@ struct StereoLabel: View {
 
 struct DeviceSelectionView: View {
   let settings: () -> Void
+  @Environment(\.sideToolbarEdge) private var sideToolbarEdge
   @EnvironmentObject private var remote: Remote
   @State private var previewDevice: ReceiverDevice?
+  @State private var featuredID: String?
+  @State private var inspecting = false
 
   var body: some View {
+    GeometryReader { area in
+      if ConsoleSplit.usesConsole(in: area),
+         let featured = remote.savedDevices.first(where: { $0.id == featuredID }) ?? remote.savedDevices.first {
+        switch ConsoleSplit(in: area) {
+        case .sideBySide(let width, let gap):
+          HStack(spacing: gap) {
+            featuredStereo(featured).padding(12).frame(width: width)
+            deviceList(inlinePreview: true)
+          }
+        case .tabletop(let height, let gap):
+          VStack(spacing: gap) {
+            featuredStereo(featured).padding(12).frame(height: height)
+            deviceList(inlinePreview: true)
+          }
+        }
+      } else {
+        deviceList(inlinePreview: false)
+      }
+    }
+    .toolbar {
+      if sideToolbarEdge != nil {
+        ToolbarItem(placement: .topBarTrailing) {
+          Button("Settings", systemImage: "gearshape", action: settings)
+        }
+      }
+    }
+    .sheet(item: $previewDevice) { device in
+      let label = HardwareArt.label(for: device)
+      if let asset = HardwareArt.asset(label) {
+        NavigationStack {
+          ProductModelPreview(label: label, asset: asset, opened: true).padding(20)
+            .navigationTitle(remote.displayName(for: device)).navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+              ToolbarItem(placement: .confirmationAction) {
+                Button("Done", systemImage: "checkmark") { previewDevice = nil }
+              }
+            }
+        }.presentationDetents([.medium, .large])
+          .sheetAtToolbarEdge(sideToolbarEdge)
+      }
+    }
+  }
+
+  private func featuredStereo(_ device: ReceiverDevice) -> some View {
+    let label = HardwareArt.label(for: device)
+    return GeometryReader { area in
+      VStack(alignment: .leading, spacing: 12) {
+        Text(remote.displayName(for: device)).font(RemoteType.display(38, relativeTo: .largeTitle))
+          .accessibilityAddTraits(.isHeader)
+        if let asset = HardwareArt.asset(label) {
+          ProductModelPreview(label: label, asset: asset, opened: inspecting,
+                              height: max(68, area.size.height - 168))
+            .id(device.id + String(inspecting))
+        } else {
+          ModelPortrait(label: label).frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background { BenchSurface() }
+        }
+        Button("Open remote", systemImage: "arrow.right") { remote.openDevice(device.id) }
+          .font(.headline).frame(minHeight: 44)
+      }.frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+  }
+
+  private func deviceList(inlinePreview: Bool) -> some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 12) {
         HStack {
           OtohaSignature()
           Spacer()
-          Button(action: settings) {
-            Image(systemName: "gearshape").frame(width: 44, height: 44)
-          }.accessibilityLabel("Settings")
+          if sideToolbarEdge == nil {
+            Button(action: settings) {
+              Image(systemName: "gearshape").frame(width: 44, height: 44)
+            }.accessibilityLabel("Settings")
+          }
         }
         SetupTitle(title: "Your stereos").padding(.vertical, 8)
         ForEach(remote.savedDevices) { device in
@@ -111,7 +180,14 @@ struct DeviceSelectionView: View {
               .accessibilityIdentifier("open-device-" + device.id)
             if HardwareArt.asset(HardwareArt.label(for: device)) != nil {
               Divider().frame(height: 32)
-              Button { previewDevice = device } label: {
+              Button {
+                if inlinePreview {
+                  featuredID = device.id
+                  inspecting = true
+                } else {
+                  previewDevice = device
+                }
+              } label: {
                 Image(systemName: "cube").frame(width: 48, height: 48)
               }.accessibilityLabel("View " + remote.displayName(for: device) + " in 3D")
             }
@@ -119,19 +195,8 @@ struct DeviceSelectionView: View {
         }
       }.padding(20).frame(maxWidth: 660).frame(maxWidth: .infinity)
     }
-    .sheet(item: $previewDevice) { device in
-      let label = HardwareArt.label(for: device)
-      if let asset = HardwareArt.asset(label) {
-        NavigationStack {
-          ProductModelPreview(label: label, asset: asset, opened: true).padding(20)
-            .navigationTitle(remote.displayName(for: device)).navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-              ToolbarItem(placement: .confirmationAction) { Button("Done") { previewDevice = nil } }
-            }
-        }.presentationDetents([.medium, .large])
-      }
-    }
   }
+
 }
 
 struct OtohaSignature: View {
@@ -171,8 +236,8 @@ struct ConnectionLabel: View {
         )
         .frame(width: 6, height: 6).accessibilityHidden(true)
       }
-      Text(connection.rawValue)
-    }
+      Text(connection.rawValue).contentTransition(.opacity)
+    }.animateChange(of: connection)
   }
 }
 
@@ -288,6 +353,7 @@ struct RemoteEquipmentHeader: View {
               Text(detail ?? receiver.model).font(RemoteType.label(13, relativeTo: .caption)).foregroundStyle(Palette.faceSecondary)
             }
           }.frame(maxWidth: .infinity, alignment: .leading)
+            .contentTransition(.opacity).animateChange(of: detail)
           VStack(alignment: .trailing, spacing: 0) {
             ModelPortrait(label: HardwareArt.label(for: receiver.device))
               .frame(maxWidth: .infinity, maxHeight: .infinity)

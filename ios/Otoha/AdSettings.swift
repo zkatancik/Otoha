@@ -10,6 +10,7 @@ struct AdSettings: View {
   var isReturning = false
   var continueWithAds: (() -> Void)? = nil
   @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(\.usesSideToolbar) private var usesSideToolbar
   @State private var sheetHeight: CGFloat = 320
 
   private var title: String {
@@ -21,7 +22,8 @@ struct AdSettings: View {
     if continueWithAds == nil {
       content
     } else {
-      content.presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(sheetHeight), .large])
+      NavigationStack { content }
+        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(sheetHeight), .large])
     }
   }
 
@@ -79,26 +81,23 @@ struct AdSettings: View {
             .frame(maxWidth: .infinity, minHeight: 48)
           }
           .buttonStyle(PanelKeyStyle()).disabled(loading || purchase.busy)
+          .animateChange(of: purchase.product?.displayPrice).animateChange(of: loading)
         }
 
-        DisclosureGroup("More choices", isExpanded: $moreChoicesExpanded) {
-          VStack(alignment: .leading, spacing: 0) {
-            if purchase.access == .free {
-              Button("Redeem a code") {
-                purchase.message = nil
-                redeeming = true
-              }.frame(minHeight: 44)
+        if !usesSideToolbar {
+          DisclosureGroup("More choices", isExpanded: $moreChoicesExpanded) {
+            VStack(alignment: .leading, spacing: 0) {
+              purchaseOptions
             }
-            Button("Restore purchases") { Task { await purchase.restore() } }.frame(minHeight: 44)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .foregroundStyle(Palette.apricot)
           }
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .foregroundStyle(Palette.apricot)
+          .padding(.vertical, 5).frame(minHeight: 44)
+          .disabled(purchase.busy)
         }
-        .padding(.vertical, 5).frame(minHeight: 44)
-        .disabled(purchase.busy)
         if purchase.busy { ProgressView("Contacting the App Store…") }
         if let message = purchase.message {
-          Text(message).font(.footnote).foregroundStyle(Palette.faceSecondary)
+          Text(message).contentTransition(.opacity).font(.footnote).foregroundStyle(Palette.faceSecondary)
         }
         if continueWithAds == nil {
           Divider().overlay(Palette.faceLine)
@@ -116,6 +115,9 @@ struct AdSettings: View {
           }.foregroundStyle(Palette.apricot)
         }
       }
+      .animateChange(of: purchase.access)
+      .animateChange(of: purchase.message)
+      .animateChange(of: purchase.busy)
       .font(RemoteType.label(16)).foregroundStyle(Palette.faceInk)
       .padding(.horizontal, 24).padding(.top, continueWithAds == nil ? 12 : 26).padding(.bottom, 12)
       .frame(maxWidth: 500).frame(maxWidth: .infinity)
@@ -127,7 +129,19 @@ struct AdSettings: View {
     .background(Palette.face.ignoresSafeArea())
     .tint(Palette.apricot)
     .navigationBarTitleDisplayMode(.inline)
-    .toolbar(continueWithAds == nil ? .visible : .hidden, for: .navigationBar)
+    .toolbar(continueWithAds == nil || usesSideToolbar ? .visible : .hidden, for: .navigationBar)
+    .toolbar {
+      if usesSideToolbar {
+        if let continueWithAds {
+          ToolbarItem(placement: .cancellationAction) {
+            Button("Close", systemImage: "xmark", action: continueWithAds).disabled(purchase.busy)
+          }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+          Menu("More choices", systemImage: "ellipsis") { purchaseOptions }.disabled(purchase.busy)
+        }
+      }
+    }
     .toolbarBackground(Palette.face, for: .navigationBar)
     .toolbarColorScheme(.dark, for: .navigationBar)
     .task {
@@ -136,6 +150,16 @@ struct AdSettings: View {
       if purchase.access == .free && purchase.product == nil { await loadPrice(requested: false) }
     }
     .modifier(Redemption(redeeming: $redeeming, purchase: purchase))
+  }
+
+  @ViewBuilder private var purchaseOptions: some View {
+    if purchase.access == .free {
+      Button("Redeem a code") {
+        purchase.message = nil
+        redeeming = true
+      }.frame(minHeight: 44)
+    }
+    Button("Restore purchases") { Task { await purchase.restore() } }.frame(minHeight: 44)
   }
 
   @ViewBuilder private var price: some View {

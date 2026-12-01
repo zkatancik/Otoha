@@ -2,7 +2,6 @@ import SwiftUI
 import UIKit
 
 struct VolumeConsole<Keys: View>: View {
-  let editLayout: (() -> Void)?
   let requested: Int?
   let enabled: Bool
   let seek: ((Int) -> Void)?
@@ -16,26 +15,15 @@ struct VolumeConsole<Keys: View>: View {
     VStack(spacing: 4) {
       GeometryReader { area in
         HStack(spacing: 12) {
-          let label = VStack(alignment: .leading, spacing: 8) {
+          VStack(alignment: .leading, spacing: 8) {
             Text("Volume").font(RemoteType.display(35, relativeTo: .title))
               .lineLimit(1).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader)
             keys()
           }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .contentShape(Rectangle())
-          if let editLayout {
-            label.highPriorityGesture(LongPressGesture(minimumDuration: 0.46).onEnded { _ in editLayout() })
-          } else { label }
-          ZStack {
-            RockerPaddle(pull: pull)
-            RockerInput(enabled: enabled, requested: requested, step: step) { value in
-              if value == 0 && !reduceMotion {
-                withAnimation(.spring(duration: 0.23, bounce: 0.11)) { pull = 0 }
-              } else { pull = value }
-            }
-          }
-          .frame(width: min(116, area.size.height * 0.85, area.size.width * 0.43))
-          .opacity(enabled ? 1 : 0.48)
-          .widgetRegion(.rocker)
+          ZStack { RockerPaddle(pull: pull); input }
+            .frame(width: min(116, area.size.height * 0.85, area.size.width * 0.43))
+            .opacity(enabled ? 1 : 0.48).animateChange(of: enabled).widgetRegion(.rocker)
         }
       }
       if let requested, let seek, let apply {
@@ -44,7 +32,7 @@ struct VolumeConsole<Keys: View>: View {
             .tint(Palette.signal).accessibilityLabel("Choose volume")
             .accessibilityValue("\(requested) percent").accessibilityIdentifier("speakerLevel")
           Button(action: apply) {
-            Text("Set \(requested)%")
+            Text("Set \(requested)%").monospacedDigit()
               .font(RemoteType.label(15, relativeTo: .subheadline).weight(.semibold)).fixedSize()
               .padding(.horizontal, 12).padding(.vertical, 5)
           }.buttonStyle(PanelKeyStyle(ink: Palette.signal))
@@ -57,6 +45,14 @@ struct VolumeConsole<Keys: View>: View {
     .background {
       let plate = RoundedRectangle(cornerRadius: 12, style: .continuous)
       plate.fill(Palette.panel).overlay { plate.strokeBorder(Palette.faceLine) }
+    }
+  }
+
+  private var input: some View {
+    RockerInput(enabled: enabled, requested: requested, step: step) { value in
+      if value == 0 && !reduceMotion {
+        withAnimation(.spring(duration: 0.23, bounce: 0.11)) { pull = 0 }
+      } else { pull = value }
     }
   }
 }

@@ -44,14 +44,45 @@ enum RemoteType {
 }
 
 enum Panel: String, Identifiable {
-  case power, inputs, quickInputs, mode, connection, addDevice, infraredOffer
+  case power, inputs, quickInputs, mode, connection, addDevice, infraredOffer, speakers
   var id: Self { self }
 }
 
-private extension EnvironmentValues {
-  var usesSideToolbar: Bool {
-    if #available(iOS 27.1, *) { return toolbarVerticalEdge != nil }
-    return false
+extension EnvironmentValues {
+  var sideToolbarEdge: HorizontalEdge? {
+    if #available(iOS 27.1, *) { return toolbarVerticalEdge }
+    return nil
+  }
+
+  var usesSideToolbar: Bool { sideToolbarEdge != nil }
+}
+
+private struct StateChangeMotion<Value: Equatable>: ViewModifier {
+  let value: Value
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  func body(content: Content) -> some View {
+    content.animation(reduceMotion ? nil : .easeInOut(duration: 0.20), value: value)
+  }
+}
+
+extension View {
+  func animateChange<Value: Equatable>(of value: Value) -> some View {
+    modifier(StateChangeMotion(value: value))
+  }
+
+  /// Read the edge from the presenter. A centered sheet has no vertical toolbar of its own.
+  @ViewBuilder func sheetAtToolbarEdge(_ edge: HorizontalEdge?) -> some View {
+    if #available(iOS 27.1, *) {
+      let placement: PresentationPlacement = switch edge {
+      case .leading: .leading
+      case .trailing: .trailing
+      case nil: .automatic
+      }
+      presentationPlacement(placement)
+    } else {
+      self
+    }
   }
 }
 
@@ -69,11 +100,13 @@ struct RemoteView: View {
   @State private var usedVolumeShortcut = false
   @ObservedObject private var volumeNavigation = VolumeNavigation.shared
   @Environment(\.horizontalSizeClass) private var widthClass
-  @Environment(\.usesSideToolbar) private var usesSideToolbar
+  @Environment(\.sideToolbarEdge) private var sideToolbarEdge
+  private var usesSideToolbar: Bool { sideToolbarEdge != nil }
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.scenePhase) private var scene
   @State private var panel: Panel?
   @State private var addingDevice = false
+  @State private var hingeOpen: Bool?
   @State private var page = 0
   @State private var layoutGeometry: FaceGeometry?
   @State private var revealVolume = false
@@ -81,7 +114,7 @@ struct RemoteView: View {
   @State private var loadedLayoutID: String?
   @State private var originalLayout: RemoteArrangement?
   @State private var lifted: RemoteModule?
-  @State private var proposedLayout: RemoteArrangement?
+  @State private var activeDestination: WidgetDestination?
   @State private var pickedUp: RemoteModule?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Namespace private var widgetPositions
@@ -104,29 +137,23 @@ struct RemoteView: View {
   }
   private var deviceID: String? { equipment?.device.id }
   private var arrangement: RemoteArrangement {
-    proposedLayout ?? storedArrangement
-  }
-  private var storedArrangement: RemoteArrangement {
     saved ?? equipment.map(RemoteArrangement.standard) ?? RemoteArrangement(modules: [], inputs: [])
   }
 
   var body: some View {
     NavigationStack {
-      AdSupportedLayout(access: purchase.access, enabled: canShowAds,
+      AdSupportedLayout(access: purchase.access, enabled: canShowAds, hingeOpen: hingeOpen,
                         offerResolved: visitOffer == .banner || visitOffer == .finished, invitation: visitBanner) { area in
         if let equipment, deviceID != nil {
-          let fold = division(in: area)
-          // Use the whole viewport so showing a banner doesn't change the Duo's pane layout.
-          let openPhone = UIDevice.current.userInterfaceIdiom == .phone && min(area.size.width, area.size.height) >= 600
-          let book = fold.map { $0.height >= $0.width } ?? openPhone
-          VStack(spacing: 0) {
-            if !usesSideToolbar && !book {
-              navigationBar(equipment)
-                .padding(.leading, fold == nil ? 0 : area.size.width / 2)
-                .padding(.top, area.size.height < 450 ? 4 : 12)
-                .padding(.bottom, area.size.height < 450 ? 2 : 8)
+          // Route on the full safe viewport, before a banner takes its share of the height.
+          Group {
+            if hingeOpen ?? ConsoleSplit.usesConsole(in: area) {
+              ListeningConsole(device: equipment, editing: editing, open: { panel = $0 }) {
+                handset(equipment, alongsideScene: true)
+              }
+            } else {
+              handset(equipment, alongsideScene: false)
             }
-            dashboard(equipment, book: book)
           }.foregroundStyle(Palette.faceInk).tint(Palette.accentInk)
         } else if remote.savedDevices.isEmpty {
           SetupWelcome { panel = .addDevice }
@@ -135,23 +162,28 @@ struct RemoteView: View {
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .animateChange(of: deviceID)
+      .animateChange(of: remote.savedDevices.isEmpty)
       .background((equipment == nil ? Palette.paper : Palette.face).ignoresSafeArea())
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar(usesSideToolbar && equipment != nil ? .visible : .hidden, for: .navigationBar)
+      .toolbar(usesSideToolbar ? .visible : .hidden, for: .navigationBar)
       .toolbar {
         if #available(iOS 27.1, *), usesSideToolbar, let equipment {
           sideToolbar(equipment)
         }
       }
     }
+    .trackRemoteHinge($hingeOpen)
     .preferredColorScheme(equipment == nil ? nil : .dark)
     .foregroundStyle(Palette.ink).tint(Palette.controlTint)
     .overlay(alignment: .top) {
-      if let text = remote.feedback, panel == nil, equipment == nil || text.count > 36 {
-        Text(text).font(.footnote.weight(.medium)).padding(.horizontal, 14).padding(.vertical, 8)
-          .foregroundStyle(.white).background(.black.opacity(0.87), in: Capsule()).allowsHitTesting(
-            false)
-      }
+      ZStack {
+        if let text = remote.feedback, panel == nil, equipment == nil || text.count > 36 {
+          Text(text).font(.footnote.weight(.medium)).padding(.horizontal, 14).padding(.vertical, 8)
+            .foregroundStyle(.white).background(.black.opacity(0.87), in: Capsule())
+            .contentTransition(.opacity)
+        }
+      }.animateChange(of: remote.feedback).allowsHitTesting(false)
     }
     .sheet(item: $panel, onDismiss: {
       addingDevice = false
@@ -171,6 +203,7 @@ struct RemoteView: View {
           [.connection, .addDevice, .inputs, .quickInputs, .infraredOffer].contains(item) ? [.large] : [.medium, .large]
         )
         .presentationDragIndicator(.visible)
+        .sheetAtToolbarEdge(sideToolbarEdge)
     }
     .sheet(isPresented: $showingAdChoice, onDismiss: {
       hasChosenAdPlan = true
@@ -181,6 +214,7 @@ struct RemoteView: View {
         .presentationDragIndicator(.visible)
         .presentationBackground(Palette.face)
         .interactiveDismissDisabled(purchase.busy)
+        .sheetAtToolbarEdge(sideToolbarEdge)
     }
     .onChange(of: purchase.access) {
       if purchase.access == .adFree {
@@ -203,7 +237,7 @@ struct RemoteView: View {
       speakerLevel = 0
       originalLayout = nil
       lifted = nil
-      proposedLayout = nil
+      activeDestination = nil
       pickedUp = nil
       offerSetup()
     }
@@ -224,7 +258,7 @@ struct RemoteView: View {
     .onChange(of: online) { _, connected in
       if connected && remote.hasPendingInfraredOffer { offerSetup() }
     }
-    .onChange(of: page) { pickedUp = nil }
+    .onChange(of: page) { if page != 0 { pickedUp = nil } }
     .sensoryFeedback(.selection, trigger: editing)
     .onChange(of: scene, initial: true) { _, phase in
       if phase == .background {
@@ -341,7 +375,7 @@ struct RemoteView: View {
 
   private func finishEditing() {
     lifted = nil
-    proposedLayout = nil
+    activeDestination = nil
     if saved == nil { storeLayout(arrangement) }
     originalLayout = nil
     pickedUp = nil
@@ -358,11 +392,16 @@ struct RemoteView: View {
 
   private func addControlMenu(_ device: Receiver) -> some View {
     let available = RemoteModule.available(for: device)
-    let library = layoutGeometry?.pages(for: arrangement, available: available).dropFirst().first?.widgets ?? []
+    let library = layoutGeometry?.pages(for: arrangement, available: available).dropFirst().first?.widgets
+      ?? arrangement.ordered(available).filter { !arrangement.modules.contains($0) }
     return Menu {
       Section("Add to front page") {
         ForEach(library) { widget in
-          Button(widget.name, systemImage: widget.symbol) { add(widget, device: device) }
+          Button(widget.name, systemImage: widget.symbol) {
+            page = 0
+            pickedUp = widget
+          }
+          .disabled(layoutGeometry.map { $0.adding(widget, to: arrangement, available: available) == nil } ?? false)
         }
       }
     } label: {
@@ -403,6 +442,7 @@ struct RemoteView: View {
       addControlMenu(device)
       Text(pickedUp.map { "Place " + $0.name } ?? "Edit layout")
         .font(RemoteType.label(17, relativeTo: .headline).weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+        .contentTransition(.opacity).animateChange(of: pickedUp)
       Spacer(minLength: 0)
       Menu { layoutOptions(device) } label: {
         Image(systemName: "ellipsis").frame(width: 44, height: 44)
@@ -418,7 +458,15 @@ struct RemoteView: View {
   }
 
   private func add(_ widget: RemoteModule, device: Receiver) {
-    guard let next = layoutGeometry?.adding(widget, to: arrangement, available: RemoteModule.available(for: device)) else {
+    let available = RemoteModule.available(for: device)
+    guard let layoutGeometry else {
+      guard available.contains(widget) else { return }
+      var next = arrangement
+      next.place(widget, at: nil, front: arrangement.ordered(available).filter(arrangement.modules.contains))
+      storeLayout(next)
+      return
+    }
+    guard let next = layoutGeometry.adding(widget, to: arrangement, available: available) else {
       remote.notify("This control needs a larger front page. Try rotating your phone.")
       return
     }
@@ -426,49 +474,61 @@ struct RemoteView: View {
     page = 0
   }
 
-  private func move(_ widget: RemoteModule, to target: RemoteModule, device: Receiver) -> Bool {
-    guard editing, let layoutGeometry else { return false }
-    guard let next = placement(of: widget, at: target, in: arrangement, layout: layoutGeometry, device: device) else {
-      remote.notify("This control needs more room. Choose an earlier position.")
-      return false
-    }
-    storeLayout(next)
-    return true
-  }
-
-  private func placement(of widget: RemoteModule, at target: RemoteModule, in base: RemoteArrangement,
-                         layout: FaceGeometry, device: Receiver) -> RemoteArrangement? {
-    let available = RemoteModule.available(for: device)
-    let front = layout.pages(for: base, available: available)[0].widgets
-    guard front.contains(widget), front.contains(target) else { return nil }
-    var next = base
-    next.place(widget, at: target, front: front)
-    return layout.pages(for: next, available: available)[0].widgets.contains(widget) ? next : nil
-  }
-
-  private func reorder(_ frames: [WidgetRegion: CGRect], layout: FaceGeometry, device: Receiver) -> WidgetReorder {
-    WidgetReorder(enabled: page == 0 && panel == nil && scene == .active && !showingAdChoice,
-                  editing: editing, reduceMotion: reduceMotion, regions: frames) { widget in
-      lifted = widget
-      pickedUp = nil
-      if widget != .inputs { editLayout() }
-    } hover: { widget, target in
-      editLayout()
-      let base = storedArrangement
-      let next: RemoteArrangement?
-      switch target {
-      case .widget(let other): next = placement(of: widget, at: other, in: base, layout: layout, device: device)
-      case .halfRow(let anchor):
-        next = layout.pairing(beside: anchor, in: base, available: RemoteModule.available(for: device))
-      default: return
+  private func placementBoard(_ anchors: [WidgetRegion: Anchor<CGRect>], layout: FaceGeometry, device: Receiver) -> some View {
+    GeometryReader { area in
+      let regions = anchors.mapValues { area[$0] }
+      let available = RemoteModule.available(for: device)
+      let paired = layout.pairsUtilities
+      let front = layout.pages(for: arrangement, available: available)[0]
+      let columns = [front.side] + front.columns
+      let rows = columns.flatMap { arrangement.bands($0, paired: paired) }
+      let frames = Dictionary(uniqueKeysWithValues: rows.compactMap { band -> (RemoteModule, CGRect)? in
+        guard let anchor = band.first, let frame = regions[.row(anchor)] else { return nil }
+        return (anchor, frame)
+      })
+      let source = lifted ?? pickedUp
+      let landings = source.map {
+        arrangement.landings(for: $0, rows: rows, frames: frames, empty: regions[.empty],
+                             available: available, layout: layout, paired: paired)
+      } ?? []
+      let viewport = regions[.viewport] ?? CGRect(origin: .zero, size: area.size)
+      ZStack(alignment: .topLeading) {
+        ForEach(landings) { landing in
+          Button { if lifted == nil { storeLayout(landing.arrangement) } } label: {
+            LandingOutline(landing: landing, highlighted: activeDestination == landing.id)
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel(landing.accessibilityLabel)
+          .accessibilityIdentifier(landing.accessibilityID)
+          .frame(width: landing.frame.width, height: landing.frame.height)
+          .position(x: landing.frame.midX, y: landing.frame.midY)
+          .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
+        }
       }
-      withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { proposedLayout = next }
-    } release: { widget, moved, valid in
-      let result = proposedLayout
-      proposedLayout = nil
-      lifted = nil
-      if valid && moved, let result, result != storedArrangement { storeLayout(result) }
-      if valid && !moved && widget == .inputs { panel = .quickInputs }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .mask(alignment: .topLeading) { Rectangle().frame(width: viewport.width, height: viewport.height).offset(x: viewport.minX, y: viewport.minY) }
+      .allowsHitTesting(source != nil)
+      .animation(reduceMotion ? nil : .snappy(duration: 0.17), value: source)
+      .background {
+        WidgetReorder(enabled: panel == nil && scene == .active && !showingAdChoice, editing: editing,
+                      reduceMotion: reduceMotion, regions: regions, landings: landings, viewport: viewport) { widget in
+          lifted = widget
+          pickedUp = nil
+          activeDestination = nil
+          if widget != .inputs { editLayout() }
+        } move: {
+          editLayout()
+          page = 0
+        } hover: { activeDestination = $0 } release: { widget, stationary, landing in
+          withAnimation(reduceMotion ? nil : .snappy(duration: 0.20)) {
+            lifted = nil
+            activeDestination = nil
+            if let landing { storeLayout(landing.arrangement) }
+          }
+          if stationary && widget == .inputs { panel = .quickInputs }
+        }
+        .allowsHitTesting(false)
+      }
     }
   }
 
@@ -498,17 +558,27 @@ struct RemoteView: View {
     showingAdChoice = true
   }
 
-  private func dashboard(_ device: Receiver, book: Bool) -> some View {
+  private func handset(_ device: Receiver, alongsideScene: Bool) -> some View {
+    GeometryReader { area in
+      VStack(spacing: 0) {
+        if !usesSideToolbar {
+          let short = area.size.height < 450
+          navigationBar(device)
+            .padding(.top, alongsideScene ? 2 : (short ? 4 : 12))
+            .padding(.bottom, alongsideScene ? 2 : (short ? 2 : 8))
+        }
+        dashboard(device, alongsideScene: alongsideScene)
+      }
+      .animation(reduceMotion || lifted != nil ? nil : .easeInOut(duration: 0.20), value: editing)
+    }
+  }
+
+  private func dashboard(_ device: Receiver, alongsideScene: Bool) -> some View {
     GeometryReader { geometry in
       let size = geometry.size
-      let fold = division(in: geometry)
-      let wide =
-        book || fold != nil || widthClass == .regular || size.width >= 620 || size.width > size.height
-      let bookToolbar = book && !usesSideToolbar
       let layout = FaceGeometry(
-        size: size, fold: fold, wide: wide, accessibility: typeSize.isAccessibilitySize,
-        speaker: device.speaker, footer: 44, book: book,
-        rightToolbarHeight: bookToolbar ? (typeSize.isAccessibilitySize ? 82 : 68) : 0)
+        size: size, fold: nil, wide: !alongsideScene && (widthClass == .regular || size.width >= 620 || size.width > size.height),
+        accessibility: typeSize.isAccessibilitySize, speaker: device.speaker, footer: 44, alongsideScene: alongsideScene)
       let faces = layout.pages(for: arrangement, available: RemoteModule.available(for: device))
       let volumePage = volumeNavigation.requested && loadedLayoutID == device.device.id && scene == .active
         ? faces.firstIndex { $0.widgets.contains(.volume) }
@@ -516,7 +586,7 @@ struct RemoteView: View {
       if !faces.isEmpty {
         RemotePager(
           page: $page, titles: faces.map(\.name), enabled: panel == nil && scene == .active,
-          swipeEnabled: !editing, layout: layout
+          swipeEnabled: !editing && lifted == nil, layout: layout
         ) { index in
           face(faces[index], layout: layout, device: device)
             .background {
@@ -524,26 +594,21 @@ struct RemoteView: View {
                 .accessibilityHidden(true)
             }
         }
-        .overlay(alignment: .topTrailing) {
-          if bookToolbar {
-            navigationBar(device)
-              .frame(width: max(1, size.width - layout.splitX), height: layout.rightToolbarHeight)
-          }
-        }
-        .backgroundPreferenceValue(WidgetBounds.self) { anchors in
-          GeometryReader { area in
-            reorder(anchors.mapValues { area[$0] }, layout: layout, device: device)
-          }
-        }
+        .overlayPreferenceValue(WidgetBounds.self) { placementBoard($0, layout: layout, device: device) }
         .id(deviceID)
         .onChange(of: layout, initial: true) { layoutGeometry = layout }
+        .onDisappear {
+          lifted = nil
+          pickedUp = nil
+          activeDestination = nil
+        }
         .onChange(of: faces[0].widgets) {
-          if let pickedUp, !faces[0].widgets.contains(pickedUp) { self.pickedUp = nil }
+          if let pickedUp, !RemoteModule.available(for: device).contains(pickedUp) { self.pickedUp = nil }
         }
         .onChange(of: volumePage, initial: true) {
           guard let volumePage else { return }
           if editing { finishEditing() }
-          revealVolume = faces[volumePage].extra
+          revealVolume = alongsideScene || faces[volumePage].extra
           page = volumePage
           panel = nil
           volumeNavigation.requested = false
@@ -602,13 +667,15 @@ struct RemoteView: View {
   }
 
   @ViewBuilder private func console(_ face: RemoteFace, layout: FaceGeometry, device: Receiver) -> some View {
-    if face.extra {
+    if face.extra || (layout.alongsideScene && !face.widgets.isEmpty && lifted == nil && pickedUp == nil) {
       ScrollViewReader { proxy in
         ScrollView {
-          scrollingRows(face.widgets, device: device, layout: layout, onFront: false)
+          scrollingRows(face.widgets, device: device, layout: layout, onFront: !face.extra)
             .padding(.horizontal, 16)
         }
-        .accessibilityIdentifier("moreControlsScroll")
+        .scrollBounceBehavior(.basedOnSize)
+        .widgetRegion(.viewport)
+        .accessibilityIdentifier(face.extra ? "moreControlsScroll" : "frontControlsScroll")
         .onChange(of: revealVolume, initial: true) {
           if revealVolume {
             proxy.scrollTo(RemoteModule.volume, anchor: .top)
@@ -622,11 +689,11 @@ struct RemoteView: View {
         page = 1
       } label: {
         Label("Add controls", systemImage: "plus.circle").frame(minHeight: 44)
-      }.frame(maxWidth: .infinity, maxHeight: .infinity)
+      }.frame(maxWidth: .infinity, maxHeight: .infinity).widgetRegion(.empty)
     } else {
       HStack(spacing: 8) {
         ForEach(face.columns.indices, id: \.self) { column in
-          moduleColumn(face.columns[column], device: device, layout: layout)
+          moduleColumn(face.columns[column], device: device, layout: layout, lastColumn: column == face.columns.count - 1)
         }
       }.padding(.horizontal, 16)
     }
@@ -635,18 +702,14 @@ struct RemoteView: View {
   private func scrollingRows(_ modules: [RemoteModule], device: Receiver, layout: FaceGeometry, onFront: Bool) -> some View {
     let spacing: CGFloat = editing ? 12 : 7
     return VStack(spacing: spacing) {
-      ForEach(RemoteModule.bands(modules, paired: layout.pairsUtilities), id: \.self) { band in
+      ForEach(arrangement.bands(modules, paired: layout.pairsUtilities), id: \.self) { band in
         HStack(spacing: spacing) {
           ForEach(band) { widget in
             widgetView(widget, device: device, layout: layout, onFront: onFront).id(widget)
-              .widgetRegion(onFront ? .widget(widget) : nil)
-          }
-          if onFront, layout.pairsUtilities, band.count == 1, let anchor = band.first, let partner = anchor.halfRowPartner,
-             let pair = layout.pairing(beside: anchor, in: arrangement, available: RemoteModule.available(for: device)) {
-            HalfRowSlot(partner: partner, anchor: anchor) { storeLayout(pair) }
-              .widgetRegion(.halfRow(beside: anchor))
+              .widgetRegion(.widget(widget))
           }
         }
+        .widgetRegion(onFront ? band.first.map(WidgetRegion.row) : nil)
         .frame(height: editing ? nil : band.map {
           $0.minimumHeight(compact: layout.compact, accessibility: layout.accessibility, speaker: device.speaker)
         }.max())
@@ -656,19 +719,24 @@ struct RemoteView: View {
     .padding(.horizontal, editing ? 3 : 0).padding(.top, editing ? 8 : 0).padding(.bottom, 10)
   }
 
-  @ViewBuilder private func moduleColumn(_ modules: [RemoteModule], device: Receiver, layout: FaceGeometry) -> some View {
-    if editing {
+  @ViewBuilder private func moduleColumn(_ modules: [RemoteModule], device: Receiver, layout: FaceGeometry, lastColumn: Bool = false) -> some View {
+    if editing && lifted == nil && pickedUp == nil {
       ScrollView {
         scrollingRows(modules, device: device, layout: layout, onFront: true)
       }.scrollBounceBehavior(.basedOnSize)
     } else {
       GeometryReader { area in
-        let bands = RemoteModule.bands(modules, paired: layout.pairsUtilities)
+        let bands = arrangement.bands(modules, paired: layout.pairsUtilities)
         let minima = bands.map { band in
           band.map { $0.minimumHeight(compact: layout.compact, accessibility: typeSize.isAccessibilitySize,
                                       speaker: device.speaker) }.max() ?? 0
         }
-        let budget = max(0, area.size.height - CGFloat(max(0, bands.count - 1)) * 7)
+        let source = lifted ?? pickedUp
+        let append = lastColumn && source.map { widget in
+          !layout.pages(for: arrangement, available: RemoteModule.available(for: device))[0].widgets.contains(widget)
+        } == true
+        let endHeight: CGFloat = append ? min(48, area.size.height * 0.18) : 0
+        let budget = max(0, area.size.height - CGFloat(max(0, bands.count - 1)) * 7 - (append ? endHeight + 7 : 0))
         let baseline = max(1, minima.reduce(0, +))
         let surplus = max(0, budget - baseline) / CGFloat(max(1, bands.count))
         VStack(spacing: 7) {
@@ -678,21 +746,23 @@ struct RemoteView: View {
                 widgetView(kind, device: device, layout: layout, onFront: true)
                   .widgetRegion(.widget(kind))
               }
-            }.frame(height: minima[index] * min(1, budget / baseline)
+            }
+            .widgetRegion(bands[index].first.map(WidgetRegion.row))
+            .frame(height: minima[index] * min(1, budget / baseline)
                       + (bands[index].contains(.volume) ? 0 : min(26, surplus)))
           }
+          if append { Color.clear.frame(height: endHeight).widgetRegion(.empty) }
         }
       }
     }
   }
 
   @ViewBuilder private func widgetView(_ widget: RemoteModule, device: Receiver, layout: FaceGeometry, onFront: Bool) -> some View {
-    let face = AnyView(module(widget, device: device, onFront: onFront)).frame(maxWidth: .infinity, maxHeight: .infinity)
-    if editing {
-      EditableRemoteWidget(widget: widget, onFront: onFront, pickedUp: pickedUp, selectInputs: { panel = .quickInputs }) {
+    let face = AnyView(module(widget, device: device)).frame(maxWidth: .infinity, maxHeight: .infinity)
+    if editing && (lifted == nil && pickedUp == nil || !onFront) {
+      EditableRemoteWidget(widget: widget, onFront: onFront) {
         if !onFront { add(widget, device: device) }
-        else if let pickedUp, pickedUp != widget { _ = move(pickedUp, to: widget, device: device) }
-        else { pickedUp = pickedUp == widget ? nil : widget }
+        else { pickedUp = widget }
       } remove: {
         var next = arrangement
         next.modules.remove(widget)
@@ -704,23 +774,20 @@ struct RemoteView: View {
       .modifier(EditWiggle(widget: widget, still: pickedUp == widget || lifted == widget))
       .opacity(lifted == widget ? 0.24 : 1)
       .matchedGeometryEffect(id: widget, in: widgetPositions)
-    } else if onFront || widget == .volume {
-      face
     } else {
-      face.contentShape(Rectangle()).highPriorityGesture(LongPressGesture(minimumDuration: 0.46).onEnded { _ in
-        if widget == .inputs { panel = .quickInputs } else { editLayout() }
-      })
+      face.opacity(lifted == widget ? 0.25 : 1)
+        .allowsHitTesting(!editing && lifted == nil)
     }
   }
 
   @ViewBuilder private func module(
-    _ kind: RemoteModule, device: Receiver, onFront: Bool
+    _ kind: RemoteModule, device: Receiver
   )
     -> some View
   {
     switch kind {
     case .volume:
-      volumeConsole(device, onFront: onFront)
+      volumeConsole(device)
     case .inputs: quickInputs
     case .power: powerRow(device)
     case .harman: soundMode
@@ -729,22 +796,8 @@ struct RemoteView: View {
     }
   }
 
-  private func division(in geometry: GeometryProxy) -> CGRect? {
-    if #available(iOS 27.1, *), let region = geometry.reservedRegions(kind: .division).first {
-      let f = region.frame
-      let m = region.margins
-      let division = CGRect(
-        x: f.minX - m.leading, y: f.minY - m.top, width: f.width + m.leading + m.trailing,
-        height: f.height + m.top + m.bottom
-      )
-      .intersection(CGRect(origin: .zero, size: geometry.size))
-      return division.isNull ? nil : division
-    }
-    return nil
-  }
-
-  private func volumeConsole(_ device: Receiver, onFront: Bool) -> some View {
-    VolumeConsole(editLayout: onFront ? nil : editLayout, requested: device.speaker ? Int(speakerLevel) : nil,
+  private func volumeConsole(_ device: Receiver) -> some View {
+    VolumeConsole(requested: device.speaker ? Int(speakerLevel) : nil,
                   enabled: canControl && (device.speaker || device.actions.contains("louder")) && scene == .active && panel == nil && !editing,
                   seek: device.speaker ? { speakerLevel = Double($0) } : nil,
                   apply: device.speaker ? {
@@ -818,6 +871,7 @@ struct RemoteView: View {
       }
       rowTitle(name)
       Text(detail).font(RemoteType.label(13, relativeTo: .caption)).lineLimit(1).minimumScaleFactor(0.75)
+        .contentTransition(.opacity).animateChange(of: detail)
         .foregroundStyle(Palette.faceSecondary)
     }.padding(.horizontal, 10).padding(.vertical, 6)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -885,6 +939,7 @@ struct RemoteView: View {
           .background(Palette.panelFar, in: RoundedRectangle(cornerRadius: 9))
       }.frame(height: typeSize.isAccessibilitySize ? 75 : 59)
     }.frame(maxHeight: .infinity, alignment: .center)
+      .contentTransition(.opacity).animateChange(of: last?.id)
   }
 
   private func keyLegend(_ title: String, symbol: String) -> some View {
@@ -1021,61 +1076,28 @@ private struct EditWiggle: ViewModifier {
   }
 }
 
-private struct HalfRowSlot: View {
-  let partner, anchor: RemoteModule
-  let place: () -> Void
-
-  var body: some View {
-    Button(action: place) {
-      VStack(spacing: 5) {
-        Image(systemName: "rectangle.split.2x1").font(.title3)
-        Label(partner.name, systemImage: "plus").font(RemoteType.label(14))
-      }.padding(12)
-        .foregroundStyle(Palette.accentInk)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Palette.accentInk.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
-        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.accentInk.opacity(0.75),
-                  style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])) }
-    }.buttonStyle(.plain).accessibilityLabel("Place " + partner.name + " beside " + anchor.name)
-      .accessibilityIdentifier("split-" + anchor.rawValue)
-
-  }
-}
-
 private struct EditableRemoteWidget<Content: View>: View {
   let widget: RemoteModule
   let onFront: Bool
-  let pickedUp: RemoteModule?
-  let selectInputs: () -> Void
   let activate: () -> Void
   let remove: () -> Void
   @ViewBuilder let content: () -> Content
-
-  private var selected: Bool { pickedUp == widget }
-  private var label: String {
-    if !onFront { return "Add " + widget.name + " to front page" }
-    if let pickedUp, !selected { return "Place " + pickedUp.name + " at " + widget.name }
-    return (selected ? "Put down " : "Move ") + widget.name
-  }
 
   var body: some View {
     let tile = ZStack {
       content()
         .padding(.horizontal, 12).padding(.top, 38).padding(.bottom, 12)
         .allowsHitTesting(false).accessibilityElement(children: .ignore).accessibilityHidden(true)
-      let hit = Button(action: activate) { Color.clear.contentShape(Rectangle()) }
-        .buttonStyle(.plain).accessibilityLabel(label)
-        .accessibilityHint(onFront && pickedUp == nil ? "Then tap another control to move it there." : "")
+      Button(action: activate) { Color.clear.contentShape(Rectangle()) }
+        .buttonStyle(.plain).accessibilityLabel(onFront ? "Move " + widget.name : "Add " + widget.name + " to front page")
+        .accessibilityHint(onFront ? "Choose an outlined position." : "")
         .accessibilityIdentifier((onFront ? "placed-" : "add-") + widget.rawValue)
-      if !onFront && widget == .inputs {
-        hit.highPriorityGesture(LongPressGesture(minimumDuration: 0.46).onEnded { _ in selectInputs() })
-      } else { hit }
     }
-    .background(Palette.faceKey.opacity(selected ? 0.72 : 0.22), in: RoundedRectangle(cornerRadius: 14))
+    .background(Palette.faceKey.opacity(0.22), in: RoundedRectangle(cornerRadius: 14))
     .overlay {
       RoundedRectangle(cornerRadius: 14)
-        .strokeBorder(selected ? Palette.signal : Palette.accentInk.opacity(0.55),
-                      lineWidth: selected ? 2 : 1)
+        .strokeBorder(Palette.accentInk.opacity(0.55),
+                      lineWidth: 1)
         .allowsHitTesting(false)
     }
     if onFront {
@@ -1116,6 +1138,8 @@ private struct RemoteKeyStyle: ButtonStyle {
       }
       .contentShape(Rectangle())
       .opacity(enabled ? 1 : 0.5)
+      .animateChange(of: enabled)
+      .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: configuration.isPressed)
   }
 }
 
@@ -1144,5 +1168,7 @@ struct PanelKeyStyle: ButtonStyle {
       .frame(minWidth: 44, minHeight: 44)
       .contentShape(Rectangle())
       .opacity(enabled ? 1 : 0.50)
+      .animateChange(of: enabled)
+      .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: pressed)
   }
 }

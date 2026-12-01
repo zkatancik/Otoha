@@ -3,6 +3,7 @@ import SwiftUI
 struct IRHandsetSetup: View {
   let onSave: (ReceiverDevice) async throws -> Void
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.usesSideToolbar) private var usesSideToolbar
   @State private var name = ""
   @State private var devices: [LocalBlaster] = []
   @State private var selected: LocalBlaster?
@@ -62,20 +63,31 @@ struct IRHandsetSetup: View {
         }
         if !phase.isEmpty {
           Section {
-            HStack { ProgressView(); Text(phase) }
+            HStack { ProgressView(); Text(phase).contentTransition(.opacity) }
             if phase != "Saving remote…" { Button("Cancel this step", action: cancel) }
           }
         }
-        if !message.isEmpty { Text(message).foregroundStyle(.secondary).accessibilityIdentifier("infraredSetupMessage") }
-        Section {
-          Button("Save infrared remote", action: save)
-            .disabled(task != nil || !canSave)
+        if !message.isEmpty { Text(message).contentTransition(.opacity).foregroundStyle(.secondary).accessibilityIdentifier("infraredSetupMessage") }
+        if !usesSideToolbar {
+          Section {
+            Button("Save infrared remote", action: save)
+              .disabled(task != nil || !canSave)
+          }
         }
       }
+      .animateChange(of: selected?.id)
+      .animateChange(of: phase)
+      .animateChange(of: message)
       .navigationTitle("Infrared remote").navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
-          Button("Cancel") { cancel(); dismiss() }.disabled(phase == "Saving remote…")
+          Button("Cancel", systemImage: "xmark") { cancel(); dismiss() }.disabled(phase == "Saving remote…")
+        }
+        if usesSideToolbar {
+          ToolbarItem(placement: .confirmationAction) {
+            Button("Save infrared remote", systemImage: "checkmark", action: save)
+              .disabled(task != nil || !canSave)
+          }
         }
       }
     }.interactiveDismissDisabled(task != nil).onDisappear(perform: cancel)

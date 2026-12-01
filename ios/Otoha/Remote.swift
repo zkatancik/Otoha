@@ -11,6 +11,65 @@ struct InfraredStatus {
   var devices: [LocalBlaster]?
 }
 
+/// Transient cues for the illustrated room. Only successful remote commands reach this state.
+struct ListeningActivity {
+  var muted = false
+  var paused = false
+  var standby = false
+  private(set) var commandChanged = Date.distantPast
+  var inputChanged = Date.distantPast
+  struct VolumeNote {
+    let date: Date
+    let louder: Bool
+  }
+  private(set) var notes: [VolumeNote] = []
+  var track = 0
+  private var requestedLevel: Int?
+
+  mutating func sent(_ action: String, value: String?, at time: Date = .now) {
+    commandChanged = time
+    switch action {
+    case "source":
+      inputChanged = time
+      paused = false
+    case "next": track = (track + 1) % 6
+    case "previous": track = (track + 5) % 6
+    case "wake": standby = false
+    case "standby": standby = true
+    case "pause": paused = true
+    case "play": paused = false
+    case "mute": muted.toggle()
+    case "mute-on": muted = true
+    case "mute-off": muted = false
+    case "louder", "quieter":
+      note(louder: action == "louder", at: time)
+    case "speaker-volume":
+      if let value, let level = Int(value) {
+        note(louder: level >= (requestedLevel ?? 0), at: time)
+        requestedLevel = level
+      }
+    default: break
+    }
+  }
+
+  private mutating func note(louder: Bool, at time: Date) {
+    notes = Array(notes.filter { time.timeIntervalSince($0.date) < 1.4 }.suffix(3))
+    notes.append(VolumeNote(date: time, louder: louder))
+  }
+
+}
+
+struct SpeakerPair: Codable, Equatable {
+  var enabled: Bool
+  var model = ""
+
+  init(device: ReceiverDevice) {
+    enabled = ["stereo", "avr", "bds3", "bds4", "infrared", "denon"].contains(device.profile)
+      || device.model.range(of: #"^(AVR|AVC|RX-|R-N|TX-|STR-|VSX-|DTR-|DRX-|NR1|SR[0-9])"#,
+                            options: [.regularExpression, .caseInsensitive]) != nil
+  }
+}
+
 struct Receiver {
   enum PowerAction: String {
     case wake, standby, toggle
@@ -38,6 +97,7 @@ struct Receiver {
   var infrared: InfraredStatus?
   var harmanVolume = HarmanVolume()
   var lastSource: String?
+  var listening = ListeningActivity()
   var model: String { device.model }
   var speaker: Bool { device.profile == "mm" }
   var irWake: Bool { infrared?.phase == "linked" }
@@ -64,6 +124,20 @@ struct Receiver {
   @Published private var stereoNames: [String: String]
 
   func displayName(for device: ReceiverDevice) -> String { stereoNames[device.id] ?? device.defaultDisplayName }
+
+  @Published private var speakerPairs: [String: SpeakerPair]
+
+  func speakerPair(for device: ReceiverDevice) -> SpeakerPair {
+    speakerPairs[device.id] ?? SpeakerPair(device: device)
+  }
+
+  func saveSpeakerPair(_ settings: SpeakerPair, for device: ReceiverDevice) {
+    guard receiver?.device.id == device.id else { return }
+    var pair = settings
+    pair.model = String(pair.model.trimmingCharacters(in: .whitespacesAndNewlines).prefix(96))
+    speakerPairs[device.id] = pair == SpeakerPair(device: device) ? nil : pair
+    defaults.set(try? JSONEncoder().encode(speakerPairs), forKey: "speakerPairs.v1")
+  }
 
   func rename(_ device: ReceiverDevice, to name: String) {
     guard receiver?.device.id == device.id else { return }
@@ -116,6 +190,9 @@ struct Receiver {
     self.defaults = defaults
     self.commandSent = commandSent
     stereoNames = defaults.dictionary(forKey: "stereoNames.v1") as? [String: String] ?? [:]
+    speakerPairs = defaults.data(forKey: "speakerPairs.v1").flatMap {
+      try? JSONDecoder().decode([String: SpeakerPair].self, from: $0)
+    } ?? [:]
     self.controlDefaults = controlDefaults
     restoreDevices()
     monitor.pathUpdateHandler = { [weak self] path in
@@ -198,6 +275,9 @@ struct Receiver {
     if savedDevices.isEmpty { hasStartedSetupDiscovery = false }
     for key in ["directIR.", "pendingInfraredOffer.", "infraredOfferSeen.", "lastPowerRequest.", "harmanVolume.v1."] {
       defaults.removeObject(forKey: key + id)
+    }
+    if speakerPairs.removeValue(forKey: id) != nil {
+      defaults.set(try? JSONEncoder().encode(speakerPairs), forKey: "speakerPairs.v1")
     }
     stereoNames[id] = nil
     defaults.set(stereoNames, forKey: "stereoNames.v1")
@@ -516,6 +596,7 @@ struct Receiver {
         receiver?.lastSource = nil
         nextRediscovery = .now
       }
+      receiver?.listening.sent(action, value: value)
       commandSent(action)
       if action != "louder" && action != "quieter" { notify(message) }
       return true
@@ -564,6 +645,7 @@ struct Receiver {
         throw RemoteError("Check the mode on your stereo, then tap Match stereo display.")
       }
       volume.mode = volume.mode.map(volume.cycle.next)
+      receiver?.listening.sent("harman", value: nil)
       commandSent("harman")
       volume.save(for: id, in: defaults)
       receiver?.harmanVolume = volume

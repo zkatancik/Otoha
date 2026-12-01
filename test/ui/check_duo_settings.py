@@ -1,0 +1,84 @@
+"""Check Settings on a Duo simulator with an active side toolbar and Otoha installed.
+
+Run on the folded outer display or the open inner display in landscape.
+Usage: python3 test/ui/check_duo_settings.py SIMULATOR_UDID [--axe /path/to/axe]
+"""
+import argparse
+import json
+import subprocess
+import time
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("udid")
+parser.add_argument("--axe", default="axe")
+args = parser.parse_args()
+
+
+def axe(*command):
+    return subprocess.check_output([args.axe, *command, "--udid", args.udid], text=True, timeout=45)
+
+
+def elements(nodes):
+    for node in nodes:
+        yield node
+        yield from elements(node.get("children", []))
+
+
+def frame(name):
+    deadline = time.monotonic() + 45
+    while time.monotonic() < deadline:
+        nodes = list(elements(json.loads(axe("describe-ui", "--minimal-keys"))))
+        privacy_choice = next((node for node in nodes if node.get("AXLabel") == "Ask App Not to Track"), None)
+        if privacy_choice:
+            tap(privacy_choice["frame"])
+            continue
+        for node in nodes:
+            if name in (node.get("AXUniqueId"), node.get("AXLabel")):
+                return node["frame"]
+        time.sleep(0.3)
+    raise AssertionError(f"Missing {name}")
+
+
+def center_x(rect):
+    return rect["x"] + rect["width"] / 2
+
+
+def tap(rect):
+    command = [args.axe, "tap", "-x", str(center_x(rect)), "-y", str(rect["y"] + rect["height"] / 2),
+               "--input-mode", "selected", "--screen-id", str(display["id"]), "--screen-uuid", display["uuid"],
+               "--udid", args.udid]
+    result = subprocess.run(command, capture_output=True, text=True, timeout=45)
+    # A sheet or system prompt can replace the input surface during the tap.
+    # Check the next expected screen before sending any further input.
+    if result.returncode and "Some input may have been sent" not in result.stderr:
+        raise RuntimeError(result.stderr)
+
+
+def data(value):
+    return "<" + json.dumps(value).encode().hex() + ">"
+
+
+display = json.loads(axe("--output", "json", "displays"))["data"]["result"]["activeScreen"]
+device = dict(id="duo-layout", host="127.0.0.2", model="HK 3770", name="Layout test", profile="stereo")
+layout = dict(modules=["volume", "inputs", "harman", "power"], inputs=["phono", "tv"])
+subprocess.run(["xcrun", "simctl", "launch", "--terminate-running-process", args.udid, "com.zkatancik.otoha",
+                "-savedStereos.v1", data([device]), "-remoteModulesByDevice.v1", '{ "duo-layout" = ' + data(layout) + "; }",
+                "-finishedFirstRemoteLayout.v1", "YES", "-choseFreeWithAds.v1", "YES",
+                "-lastAdFreeOfferAt.v1", str(int(time.time()))], check=True, timeout=60)
+
+remote_gear = frame("Settings")
+tap(remote_gear)
+close = frame("settings-close")
+gear = frame("settings-actions")
+add = frame("Add device")
+for button in (close, gear, add):
+    assert abs(center_x(button) - center_x(remote_gear)) < 14, (remote_gear, button)
+assert max(close["y"], gear["y"]) - min(close["y"], gear["y"]) >= 35, (close, gear)
+tap(gear)
+frame("Rename stereo")
+tap(frame("Customize remote"))
+tap(frame("finish-editing"))
+tap(frame("Settings"))
+tap(frame("settings-close"))
+frame("Customize remote")
+print("Settings, Customize Remote, Done, and Close worked from the side toolbar.")

@@ -24,21 +24,23 @@ struct HardwareGuide: View {
         ModelViewport(asset: asset, state: $state, rear: rear, reduceMotion: reduceMotion)
           .opacity(state == .ready ? 1 : 0).allowsHitTesting(false)
       }
-    }
+    }.animateChange(of: state)
   }
 }
 
 struct ProductModelPreview: View {
   let label, asset: String
+  let height: CGFloat
   @State private var retry = 0
   @State private var opened = false
   @State private var state = ModelState.loading
   @State private var rear = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  init(label: String, asset: String, opened: Bool = false) {
+  init(label: String, asset: String, opened: Bool = false, height: CGFloat = 174) {
     self.label = label
     self.asset = asset
+    self.height = height
     _opened = State(initialValue: opened)
   }
 
@@ -51,7 +53,7 @@ struct ProductModelPreview: View {
           ModelViewport(asset: asset, state: $state, rear: rear, reduceMotion: reduceMotion, interactive: true)
             .id(retry).opacity(state == .ready ? 1 : 0)
         }
-      }.frame(height: 174).clipShape(RoundedRectangle(cornerRadius: 12))
+      }.frame(height: height).clipShape(RoundedRectangle(cornerRadius: 12))
       if opened && state == .ready {
         Button(rear ? "Show front" : "Show back", systemImage: "rotate.3d") { rear.toggle() }
           .accessibilityHint("You can also drag the model to rotate it.")
@@ -64,7 +66,7 @@ struct ProductModelPreview: View {
           retry += 1
         }
       }
-    }.id(asset)
+    }.animateChange(of: state).animateChange(of: opened).id(asset)
   }
 
 }

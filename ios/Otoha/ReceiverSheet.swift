@@ -8,11 +8,13 @@ struct ReceiverSheet: View {
   let saveInputs: (Set<String>) -> Void
   @EnvironmentObject private var remote: Remote
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.usesSideToolbar) private var usesSideToolbar
   @Binding var addingDevice: Bool
   @State private var removingDevice: ReceiverDevice?
   @State private var selectedInputs: Set<String>
   @State private var nameDraft = ""
   @State private var renaming = false
+  @State private var showingPurchases = false
   @State private var modeCycle: HarmanVolume.Cycle
 
   init(
@@ -33,7 +35,9 @@ struct ReceiverSheet: View {
     NavigationStack {
       Group {
         if panel == .addDevice {
-          AddDeviceView(onAdded: { dismiss() })
+          AddDeviceView(isRoot: true, onAdded: { dismiss() })
+        } else if panel == .speakers, let equipment {
+          SpeakerSettings(device: equipment.device)
         } else if isSetupPanel {
           ScrollView {
             VStack(alignment: .leading, spacing: 18) {
@@ -48,21 +52,40 @@ struct ReceiverSheet: View {
           List {
             controlRows
             if panel != .quickInputs, let note = remote.feedback {
-              Text(note).font(.footnote).foregroundStyle(.secondary)
+              Text(note).contentTransition(.opacity).font(.footnote).foregroundStyle(.secondary)
             }
-          }.scrollContentBackground(.hidden).background(Palette.paper)
+          }.animateChange(of: selectedInputs).animateChange(of: remote.feedback)
+            .scrollContentBackground(.hidden).background(Palette.paper)
         }
       }
       .foregroundStyle(Palette.ink)
       .safeAreaInset(edge: .bottom) { footer }
-      .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+      .navigationTitle(panel == .connection && usesSideToolbar ? "" : title)
+      .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         if panel == .connection {
           ToolbarItem(placement: .cancellationAction) {
-            Button("Close") { dismiss() }
+            Button("Close", systemImage: "xmark") { dismiss() }
+              .accessibilityIdentifier("settings-close")
+          }
+          if usesSideToolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+              Button("Add device", systemImage: "plus") { addingDevice = true }
+              Menu("Settings", systemImage: "gearshape") {
+                if let equipment {
+                  Button("Rename stereo", systemImage: "pencil") { beginRename(equipment) }
+                  Button("Customize remote", systemImage: "slider.horizontal.3", action: editPage)
+                }
+                Button("Ads & purchases", systemImage: "storefront") { showingPurchases = true }
+              }.accessibilityIdentifier("settings-actions")
+            }
+          }
+        } else if panel == .infraredOffer && usesSideToolbar {
+          ToolbarItem(placement: .topBarTrailing) {
+            Button("Continue without a blaster", systemImage: "forward.end", action: skipInfrared)
           }
         } else if !isSetupPanel {
-          ToolbarItem(placement: .confirmationAction) { Button("Done") {
+          ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") {
               if panel == .quickInputs { saveInputs(selectedInputs) }
               dismiss()
             } }
@@ -70,6 +93,15 @@ struct ReceiverSheet: View {
       }
       .navigationDestination(isPresented: $addingDevice) {
         AddDeviceView(onAdded: { dismiss() })
+      }
+      .navigationDestination(isPresented: $showingPurchases) { AdSettings() }
+      .alert("Rename stereo", isPresented: $renaming) {
+        if let equipment {
+          TextField(equipment.device.defaultDisplayName, text: $nameDraft)
+          Button("Save") { remote.rename(equipment.device, to: nameDraft) }
+          Button("Use default name") { remote.rename(equipment.device, to: "") }
+        }
+        Button("Cancel", role: .cancel) {}
       }
       .tint(Palette.controlTint)
     }
@@ -100,7 +132,7 @@ struct ReceiverSheet: View {
 
   @ViewBuilder private var controlRows: some View {
     switch panel {
-    case .connection, .addDevice, .infraredOffer: EmptyView()
+    case .connection, .addDevice, .infraredOffer, .speakers: EmptyView()
     case .quickInputs:
       Section {
         ForEach(Source.available(equipment)) { source in
@@ -122,6 +154,7 @@ struct ReceiverSheet: View {
         }
       } header: {
         Text("\(selectedInputs.count) of \(RemoteArrangement.quickInputLimit) selected")
+          .monospacedDigit().contentTransition(.opacity)
       } footer: {
         Text("Choose the inputs you use most, such as TV or CD. The others stay under More.")
       }
@@ -213,7 +246,7 @@ struct ReceiverSheet: View {
 
   @ViewBuilder private var footer: some View {
     switch panel {
-    case .infraredOffer:
+    case .infraredOffer where !usesSideToolbar:
       SetupFooter { SetupAction(title: "Continue without a blaster", action: skipInfrared) }
     default: EmptyView()
     }
@@ -221,6 +254,7 @@ struct ReceiverSheet: View {
 
   private var title: String {
     switch panel {
+    case .speakers: "Speakers"
     case .power: "Power"
     case .mode: "Match the sound mode"
     case .inputs: "More inputs"
@@ -230,19 +264,23 @@ struct ReceiverSheet: View {
     case .infraredOffer: "Power on with a blaster"
     }
   }
+
+  private func beginRename(_ equipment: Receiver) {
+    nameDraft = remote.displayName(for: equipment.device)
+    renaming = true
+  }
+
   @ViewBuilder private var connections: some View {
     if let equipment {
       ConnectionPlate(receiver: equipment, name: remote.displayName(for: equipment.device)).id(equipment.device.id)
-      Button("Rename stereo", systemImage: "pencil") {
-        nameDraft = remote.displayName(for: equipment.device)
-        renaming = true
-      }.frame(minHeight: 44)
-        .alert("Rename stereo", isPresented: $renaming) {
-          TextField(equipment.device.defaultDisplayName, text: $nameDraft)
-          Button("Save") { remote.rename(equipment.device, to: nameDraft) }
-          Button("Use default name") { remote.rename(equipment.device, to: "") }
-          Button("Cancel", role: .cancel) {}
-        }
+      if !usesSideToolbar {
+        Button("Rename stereo", systemImage: "pencil") { beginRename(equipment) }.frame(minHeight: 44)
+      }
+      NavigationLink {
+        SpeakerSettings(device: equipment.device).navigationTitle("Speakers")
+      } label: {
+        Label("Speakers", systemImage: "hifispeaker.2").font(.headline).frame(minHeight: 44)
+      }
       if let ir = equipment.infrared {
         NavigationLink {
           InfraredSettings(receiverId: ir.receiverId)
@@ -251,14 +289,16 @@ struct ReceiverSheet: View {
             .font(.headline).frame(minHeight: 44)
         }
       }
-      Button(action: editPage) {
-        HStack {
-          Label("Customize remote", systemImage: "slider.horizontal.3")
-          Spacer()
-          Image(systemName: "chevron.right")
-        }.font(.headline).padding(15).background(
-          Palette.card, in: RoundedRectangle(cornerRadius: 14))
-      }.buttonStyle(.plain)
+      if !usesSideToolbar {
+        Button(action: editPage) {
+          HStack {
+            Label("Customize remote", systemImage: "slider.horizontal.3")
+            Spacer()
+            Image(systemName: "chevron.right")
+          }.font(.headline).padding(15).background(
+            Palette.card, in: RoundedRectangle(cornerRadius: 14))
+        }.buttonStyle(.plain)
+      }
     }
     VStack(alignment: .leading, spacing: 8) {
       Text("Saved devices").font(.headline).accessibilityAddTraits(.isHeader)
@@ -273,12 +313,16 @@ struct ReceiverSheet: View {
         }.padding(.horizontal, 12).padding(.vertical, 5)
           .background(Palette.card, in: RoundedRectangle(cornerRadius: 14))
       }
-      SetupAction(title: "Add device", symbol: "plus") { addingDevice = true }
+      if !usesSideToolbar {
+        SetupAction(title: "Add device", symbol: "plus") { addingDevice = true }
+      }
     }
-    NavigationLink {
-      AdSettings()
-    } label: {
-      Label("Ads & purchases", systemImage: "storefront").font(.headline).frame(minHeight: 44)
+    if !usesSideToolbar {
+      NavigationLink {
+        AdSettings()
+      } label: {
+        Label("Ads & purchases", systemImage: "storefront").font(.headline).frame(minHeight: 44)
+      }
     }
     DiagnosticSharingSetting()
   }
@@ -305,9 +349,11 @@ struct ReceiverSheet: View {
 }
 
 private struct AddDeviceView: View {
+  var isRoot = false
   let onAdded: () -> Void
   @EnvironmentObject private var remote: Remote
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.sideToolbarEdge) private var sideToolbarEdge
   @State private var hasSearched = false
   @State private var teachingHandset = false
   @State private var savedNewHandset = false
@@ -328,12 +374,24 @@ private struct AddDeviceView: View {
     .navigationBarTitleDisplayMode(.inline)
     .navigationBarBackButtonHidden(working)
     .toolbar {
-      if remote.savedDevices.isEmpty {
-        ToolbarItem(placement: .cancellationAction) { Button("Back") { dismiss() }.disabled(working) }
+      if isRoot {
+        ToolbarItem(placement: .cancellationAction) {
+          Button("Back", systemImage: "chevron.backward") { dismiss() }.disabled(working)
+        }
+      }
+      if sideToolbarEdge != nil {
+        ToolbarItemGroup(placement: .topBarTrailing) {
+          if selectedDeviceID != nil {
+            Button("Connect to stereo", systemImage: "link", action: connect)
+              .disabled(findingReceiver || working || remote.busy)
+          }
+          Button("Search again", systemImage: "arrow.clockwise") { Task { await locate() } }
+            .disabled(findingReceiver || working || remote.busy)
+        }
       }
     }
     .safeAreaInset(edge: .bottom) {
-      if selectedDeviceID != nil {
+      if selectedDeviceID != nil && sideToolbarEdge == nil {
         SetupFooter {
           SetupAction(
             title: working ? "Connecting…" : "Connect to stereo", busy: working, action: connect
@@ -342,6 +400,9 @@ private struct AddDeviceView: View {
         }
       }
     }
+    .animateChange(of: findingReceiver)
+    .animateChange(of: selectedDeviceID)
+    .animateChange(of: receiverMessage)
     .task { await locate() }
     .interactiveDismissDisabled(working)
     .sensoryFeedback(.selection, trigger: selectedDeviceID) { _, selected in selected != nil }
@@ -351,7 +412,7 @@ private struct AddDeviceView: View {
       IRHandsetSetup { device in
         try await remote.linkHandset(device)
         savedNewHandset = true
-      }
+      }.sheetAtToolbarEdge(sideToolbarEdge)
     }
   }
 
@@ -400,17 +461,17 @@ private struct AddDeviceView: View {
         .background(Palette.card, in: RoundedRectangle(cornerRadius: 14))
     }
     if !receiverMessage.isEmpty {
-      Label(receiverMessage, systemImage: "exclamationmark.circle").font(.subheadline)
+      Label(receiverMessage, systemImage: "exclamationmark.circle").font(.subheadline).contentTransition(.opacity)
         .accessibilityIdentifier("connectionError")
     }
     if !findingReceiver {
-      if devices.isEmpty {
+      if sideToolbarEdge == nil && devices.isEmpty {
         SetupAction(
           title: hasSearched ? "Search again" : "Search for devices", symbol: "arrow.clockwise"
         ) {
           Task { await locate() }
         }.disabled(working || remote.busy)
-      } else {
+      } else if sideToolbarEdge == nil {
         Button("Search again", systemImage: "arrow.clockwise") { Task { await locate() } }
           .frame(minHeight: 44).disabled(working || remote.busy)
       }
@@ -471,6 +532,7 @@ private struct AddDeviceView: View {
 private struct InfraredSettings: View {
   let receiverId: String
   @EnvironmentObject private var remote: Remote
+  @Environment(\.usesSideToolbar) private var usesSideToolbar
   @State private var error = ""
   @State private var confirmForget = false
   var skip: (() -> Void)? = nil
@@ -504,9 +566,11 @@ private struct InfraredSettings: View {
         }
       }.padding(20).frame(maxWidth: 660).frame(maxWidth: .infinity)
     }
+    .animateChange(of: remote.receiver?.infrared?.phase)
+    .animateChange(of: error)
     .background(Palette.paper).disabled(remote.busy)
     .safeAreaInset(edge: .bottom) {
-      if let skip {
+      if let skip, !usesSideToolbar {
         SetupFooter {
           Button("Continue without a blaster", action: skip).font(.headline).frame(minHeight: 44)
         }
@@ -514,6 +578,13 @@ private struct InfraredSettings: View {
     }
     .onDisappear { searchTask?.cancel() }
     .navigationTitle("Power on with a blaster").navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      if let skip, usesSideToolbar {
+        ToolbarItem(placement: .topBarTrailing) {
+          Button("Continue without a blaster", systemImage: "forward.end", action: skip)
+        }
+      }
+    }
   }
 
   @ViewBuilder private func infraredSteps(_ setup: InfraredStatus, receiver: Receiver) -> some View
@@ -606,5 +677,35 @@ private struct InfraredSettings: View {
         Text("The search can take about a minute.").font(.footnote)
       }
     }
+  }
+}
+
+private struct SpeakerSettings: View {
+  let device: ReceiverDevice
+  @EnvironmentObject private var remote: Remote
+  @State private var model = ""
+
+  var body: some View {
+    let pair = remote.speakerPair(for: device)
+    Form {
+      Toggle("Show a stereo pair", isOn: Binding(
+        get: { pair.enabled },
+        set: { enabled in
+          var changed = remote.speakerPair(for: device)
+          changed.enabled = enabled
+          remote.saveSpeakerPair(changed, for: device)
+        }))
+      if pair.enabled {
+        Section("Speaker model") {
+          TextField("Model name", text: $model)
+            .onChange(of: model) { _, name in
+              var changed = remote.speakerPair(for: device)
+              changed.model = name
+              remote.saveSpeakerPair(changed, for: device)
+            }
+        }
+      }
+    }
+    .onAppear { model = pair.model }
   }
 }

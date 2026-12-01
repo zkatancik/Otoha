@@ -96,6 +96,7 @@ final class Advertising: ObservableObject {
 struct AdSupportedLayout<Content: View>: View {
   let access: LifetimePurchase.Access
   let enabled: Bool
+  var hingeOpen: Bool? = nil
   var offerResolved = true
   var invitation: AdFreeInvitation? = nil
   @ViewBuilder let content: (GeometryProxy) -> Content
@@ -106,7 +107,8 @@ struct AdSupportedLayout<Content: View>: View {
     GeometryReader { area in
       VStack(spacing: 0) {
         content(area)
-        if enabled, access != .adFree, ads.bannerID != nil, FreeAdBanner.fits(in: area) {
+        if enabled, access != .adFree, ads.bannerID != nil,
+           let slot = FreeAdBanner.frame(in: area, unfolded: hingeOpen ?? ConsoleSplit.usesConsole(in: area)) {
           // Reserve the row before StoreKit, consent, or an ad request finishes.
           ZStack {
             if access == .free, offerResolved, scene != .background {
@@ -114,7 +116,9 @@ struct AdSupportedLayout<Content: View>: View {
               if let invitation { invitation }
             }
           }
-          .frame(height: FreeAdBanner.size.height)
+          .frame(width: slot.width, height: slot.height)
+          .position(x: slot.midX, y: slot.height / 2)
+          .frame(width: area.size.width, height: slot.height)
           .padding(.top, FreeAdBanner.controlSpacing)
         }
       }
@@ -173,20 +177,42 @@ struct FreeAdBanner: View {
   static let size = cgSize(for: AdSizeBanner)
   static let controlSpacing: CGFloat = 12
 
-  static func fits(in area: GeometryProxy) -> Bool {
-    let rowHeight = size.height + controlSpacing
-    // Leave at least seven eighths of the usable height for the app's controls.
-    guard area.size.width >= size.width, rowHeight <= area.size.height / 8 else { return false }
+  static func frame(in area: GeometryProxy, unfolded: Bool) -> CGRect? {
+    var divisions: [CGRect] = []
     if #available(iOS 27.1, *) {
-      let banner = CGRect(x: (area.size.width - size.width) / 2, y: area.size.height - size.height,
-                          width: size.width, height: size.height)
-      for fold in area.reservedRegions(kind: .division) {
-        let clearance = fold.frame.insetBy(dx: -max(fold.margins.leading, fold.margins.trailing),
-                                           dy: -max(fold.margins.top, fold.margins.bottom))
-        if clearance.intersects(banner) { return false }
+      divisions = area.reservedRegions(kind: .division).map { region in
+        let f = region.frame, m = region.margins
+        return CGRect(x: f.minX-m.leading, y: f.minY-m.top,
+                      width: f.width+m.leading+m.trailing, height: f.height+m.top+m.bottom)
       }
     }
-    return true
+    return frame(in: area.size, unfolded: unfolded, divisions: divisions)
+  }
+
+  static func frame(in viewport: CGSize, unfolded: Bool, divisions: [CGRect]) -> CGRect? {
+    guard viewport.width >= size.width, size.height + controlSpacing <= viewport.height / 8 else { return nil }
+    let row = CGRect(x: 0, y: viewport.height-size.height, width: viewport.width, height: size.height)
+    let fold = divisions.first { $0.height > $0.width }
+    let preferred: CGFloat
+    if unfolded, let fold { preferred = (viewport.width + fold.maxX) / 2 }
+    else if unfolded, divisions.isEmpty, viewport.width >= viewport.height {
+      preferred = viewport.width - ConsoleSplit.handsetWidth(in: viewport.width) / 2
+    } else { preferred = row.midX }
+
+    // Shift the whole ad into the nearest clear interval. Its invitation shares the same position.
+    var left: CGFloat = 0
+    var slots: [CGRect] = []
+    func consider(_ right: CGFloat) {
+      guard right - left >= size.width else { return }
+      let x = min(right-size.width, max(left, preferred-size.width/2))
+      slots.append(CGRect(origin: CGPoint(x: x, y: row.minY), size: size))
+    }
+    for obstacle in divisions.map({ $0.intersection(row) }).filter({ !$0.isNull }).sorted(by: { $0.minX < $1.minX }) {
+      consider(obstacle.minX)
+      left = max(left, obstacle.maxX)
+    }
+    consider(row.maxX)
+    return slots.min { abs($0.midX-preferred) < abs($1.midX-preferred) }
   }
 
   @EnvironmentObject private var ads: Advertising
@@ -201,6 +227,7 @@ struct FreeAdBanner: View {
           .frame(width: Self.size.width, height: Self.size.height)
           .clipped()
           .opacity(loaded && isVisible ? 1 : 0)
+          .animateChange(of: loaded && isVisible)
           .accessibilityHidden(!loaded || !isVisible)
           .allowsHitTesting(loaded && isVisible)
           .accessibilityIdentifier("partner-ad-banner")

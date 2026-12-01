@@ -12,12 +12,14 @@ struct RemotePager<Content: View>: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.dynamicTypeSize) private var typeSize
   @State private var offset: CGFloat = 0
-  @State private var settling = false
+  @State private var displayedPage: Int?
+  @State private var destination: Int?
+  private var settling: Bool { destination != nil }
   @State private var revision = 0
 
   var body: some View {
     let size = layout.size
-    let index = max(0, min(page, count - 1))
+    let index = max(0, min(displayedPage ?? page, count - 1))
     let height = max(0, size.height - (count > 1 ? layout.footer : 0))
     let moving = offset != 0 || settling
     let visible = moving ? max(0, index - 1)..<min(count, index + 2) : index..<min(count, index + 1)
@@ -30,31 +32,46 @@ struct RemotePager<Content: View>: View {
             .allowsHitTesting(item == index && offset == 0 && !settling)
             .accessibilityElement(children: .contain)
             .accessibilityHidden(item != index)
-            .offset(y: CGFloat(item - index) * height + offset)
+            .offset(y: CGFloat(item - index) * height)
             .transition(.identity)
         }
       }
       .frame(width: size.width, height: height, alignment: .top)
+      .offset(y: offset)
       .clipped()
       if count > 1 {
-        pageHint(index, height: height)
+        pageHint(min(destination ?? index, count - 1), height: height)
           .frame(maxWidth: .infinity).padding(.leading, layout.splitX)
           .frame(height: layout.footer)
       }
     }
     .background {
       PagePan(
-        available: enabled && swipeEnabled && count > 1 && !settling, previous: index > 0, next: index + 1 < count
+        available: enabled && swipeEnabled && count > 1 && !settling, previous: index > 0, next: index + 1 < count, scrollableFront: layout.alongsideScene && index == 0
       ) { pan in
         track(pan, from: index, height: height)
       }
+    }
+    .onChange(of: page, initial: true) {
+      guard let displayedPage else { self.displayedPage = page; return }
+      guard displayedPage != page || settling else { return }
+      guard enabled, (0..<count).contains(page), abs(displayedPage - page) <= 1 else {
+        reset()
+        return
+      }
+      // A newer request can reverse a turn already on screen.
+      revision += 1
+      destination = nil
+      settle(from: displayedPage, to: page, height: height)
     }
     .onChange(of: size) { reset() }
     .onChange(of: count) {
       reset()
       page = max(0, min(page, count - 1))
+      displayedPage = page
     }
-    .onChange(of: enabled && swipeEnabled) { reset() }
+    .onChange(of: enabled) { if !enabled { reset() } }
+    .onChange(of: swipeEnabled) { if !swipeEnabled && !settling && offset != 0 { reset() } }
     .onDisappear { reset() }
   }
 
@@ -88,6 +105,7 @@ struct RemotePager<Content: View>: View {
         }
         Text(typeSize.isAccessibilitySize ? "\(index + 1) / \(count)" : titles[index])
           .font(RemoteType.label(13, relativeTo: .caption)).padding(.leading, 4)
+          .contentTransition(.opacity)
       }
       .foregroundStyle(Palette.faceSecondary)
       .accessibilityElement(children: .ignore)
@@ -112,35 +130,39 @@ struct RemotePager<Content: View>: View {
       }
     }.font(RemoteType.label(15, relativeTo: .subheadline).weight(.medium)).padding(.horizontal, 19)
       .background(alignment: .top) { Rectangle().fill(Palette.faceLine).frame(height: 1).padding(.horizontal, 16) }
-      .disabled(!enabled || settling)
+      .animateChange(of: index)
+      .disabled(!enabled)
   }
 
   private func settle(from index: Int, to next: Int, height: CGFloat) {
     guard enabled, !settling, (0..<count).contains(next) else { return }
     let token = revision
-    settling = true
+    let requestedPage = page
+    destination = next
     withAnimation(
       reduceMotion ? nil : .smooth(duration: next == index ? 0.23 : 0.32),
       completionCriteria: .removed
     ) {
       offset = CGFloat(index - next) * height
     } completion: {
-      guard token == revision else { return }
+      guard token == revision, page == requestedPage else { return }
       if next != index { UISelectionFeedbackGenerator().selectionChanged() }
       var transaction = Transaction()
       transaction.disablesAnimations = true
       withTransaction(transaction) {
+        displayedPage = next
         page = next
         offset = 0
-        settling = false
+        destination = nil
       }
     }
   }
 
   private func reset() {
     revision += 1
+    displayedPage = page
     offset = 0
-    settling = false
+    destination = nil
   }
 }
 
@@ -150,6 +172,7 @@ private struct PagePan: UIViewRepresentable {
   let available: Bool
   let previous: Bool
   let next: Bool
+  let scrollableFront: Bool
   let update: (UIPanGestureRecognizer) -> Void
 
   func makeUIView(context: Context) -> Surface { Surface() }
@@ -190,6 +213,10 @@ private struct PagePan: UIViewRepresentable {
       var target = touch.view
       while let view = target {
         if view is RockerSurface { return false }
+        if configuration?.scrollableFront == true, let scroll = view as? UIScrollView,
+           scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom > scroll.bounds.height + 1 {
+          return false
+        }
         // Decide ownership at touch-down. A list gesture that began below the top
         // keeps scrolling the list even if it reaches the top before the finger lifts.
         if configuration?.previous == true, let scroll = view as? UIScrollView,

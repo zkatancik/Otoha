@@ -9,6 +9,16 @@ import Foundation
                              wide: false, accessibility: false, speaker: false, footer: 44)
     var draft = RemoteArrangement.standard(receiver)
     let original = draft
+    let customized = RemoteArrangement(modules: [.volume, .inputs, .power], inputs: [],
+                                       order: [.inputs, .volume, .power])
+    let closed = phone.pages(for: customized, available: available)
+    for size in [CGSize(width: 382, height: 600), CGSize(width: 405, height: 245)] {
+      let alongside = FaceGeometry(size: size, fold: nil, wide: false, accessibility: false,
+                                   speaker: false, footer: 44, alongsideScene: true)
+      let opened = alongside.pages(for: customized, available: available)
+      precondition(opened.map(\.widgets) == closed.map(\.widgets))
+      precondition(opened.first?.columns == [[.inputs, .volume, .power]])
+    }
     let duo = FaceGeometry(size: CGSize(width: 867, height: 635), fold: nil, wide: true,
                            accessibility: false, speaker: false, footer: 44, book: true, rightToolbarHeight: 68)
     let open = duo.pages(for: draft, available: available)[0]
@@ -22,6 +32,39 @@ import Foundation
     let paired = phone.pairing(beside: .power, in: solo, available: available)!
     precondition(phone.pages(for: paired, available: available)[0].widgets == [.power, .harman])
     precondition(phone.pairing(beside: .power, in: solo, available: [.power, .volume]) == nil)
+    let rowFrame = CGRect(x: 8, y: 16, width: 350, height: 92)
+    let placements = solo.landings(for: .harman, rows: [[.power]], frames: [.power: rowFrame], empty: nil,
+                                   available: available, layout: phone, paired: true)
+    precondition(placements.count == 3)
+    for placement in placements {
+      let displayed = phone.pages(for: placement.arrangement, available: available)[0].widgets
+      let bands = placement.arrangement.bands(displayed, paired: true)
+      switch placement.id {
+      case .row: precondition(bands == [[.harman], [.power]])
+      case .half(_, true): precondition(bands == [[.harman, .power]])
+      case .half(_, false): precondition(bands == [[.power, .harman]])
+      }
+      precondition(rowFrame.contains(placement.frame))
+      precondition(placements.filter { $0.frame.intersects(placement.frame) }.count == 1)
+      placement.arrangement.save("dropped-layout", defaults: defaults)
+      precondition(RemoteArrangement.load("dropped-layout", receiver: receiver, defaults: defaults) == placement.arrangement)
+    }
+    let pairedRows = [[RemoteModule.volume], [.harman, .power]]
+    let pairFrame = rowFrame.offsetBy(dx: 0, dy: 100)
+    let rowTargets = original.landings(for: .volume, rows: pairedRows, frames: [.volume: rowFrame, .harman: pairFrame],
+                                       empty: nil, available: available, layout: phone, paired: true)
+    let pastPair = rowTargets.first { $0.id == .row(.harman) }!.arrangement
+    precondition(pastPair.bands(pastPair.ordered([.volume, .power, .harman]), paired: true) == [[.harman, .power], [.volume]])
+    let libraryTargets = solo.landings(for: .inputs, rows: [[.power]], frames: [.power: rowFrame], empty: pairFrame,
+                                       available: available, layout: phone, paired: true)
+    let atEnd = libraryTargets.first { $0.id == .row(nil) }!.arrangement
+    precondition(phone.pages(for: atEnd, available: available)[0].widgets == [.power, .inputs])
+    let emptyBoard = solo.landings(for: .volume, rows: [], frames: [:], empty: rowFrame,
+                                   available: available, layout: phone, paired: true)
+    precondition(emptyBoard.map(\.id) == [.row(nil)])
+    precondition(solo.landings(for: .volume, rows: [[.power]], frames: [.power: rowFrame], empty: nil,
+                               available: available, layout: phone, paired: true).map(\.id) == [.row(.power)])
+
     var legacy = draft
     legacy.inputs = Set(Source.available(receiver).map(\.id) + ["retired-input"])
     legacy.save("legacy-pins", defaults: defaults)
@@ -103,9 +146,13 @@ import Foundation
     precondition(!invalid)
     let selected = await remote.send("source", state.sources[0].id)
     precondition(selected && remote.receiver?.lastSource == state.sources[0].id)
+    let inputCue = remote.receiver!.listening.inputChanged
+    precondition(inputCue > Date.distantPast)
     if yamaha {
       let rejected = await remote.send("source", "phono")
       precondition(!rejected && remote.receiver?.lastSource == "hdmi1")
+      precondition(remote.receiver?.listening.inputChanged == inputCue)
+      precondition(remote.receiver?.listening.commandChanged == inputCue)
     }
     // A reachable main zone can already be in standby before the first tap.
     precondition(state.powerButtonAction == .toggle)
@@ -244,6 +291,15 @@ import Foundation
     precondition(Remote(defaults: prefs).displayName(for: namedDevice) == "Studio")
     remote.rename(namedDevice, to: "")
     precondition(remote.displayName(for: namedDevice) == namedDevice.defaultDisplayName)
+    var pair = remote.speakerPair(for: namedDevice)
+    precondition(pair.enabled && pair.model.isEmpty)
+    pair.model = "  Bookshelf monitors  "
+    remote.saveSpeakerPair(pair, for: namedDevice)
+    precondition(Remote(defaults: prefs).speakerPair(for: namedDevice).model == "Bookshelf monitors")
+    let standalone = ReceiverDevice(id: "test-speaker", host: "localhost", model: "Aura", name: "Aura", profile: "mm")
+    precondition(!remote.speakerPair(for: standalone).enabled)
+    remote.saveSpeakerPair(pair, for: standalone)
+    precondition(remote.speakerPair(for: standalone).model.isEmpty)
     verifyWidgetLayout(remote.receiver!, defaults: prefs)
     precondition(LinkedStereo.device(in: controls) == remote.receiver?.device)
     for command in [StereoVolumeCommand.up, .down, .mute] {
@@ -281,6 +337,10 @@ import Foundation
       precondition(sent, "Failed to send " + action)
     }
     precondition(remote.receiver?.harmanVolume.mode == .low && remote.receiver?.lastSource == "usb")
+    precondition(remote.receiver!.listening.commandChanged > remote.receiver!.listening.inputChanged,
+                 "Each transmitted sound-mode key also lights the equipment in the scene")
+    precondition(remote.receiver?.listening.notes.last?.louder == true)
+    precondition(remote.receiver?.listening.standby == false)
     let tappedAgain = await remote.send("set-mode", "Off")
     precondition(tappedAgain)
     precondition(sentCommands == ["standby", "wake", "louder", "source", "harman", "harman", "harman"],

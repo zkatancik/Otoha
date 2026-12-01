@@ -40,7 +40,7 @@ struct SetupAction: View {
   var body: some View {
     Button(action: action) {
       HStack {
-        Text(title).font(.headline)
+        Text(title).font(.headline).contentTransition(.opacity)
         Spacer(minLength: 8)
         if busy {
           ProgressView().tint(Palette.paper)
@@ -52,6 +52,7 @@ struct SetupAction: View {
         .foregroundStyle(Palette.paper)
         .background(Palette.ink, in: RoundedRectangle(cornerRadius: 15))
         .opacity(enabled ? 1 : 0.42)
+        .animateChange(of: title).animateChange(of: busy)
     }.buttonStyle(.plain)
   }
 }
@@ -85,66 +86,118 @@ struct PreparationRow: View {
 struct SetupWelcome: View {
   let search: () -> Void
   @EnvironmentObject private var remote: Remote
+  @Environment(\.sideToolbarEdge) private var sideToolbarEdge
   @State private var teachingHandset = false
   @State private var modelState = ModelState.loading
   @State private var rear = false
 
   var body: some View {
     GeometryReader { area in
-      ScrollView {
-        VStack(alignment: .leading, spacing: 16) {
-          HStack {
-            OtohaSignature()
-            Spacer()
-            Menu {
-              NavigationLink("Ads & purchases") { AdSettings() }
-              Link("Support", destination: URL(string: "https://otoharemote.com/support")!)
-            } label: {
-              Image(systemName: "ellipsis").frame(width: 44, height: 44)
-            }.accessibilityLabel("Setup options")
+      if ConsoleSplit.usesConsole(in: area) {
+        switch ConsoleSplit(in: area) {
+        case .sideBySide(let width, let gap):
+          HStack(spacing: gap) {
+            guide.padding(12).frame(width: width)
+            instructions
           }
-          SetupProgress(step: 0)
-          SetupTitle(title: "Connect your stereo.", detail: "Connect your iPhone and stereo to the same home network. If your stereo only uses a handheld remote, an infrared blaster can send its button presses for you.")
-          NavigationLink("Supported devices") { CompatibilityView() }
-          VStack(spacing: 0) {
-            HardwareGuide(state: $modelState, rear: rear)
-              .frame(height: min(235, max(130, area.size.height * 0.25)))
-              .accessibilityHidden(true)
-            HStack {
-              Text("Example · HK 3770")
-              Spacer()
-              Text(rear ? "Rear panel" : "Front panel")
-            }.font(.caption.monospaced()).padding(.horizontal, 12).frame(minHeight: 34)
-              .foregroundStyle(Palette.phosphor).background(Palette.glass)
-          }.clipShape(RoundedRectangle(cornerRadius: 12))
-          Picker("Connection guide", selection: $rear) {
-            Text("Power").tag(false)
-            Text("Network").tag(true)
-          }.pickerStyle(.segmented)
-          PreparationRow(
-            symbol: rear ? "cable.connector" : "power",
-            title: rear ? "Connect to your home network" : "Turn on your stereo",
-            detail: rear
-              ? "Join your home Wi-Fi on your iPhone. Connect your stereo to the same router using Wi-Fi or a network cable."
-              : "Press Power on the stereo or its remote. Check that the display lights up.")
-          DiagnosticSharingSetting()
-          if !rear {
-            Button("Find the network cable port") { rear = true }
-              .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+        case .tabletop(let height, let gap):
+          VStack(spacing: gap) {
+            guide.padding(12).frame(height: height)
+            instructions
           }
-        }.padding(.horizontal, 20).padding(.vertical, 14).frame(maxWidth: 660)
-          .frame(maxWidth: .infinity)
+        }
+      } else {
+        ScrollView {
+          VStack(alignment: .leading, spacing: 16) {
+            introduction
+            guide.frame(height: min(235, max(130, area.size.height * 0.25)) + 34)
+            preparation
+          }.padding(.horizontal, 20).padding(.vertical, 14)
+        }.safeAreaInset(edge: .bottom) { actions }
       }
     }
-    .safeAreaInset(edge: .bottom) {
-      SetupFooter {
-        SetupAction(title: "Find my stereo", symbol: "antenna.radiowaves.left.and.right", action: search)
-        Button("Copy my remote’s buttons") { teachingHandset = true }
-          .frame(minHeight: 44)
+    .toolbar {
+      if sideToolbarEdge != nil {
+        ToolbarItem(placement: .topBarTrailing) { setupOptions }
       }
     }
     .sheet(isPresented: $teachingHandset) {
       IRHandsetSetup { device in try await remote.linkHandset(device) }
+        .sheetAtToolbarEdge(sideToolbarEdge)
+    }
+  }
+
+  private var instructions: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 20) {
+        introduction
+        preparation
+        actions
+      }.padding(20)
+    }.scrollBounceBehavior(.basedOnSize)
+  }
+
+  @ViewBuilder private var introduction: some View {
+    HStack {
+      OtohaSignature()
+      Spacer()
+      if sideToolbarEdge == nil { setupOptions.frame(width: 44, height: 44) }
+    }
+    SetupProgress(step: 0)
+    SetupTitle(title: "Connect your stereo.", detail: "Connect your iPhone and stereo to the same home network. If your stereo only uses a handheld remote, an infrared blaster can send its button presses for you.")
+    NavigationLink("Supported devices") { CompatibilityView() }
+  }
+
+  private var guide: some View {
+    VStack(spacing: 0) {
+      HardwareGuide(state: $modelState, rear: rear)
+        .accessibilityHidden(true)
+      HStack {
+        Text("Example · HK 3770")
+        Spacer()
+        Text(rear ? "Rear panel" : "Front panel")
+      }.font(.caption.monospaced()).padding(.horizontal, 12).frame(minHeight: 34)
+        .foregroundStyle(Palette.phosphor).background(Palette.glass)
+    }.clipShape(RoundedRectangle(cornerRadius: 12))
+  }
+
+  @ViewBuilder private var preparation: some View {
+    Picker("Connection guide", selection: $rear) {
+      Text("Power").tag(false)
+      Text("Network").tag(true)
+    }.pickerStyle(.segmented)
+    PreparationRow(
+      symbol: rear ? "cable.connector" : "power",
+      title: rear ? "Connect to your home network" : "Turn on your stereo",
+      detail: rear
+        ? "Join your home Wi-Fi on your iPhone. Connect your stereo to the same router using Wi-Fi or a network cable."
+        : "Press Power on the stereo or its remote. Check that the display lights up.")
+    DiagnosticSharingSetting()
+    if !rear {
+      Button("Find the network cable port") { rear = true }
+        .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+    }
+  }
+
+  private var actions: some View {
+    SetupFooter {
+      SetupAction(title: "Find my stereo", symbol: "antenna.radiowaves.left.and.right", action: search)
+      if sideToolbarEdge == nil {
+        Button("Copy my remote’s buttons") { teachingHandset = true }.frame(minHeight: 44)
+      }
+    }
+  }
+
+  private var setupOptions: some View {
+    Menu {
+      if sideToolbarEdge != nil {
+        Button("Copy my remote’s buttons", systemImage: "wave.3.right") { teachingHandset = true }
+      }
+      NavigationLink("Ads & purchases") { AdSettings() }
+      Link("Support", destination: URL(string: "https://otoharemote.com/support")!)
+    } label: {
+      Label("Setup options", systemImage: "ellipsis").labelStyle(.iconOnly)
+        .frame(minWidth: 44, minHeight: 44)
     }
   }
 }

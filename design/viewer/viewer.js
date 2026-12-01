@@ -42,7 +42,6 @@ async function openStudio() {
   const tilt = productView ? Math.atan2(rackPlate ? 0.38 : 0.8, Math.hypot(0.52, 1.7)) : 0.26;
   const front = productView ? -Math.atan2(0.52, 1.7) : -0.36;
   let yaw = front;
-  let rearPanel = false;
   const marker = document.querySelector('#marker');
   // HK3770 fitting centres in metres, in the GLB's Y-up coordinates.
   const display = new Vector3(-0.042, 0.0905, 0.1533);
@@ -65,25 +64,35 @@ async function openStudio() {
     turntable.rotation.y = yaw;
     renderer.render(scene, camera);
     if (productView) { marker.hidden = true; return; }
+    const facing = Math.cos(yaw);
+    const rearPanel = facing < 0;
     point.copy(rearPanel ? networkJack : display);
     asset.scene.localToWorld(point).project(camera);
     marker.style.left = ((point.x + 1) * 50) + '%';
     marker.style.top = ((1 - point.y) * 50) + '%';
-    marker.hidden = Math.cos(yaw) * (rearPanel ? -1 : 1) < 0.8;
+    marker.hidden = false;
+    marker.style.opacity = MathUtils.smoothstep(Math.abs(facing), 0.76, 0.91);
     marker.dataset.label = rearPanel ? 'LAN' : 'DISPLAY';
+  }
+  function cancelFrame() {
+    cancelAnimationFrame(animation);
+    animation = 0;
   }
   if (productView) {
     let drag;
     canvas.style.touchAction = 'pan-y';
     canvas.addEventListener('pointerdown', event => {
-      cancelAnimationFrame(animation);
+      cancelFrame();
       drag = { x: event.clientX, yaw, id: event.pointerId };
       canvas.setPointerCapture(event.pointerId);
     });
     canvas.addEventListener('pointermove', event => {
       if (!drag || drag.id !== event.pointerId) return;
       yaw = drag.yaw + (event.clientX - drag.x) * 2 * Math.PI / Math.max(1, canvas.clientWidth);
-      draw();
+      if (!animation) animation = requestAnimationFrame(() => {
+        animation = 0;
+        draw();
+      });
     });
     canvas.addEventListener('lostpointercapture', () => { drag = undefined; });
   }
@@ -92,17 +101,21 @@ async function openStudio() {
     draw();
   }).observe(canvas);
   window.turnTo = (rear, reduceMotion) => {
-    cancelAnimationFrame(animation);
+    cancelFrame();
     const start = yaw;
-    rearPanel = rear;
     const target = front + (rear ? Math.PI : 0);
     const distance = Math.atan2(Math.sin(target - start), Math.cos(target - start));
+    if (Math.abs(distance) < 0.0001 || reduceMotion) {
+      yaw = target;
+      draw();
+      return;
+    }
     const since = performance.now();
     function advance(now) {
-      const t = reduceMotion ? 1 : MathUtils.clamp((now - since) / 400, 0, 1);
+      const t = MathUtils.clamp((now - since) / 400, 0, 1);
       yaw = start + distance * (1 - (1 - t) ** 3);
       draw();
-      if (t < 1) animation = requestAnimationFrame(advance);
+      animation = t < 1 ? requestAnimationFrame(advance) : 0;
     }
     advance(since);
   };

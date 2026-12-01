@@ -66,8 +66,29 @@ final class LifetimePurchaseTests: XCTestCase {
       XCTAssertEqual(footerSpace(width: 390, height: 763, access: access), 62, accuracy: 0.5)
     }
     XCTAssertEqual(footerSpace(width: 390, height: 763, access: .adFree), 0, accuracy: 0.5)
+    XCTAssertEqual(footerSpace(width: 920, height: 620, access: .free), 62, accuracy: 0.5)
+    XCTAssertEqual(footerSpace(width: 920, height: 620, access: .adFree), 0, accuracy: 0.5)
     XCTAssertEqual(footerSpace(width: 300, height: 763, access: .free), 0, accuracy: 0.5)
     XCTAssertEqual(footerSpace(width: 763, height: 350, access: .free), 0, accuracy: 0.5)
+  }
+
+  func testUnfoldedBannerChoosesAClearPane() throws {
+    let screen = CGSize(width: 920, height: 620)
+    let book = CGRect(x: 448, y: 0, width: 24, height: 620)
+    let right = try XCTUnwrap(FreeAdBanner.frame(in: screen, unfolded: true, divisions: [book]))
+    XCTAssertEqual(right.midX, (book.maxX + screen.width) / 2, accuracy: 0.5)
+    XCTAssertFalse(right.intersects(book))
+    let narrowRight = CGRect(x: 597, y: 0, width: 30, height: 620)
+    let left = try XCTUnwrap(FreeAdBanner.frame(in: screen, unfolded: true, divisions: [narrowRight]))
+    XCTAssertLessThanOrEqual(left.maxX, narrowRight.minX)
+    let tabletop = CGRect(x: 0, y: 294, width: 920, height: 32)
+    let lower = try XCTUnwrap(FreeAdBanner.frame(in: screen, unfolded: true, divisions: [tabletop]))
+    XCTAssertGreaterThanOrEqual(lower.minY, tabletop.maxY)
+    XCTAssertEqual(lower.midX, screen.width/2)
+    let flat = try XCTUnwrap(FreeAdBanner.frame(in: screen, unfolded: true, divisions: []))
+    XCTAssertEqual(flat.midX, screen.width - ConsoleSplit.handsetWidth(in: screen.width)/2, accuracy: 0.5)
+    XCTAssertNil(FreeAdBanner.frame(in: CGSize(width: 630, height: 620), unfolded: true,
+                                    divisions: [CGRect(x: 308, y: 0, width: 14, height: 620)]))
   }
 
   func testPurchaseRestoreRefundAndLiveOfferRedemption() async throws {

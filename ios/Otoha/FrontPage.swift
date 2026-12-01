@@ -80,6 +80,7 @@ struct RemoteArrangement: Codable, Equatable {
   var modules: Set<RemoteModule>
   var inputs: Set<String>
   var order: [RemoteModule]?
+  var fullRows: Set<RemoteModule>?
   static let quickInputLimit = 3
   func quickInputs(for receiver: Receiver?) -> [Source] {
     Array(Source.available(receiver).filter { inputs.contains($0.id) }.prefix(Self.quickInputLimit))
@@ -92,6 +93,10 @@ struct RemoteArrangement: Codable, Equatable {
   func ordered(_ available: [RemoteModule]) -> [RemoteModule] {
     var remaining = Set(available)
     return ((order ?? []) + Self.defaultOrder).filter { remaining.remove($0) != nil }
+  }
+
+  func bands(_ modules: [RemoteModule], paired: Bool) -> [[RemoteModule]] {
+    RemoteModule.bands(modules, paired: paired, fullRows: fullRows ?? [])
   }
 
   /// Insert a library widget at a front-page position, or move a placed widget to it.
@@ -156,11 +161,11 @@ extension RemoteModule {
     }
   }
   // Two adjacent utilities share a row in the same order as the layout editor.
-  static func bands(_ modules: [Self], paired: Bool) -> [[Self]] {
+  static func bands(_ modules: [Self], paired: Bool, fullRows: Set<Self> = []) -> [[Self]] {
     var result: [[Self]] = []
     for module in modules {
       if paired, let previous = result.last, previous.count == 1,
-         previous[0].halfRowPartner == module {
+         previous[0].halfRowPartner == module, !fullRows.contains(previous[0]), !fullRows.contains(module) {
         result[result.count - 1].append(module)
       } else {
         result.append([module])
@@ -199,6 +204,7 @@ struct FaceGeometry: Equatable {
   let fold: CGRect?
   let wide, accessibility, speaker: Bool
   let footer: CGFloat
+  var alongsideScene = false
   var book = false
   var rightToolbarHeight: CGFloat = 0
   var tabletop: Bool { fold.map { $0.width > $0.height } ?? false }
@@ -212,6 +218,7 @@ struct FaceGeometry: Equatable {
   var splitX: CGFloat { wide && !tabletop ? leftWidth + gutter : 0 }
 
   private func headerHeight(extra: Bool) -> CGFloat {
+    if alongsideScene { return accessibility ? 76 : 60 }
     if compact { return accessibility ? 96 : 76 }
     return extra ? 86 : min(142, max(104, size.height * 0.163))
   }
@@ -220,10 +227,10 @@ struct FaceGeometry: Equatable {
     let chosen = supported.filter(arrangement.modules.contains)
     // When everything fits, the remote can reclaim the page switcher's height.
     if chosen.count == supported.count {
-      let only = frontPage(chosen, pageFooter: 0)
+      let only = frontPage(chosen, arrangement: arrangement, pageFooter: 0)
       if only.widgets.count == supported.count { return [only] }
     }
-    let front = frontPage(chosen, pageFooter: footer)
+    let front = frontPage(chosen, arrangement: arrangement, pageFooter: footer)
     let remaining = supported.filter { !front.widgets.contains($0) }
     return [front, RemoteFace(side: [], columns: [remaining], extra: true, headerHeight: headerHeight(extra: true))]
   }
@@ -247,16 +254,18 @@ struct FaceGeometry: Equatable {
     let front = pages(for: arrangement, available: available)[0].widgets.filter { $0 != partner }
     guard let index = front.firstIndex(of: anchor) else { return nil }
     var next = arrangement
+    next.fullRows?.subtract([anchor, partner])
     next.place(partner, at: front.dropFirst(index + 1).first, front: front)
     let page = pages(for: next, available: available)[0]
     let paired = ([page.side] + page.columns).contains { column in
-      RemoteModule.bands(column, paired: true).contains([anchor, partner])
+      next.bands(column, paired: true).contains([anchor, partner])
     }
     return paired ? next : nil
   }
 
-  private func frontPage(_ chosen: [RemoteModule], pageFooter: CGFloat) -> RemoteFace {
+  private func frontPage(_ chosen: [RemoteModule], arrangement: RemoteArrangement, pageFooter: CGFloat) -> RemoteFace {
     let header = headerHeight(extra: false)
+    if alongsideScene { return RemoteFace(side: [], columns: [chosen], extra: false, headerHeight: header) }
     let height = max(0, size.height - pageFooter)
     let capacities: [CGFloat]
     if tabletop, let fold {
@@ -271,7 +280,7 @@ struct FaceGeometry: Equatable {
     var current = 0
     for widget in chosen {
       for index in current..<capacities.count {
-        let bands = RemoteModule.bands(columns[index] + [widget], paired: pairsUtilities)
+        let bands = arrangement.bands(columns[index] + [widget], paired: pairsUtilities)
         let used = bands.reduce(CGFloat(7 * (bands.count - 1))) { sum, band in
           sum + (band.map { $0.minimumHeight(compact: compact, accessibility: accessibility, speaker: speaker) }.max() ?? 0)
         }
@@ -284,12 +293,81 @@ struct FaceGeometry: Equatable {
     }
     // Give both open panes a purpose even when a short layout fits below the receiver.
     if book, columns.count == 2, columns[1].isEmpty, capacities[1] >= capacities[0] {
-      let bands = RemoteModule.bands(columns[0], paired: pairsUtilities)
+      let bands = arrangement.bands(columns[0], paired: pairsUtilities)
       if bands.count > 1 {
         columns = [bands[0], bands.dropFirst().flatMap { $0 }]
       }
     }
     let side = wide ? columns.removeFirst() : []
     return RemoteFace(side: side, columns: columns, extra: false, headerHeight: header)
+  }
+}
+
+enum WidgetDestination: Hashable {
+  case row(RemoteModule?), half(beside: RemoteModule, leading: Bool)
+}
+
+struct WidgetLanding: Identifiable {
+  let id: WidgetDestination
+  let frame: CGRect
+  let arrangement: RemoteArrangement
+}
+
+extension RemoteArrangement {
+  /// The outline, hit target and saved arrangement all come from the same candidate.
+  func landings(for widget: RemoteModule, rows: [[RemoteModule]], frames: [RemoteModule: CGRect],
+                empty: CGRect?, available: [RemoteModule], layout: FaceGeometry?, paired: Bool) -> [WidgetLanding] {
+    guard available.contains(widget) else { return [] }
+    let front = rows.flatMap { $0 }
+    func candidate(_ id: WidgetDestination, _ frame: CGRect) -> WidgetLanding? {
+      guard frame.width > 0, frame.height > 0 else { return nil }
+      var next = self
+      switch id {
+      case .row(let anchor):
+        if let anchor, let start = front.firstIndex(of: widget), let end = front.firstIndex(of: anchor),
+           start < end, let band = rows.first(where: { $0.first == anchor }) {
+          // Move past the whole row so a full-width drop preserves an existing pair.
+          next.place(widget, at: front.dropFirst(end + band.count).first, front: front.filter { $0 != widget })
+        } else {
+          next.place(widget, at: anchor, front: front)
+        }
+        if widget.halfRowPartner != nil {
+          next.fullRows = (next.fullRows ?? []).union([widget])
+        }
+      case .half(let partner, let leading):
+        let others = front.filter { $0 != widget }
+        guard widget.halfRowPartner == partner, let index = others.firstIndex(of: partner) else { return nil }
+        next.fullRows?.subtract([widget, partner])
+        next.place(widget, at: leading ? partner : others.dropFirst(index + 1).first, front: others)
+      }
+      if let layout {
+        let page = layout.pages(for: next, available: available)[0]
+        guard page.widgets.contains(widget) else { return nil }
+        if case .half(let partner, let leading) = id {
+          let pair = leading ? [widget, partner] : [partner, widget]
+          guard ([page.side] + page.columns).contains(where: { next.bands($0, paired: layout.pairsUtilities).contains(pair) }) else { return nil }
+        }
+      }
+      return WidgetLanding(id: id, frame: frame, arrangement: next)
+    }
+    let targets = rows.flatMap { row -> [WidgetLanding] in
+      guard let anchor = row.first, let rect = frames[anchor] else { return [] }
+      let full = WidgetDestination.row(anchor)
+      guard paired, let partner = widget.halfRowPartner, row.contains(partner) else {
+        return [candidate(full, rect)].compactMap { $0 }
+      }
+      let gap: CGFloat = 4
+      let top = rect.height * 0.42
+      let width = (rect.width - gap) / 2
+      let half = CGRect(x: rect.minX, y: rect.minY + top + gap, width: width, height: rect.height - top - gap)
+      let halves = [candidate(.half(beside: partner, leading: true), half),
+                    candidate(.half(beside: partner, leading: false), half.offsetBy(dx: width + gap, dy: 0))].compactMap { $0 }
+      guard !halves.isEmpty else { return [candidate(full, rect)].compactMap { $0 } }
+      return [candidate(full, CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: top))].compactMap { $0 } + halves
+    }
+    if !front.contains(widget), let empty, let append = candidate(.row(nil), empty) {
+      return targets + [append]
+    }
+    return targets
   }
 }

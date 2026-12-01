@@ -70,6 +70,7 @@ launch(*linked)
 tap("finish-editing")
 _, offer = screen("Continue free with ads")
 assert "Your remote is ready." in offer and "More choices" in offer
+assert "Every control is free with banner ads. Ad measurement is optional." in offer
 assert {"Restore purchases", "Redeem a code", "Test mode"}.isdisjoint(offer)
 tap("More choices")
 screen("Restore purchases")
@@ -79,4 +80,32 @@ screen("Redeem a code")
 launch(*linked)
 _, remote = screen("Customize remote")
 assert "Your remote is ready." not in remote
-print("First setup, interrupted layout, post-setup offer and relaunch passed.")
+
+# Override only the last impression for each launch. Leave the simulator clock
+# and StoreKit's transaction dates alone.
+def revisit(days):
+    last_shown = int(time.time() - days * 86400)
+    launch(*linked, "-lastAdFreeOfferAt.v1", str(last_shown))
+
+
+revisit(6)
+screen("Customize remote")
+time.sleep(2)
+_, remote = screen("Customize remote")
+assert {"Go ad-free", "Otoha without ads"}.isdisjoint(remote)
+revisit(7)
+_, remote = screen("Go ad-free")
+assert "Customize remote" in remote and "Otoha without ads" not in remote
+tap("Go ad-free")
+screen("Otoha without ads")
+tap("Maybe later")
+screen("Customize remote")
+revisit(8)
+screen("Go ad-free")
+tap("Maybe later")
+launch(*linked)
+screen("Customize remote")
+time.sleep(2)
+_, remote = screen("Customize remote")
+assert {"Go ad-free", "Otoha without ads"}.isdisjoint(remote)
+print("First setup, weekly reminder, dismissal and relaunch passed.")

@@ -7,9 +7,15 @@ struct AdSettings: View {
   @State private var loading = false
   @State private var redeeming = false
   @State private var moreChoicesExpanded = false
+  var isReminder = false
   var continueWithAds: (() -> Void)? = nil
   @Environment(\.dynamicTypeSize) private var typeSize
   @State private var sheetHeight: CGFloat = 320
+
+  private var title: String {
+    if isReminder { return "Otoha without ads" }
+    return continueWithAds == nil ? "Ads & purchases" : "Your remote is ready."
+  }
 
   var body: some View {
     if continueWithAds == nil {
@@ -25,7 +31,7 @@ struct AdSettings: View {
         HStack(spacing: 10) {
           Image("OtohaMark").resizable().frame(width: 32, height: 32)
             .clipShape(RoundedRectangle(cornerRadius: 7)).accessibilityHidden(true)
-          Text(continueWithAds == nil ? "Ads & purchases" : "Your remote is ready.")
+          Text(title)
             .font(RemoteType.display(32)).accessibilityAddTraits(.isHeader)
         }
 
@@ -36,9 +42,10 @@ struct AdSettings: View {
           Label("Lifetime ad-free access is active", systemImage: "checkmark.seal.fill")
             .foregroundStyle(Palette.apricot)
         case .free:
-          Text("Every control is free with banner ads. Tracking is optional.")
+          Text(isReminder ? "One purchase removes banner ads from all your remotes."
+               : "Every control is free with banner ads. Ad measurement is optional.")
             .foregroundStyle(Palette.faceSecondary)
-          if let continueWithAds {
+          if let continueWithAds, !isReminder {
             Button(action: continueWithAds) {
               HStack {
                 Text("Continue free with ads")
@@ -93,6 +100,10 @@ struct AdSettings: View {
         if purchase.busy { ProgressView("Contacting the App Store…") }
         if let message = purchase.message {
           Text(message).font(.footnote).foregroundStyle(Palette.faceSecondary)
+        }
+        if isReminder, let continueWithAds {
+          Button("Maybe later", action: continueWithAds)
+            .frame(minHeight: 44).disabled(purchase.busy)
         }
 
         if continueWithAds == nil {

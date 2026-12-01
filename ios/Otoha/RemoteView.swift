@@ -54,8 +54,11 @@ struct RemoteView: View {
   @EnvironmentObject private var ads: Advertising
   @AppStorage("choseFreeWithAds.v1") private var hasChosenAdPlan = false
   @AppStorage("finishedFirstRemoteLayout.v1") private var finishedFirstLayout: Bool?
+  @AppStorage("lastAdFreeOfferAt.v1") private var lastAdFreeOfferAt = 0.0
   @State private var pendingAdChoice = false
   @State private var showingAdChoice = false
+  @State private var weeklyReminderDue = false
+  @State private var usedVolumeShortcut = false
   @ObservedObject private var volumeNavigation = VolumeNavigation.shared
   @Environment(\.horizontalSizeClass) private var widthClass
   @Environment(\.dynamicTypeSize) private var typeSize
@@ -78,8 +81,17 @@ struct RemoteView: View {
   private var online: Bool { remote.receiver?.online == true }
   private var canControl: Bool { online && !remote.busy }
   private var canShowAds: Bool {
-    equipment != nil && finishedFirstLayout == true && !pendingAdChoice && !editing
+    equipment != nil && finishedFirstLayout == true && !pendingAdChoice && !showingAdChoice && !editing
       && !remote.hasPendingInfraredOffer && panel != .connection
+  }
+  private var weeklyReminder: WeeklyAdReminder? {
+    guard weeklyReminderDue, panel == nil, !usedVolumeShortcut, !volumeNavigation.requested else { return nil }
+    return WeeklyAdReminder(open: {
+      weeklyReminderDue = false
+      showingAdChoice = true
+    }, later: { weeklyReminderDue = false }, appeared: {
+      lastAdFreeOfferAt = Date.now.timeIntervalSince1970
+    })
   }
   private var deviceID: String? { equipment?.device.id }
   private var arrangement: RemoteArrangement {
@@ -129,7 +141,7 @@ struct RemoteView: View {
   }
 
   var body: some View {
-    AdSupportedLayout(access: purchase.access, enabled: canShowAds) {
+    AdSupportedLayout(access: purchase.access, enabled: canShowAds, reminder: weeklyReminder) {
       navigation
     }
     .preferredColorScheme(equipment == nil ? nil : .dark)
@@ -161,7 +173,7 @@ struct RemoteView: View {
       hasChosenAdPlan = true
       pendingAdChoice = false
     }) {
-      AdSettings(continueWithAds: { showingAdChoice = false })
+      AdSettings(isReminder: !pendingAdChoice, continueWithAds: { showingAdChoice = false })
         .presentationDragIndicator(.visible)
         .presentationBackground(Palette.face)
         .interactiveDismissDisabled(purchase.busy)
@@ -170,6 +182,7 @@ struct RemoteView: View {
       if purchase.access == .adFree {
         showingAdChoice = false
         pendingAdChoice = false
+        weeklyReminderDue = false
       } else if purchase.access == .free && pendingAdChoice {
         offerSetup()
       }
@@ -188,6 +201,7 @@ struct RemoteView: View {
       offerSetup()
     }
     .onChange(of: volumeNavigation.requested, initial: true) {
+      if volumeNavigation.requested { usedVolumeShortcut = true }
       if volumeNavigation.requested && equipment == nil {
         volumeNavigation.requested = false
         panel = .connection
@@ -200,14 +214,25 @@ struct RemoteView: View {
     .sensoryFeedback(.selection, trigger: editing)
     .sensoryFeedback(.impact(weight: .light), trigger: remote.pulse)
     .onChange(of: scene, initial: true) { _, phase in
-      if phase == .background { remote.disconnected() }
+      if phase == .background {
+        remote.disconnected()
+        weeklyReminderDue = false
+        usedVolumeShortcut = false
+      }
       if phase == .active {
         remote.becameActive()
         offerSetup()
       }
     }
     .task(id: scene == .active && finishedFirstLayout == true) {
-      if scene == .active, finishedFirstLayout == true { await purchase.refreshOnActivation() }
+      guard scene == .active, finishedFirstLayout == true else { return }
+      await purchase.refreshOnActivation()
+      guard !Task.isCancelled, purchase.access == .free, !pendingAdChoice, !showingAdChoice,
+            ads.bannerID != nil else { return }
+      let now = Date.now.timeIntervalSince1970
+      // Existing free installations get a full week before their first reminder.
+      if lastAdFreeOfferAt <= 0 || lastAdFreeOfferAt > now { lastAdFreeOfferAt = now }
+      weeklyReminderDue = now - lastAdFreeOfferAt >= 7 * 24 * 60 * 60
     }
     .task(id: scene) {
       guard scene == .active else { return }
@@ -331,7 +356,7 @@ struct RemoteView: View {
       Button {
         if finishedFirstLayout != true {
           // Only a customer's first Done can queue this sheet, including when
-          // StoreKit is still checking. A later launch always opens the remote.
+          // StoreKit is still checking. Later reminders stay in the banner row.
           pendingAdChoice = !hasChosenAdPlan && ads.bannerID != nil && purchase.access != .adFree
           finishedFirstLayout = true
         }
@@ -378,6 +403,7 @@ struct RemoteView: View {
       editLayout()
     } else if pendingAdChoice, purchase.access == .free,
               scene == .active, !volumeNavigation.requested {
+      lastAdFreeOfferAt = Date.now.timeIntervalSince1970
       showingAdChoice = true
     }
   }

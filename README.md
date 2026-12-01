@@ -48,7 +48,7 @@ The following controls describe the HK 3770. Other models use their own source l
 
 ## Ads, purchases and friend codes
 
-Connect your first device and tap **Done** on its layout. A sheet on the finished remote lets you continue free with banner ads or remove them for life. Tracking is optional. **More choices** contains code redemption and purchase restoration. Otoha remembers your choice across relaunches and device changes. You can revisit **Ads & purchases** in remote Settings or open it yourself from **Setup options** before linking a device. The US price is $7.99 once. Other storefronts show their local price.
+Connect your first device and tap **Done** on its layout. A sheet on the finished remote lets you continue free with banner ads or remove them for life. Ad measurement is optional. **More choices** contains code redemption and purchase restoration. For free users, **Go ad-free** appears in the banner space at most once every seven days. Tap it to see the lifetime purchase or dismiss it to keep using the remote. You can revisit **Ads & purchases** in remote Settings or open it yourself from **Setup options** before linking a device. The US price is $7.99 once. Other storefronts show their local price.
 
 ### Try it in the iPhone simulator
 

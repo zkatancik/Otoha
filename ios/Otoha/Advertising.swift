@@ -72,6 +72,7 @@ final class Advertising: ObservableObject {
 struct AdSupportedLayout<Content: View>: View {
   let access: LifetimePurchase.Access
   let enabled: Bool
+  var reminder: WeeklyAdReminder? = nil
   @ViewBuilder let content: () -> Content
   @EnvironmentObject private var ads: Advertising
   @Environment(\.scenePhase) private var scene
@@ -83,13 +84,42 @@ struct AdSupportedLayout<Content: View>: View {
         if enabled, access != .adFree, ads.bannerID != nil, FreeAdBanner.fits(in: area) {
           // Reserve the row before StoreKit, consent, or an ad request finishes.
           ZStack {
-            if access == .free && scene != .background { FreeAdBanner() }
+            if access == .free && scene != .background {
+              if let reminder { reminder }
+              else { FreeAdBanner() }
+            }
           }
           .frame(height: FreeAdBanner.size.height)
           .padding(.top, FreeAdBanner.controlSpacing)
         }
       }
     }
+  }
+}
+
+struct WeeklyAdReminder: View {
+  let open: () -> Void
+  let later: () -> Void
+  let appeared: () -> Void
+
+  var body: some View {
+    HStack(spacing: 4) {
+      Button(action: open) {
+        Label("Go ad-free", systemImage: "sparkles")
+          .font(RemoteType.label(16).weight(.semibold))
+          .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+          .padding(.leading, 14).contentShape(Rectangle())
+      }
+      .foregroundStyle(Palette.apricot)
+      Button(action: later) {
+        Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle())
+      }
+      .accessibilityLabel("Maybe later").foregroundStyle(Palette.faceSecondary)
+    }
+    .buttonStyle(.plain)
+    .frame(width: FreeAdBanner.size.width, height: FreeAdBanner.size.height)
+    .background(Palette.panelFar, in: RoundedRectangle(cornerRadius: 7))
+    .onAppear(perform: appeared)
   }
 }
 

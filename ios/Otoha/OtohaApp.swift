@@ -2,8 +2,6 @@ import Security
 import SwiftUI
 
 @main struct OtohaApp: App {
-  @Environment(\.scenePhase) private var scene
-  @AppStorage("choseFreeWithAds.v1") private var choseFreeWithAds = false
   @StateObject private var purchase = LifetimePurchase()
   @StateObject private var ads = Advertising()
   @StateObject private var remote = Remote(controlDefaults: LinkedStereo.controlDefaults)
@@ -16,22 +14,11 @@ import SwiftUI
     WindowGroup {
       // Let hosted tests install their local StoreKit session before any app task opens the store.
       if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
-        Group {
-          if ads.bannerID != nil, !choseFreeWithAds, purchase.access != .adFree {
-            NavigationStack {
-              AdSettings(continueWithAds: { choseFreeWithAds = true })
-            }
-          } else {
-            AdSupportedLayout(access: purchase.access) { RemoteView() }
-          }
-        }
-        .environmentObject(remote)
-        .environmentObject(purchase)
-        .environmentObject(ads)
-        .task { await purchase.observeTransactions() }
-        .task(id: scene) {
-          if scene == .active { await purchase.refreshOnActivation() }
-        }
+        RemoteView()
+          .environmentObject(remote)
+          .environmentObject(purchase)
+          .environmentObject(ads)
+          .task { await purchase.observeTransactions() }
       }
     }
   }

@@ -38,9 +38,9 @@ final class LifetimePurchaseTests: XCTestCase {
     window.isHidden = false
     defer { window.isHidden = true }
 
-    func footerSpace(width: CGFloat, height: CGFloat, access: LifetimePurchase.Access) -> CGFloat {
+    func footerSpace(width: CGFloat, height: CGFloat, access: LifetimePurchase.Access, enabled: Bool = true) -> CGFloat {
       let button = UIButton()
-      let layout = AdSupportedLayout(access: access) {
+      let layout = AdSupportedLayout(access: access, enabled: enabled) {
         Color.clear.overlay(alignment: .bottom) { BottomControl(view: button).frame(width: 100, height: 44) }
       }
       .environmentObject(Advertising())
@@ -61,6 +61,7 @@ final class LifetimePurchaseTests: XCTestCase {
       return height - button.convert(button.bounds, to: host.view).maxY
     }
 
+    XCTAssertEqual(footerSpace(width: 390, height: 763, access: .free, enabled: false), 0, accuracy: 0.5)
     for access in [LifetimePurchase.Access.checking, .free] {
       XCTAssertEqual(footerSpace(width: 390, height: 763, access: access), 62, accuracy: 0.5)
     }

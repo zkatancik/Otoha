@@ -48,15 +48,15 @@ The following controls describe the HK 3770. Other models use their own source l
 
 ## Ads, purchases and friend codes
 
-On first use, choose **Continue free with ads** or a one-time lifetime ad removal purchase. Tracking is optional on the free tier. Expand **More choices** to restore a purchase or redeem a friend code before ad consent opens. Later, open **Ads & purchases** on the setup screen or under **Settings** on a linked remote to buy lifetime ad removal, redeem a code, or restore a previous purchase. The US price is $7.99 once. Otoha displays the price from the customer’s App Store storefront.
+Connect your first device and tap **Done** on its layout. A sheet on the finished remote lets you continue free with banner ads or remove them for life. Tracking is optional. **More choices** contains code redemption and purchase restoration. Otoha remembers your choice across relaunches and device changes. You can revisit **Ads & purchases** in remote Settings or open it yourself from **Setup options** before linking a device. The US price is $7.99 once. Other storefronts show their local price.
 
 ### Try it in the iPhone simulator
 
-Open `ios/Otoha.xcodeproj` in Xcode, select the **Otoha** scheme and an iPhone simulator, and press **⌘R**. The first-run choice lets you buy directly, or you can choose **Continue free with ads** and open **Ads & purchases** from setup. You can test without pairing a stereo. The scheme uses local StoreKit transactions with no charge, and the free tier shows a Google test banner.
+Open `ios/Otoha.xcodeproj` in Xcode, select the **Otoha** scheme and an iPhone simulator, and press **⌘R**. A fresh install opens **Connect your stereo**. Complete pairing and layout to see **Your remote is ready**. To test only StoreKit without a stereo, open **Setup options → Ads & purchases**. The scheme uses local transactions with no charge.
 
-1. Tap **Remove ads for $7.99** and confirm in the Xcode purchase sheet. The banner disappears and Otoha shows **Lifetime ad-free access is active**.
-2. Keep that transaction, open **Ads & purchases → More choices**, and tap **Restore purchases**. Confirm the simulated account prompt if it appears. Otoha confirms that it restored your purchase.
-3. To try the friend code from the free tier, open **Debug → StoreKit → Manage Transactions** in Xcode and delete the simulator’s **Lifetime Ad-Free** transaction. Relaunch Otoha, expand **More choices** on the first-run screen or in **Ads & purchases**, tap **Redeem a code**, choose **Friends and family**, then confirm the free offer. The banner disappears again. [Apple’s guide to testing offer codes](https://developer.apple.com/documentation/storekit/supporting-offer-codes-in-your-app)
+1. Tap **Remove ads for life** and confirm the displayed price in the Xcode purchase sheet. Settings shows **Lifetime ad-free access is active**.
+2. Keep that transaction, open **Ads & purchases → More choices**, and tap **Restore purchases**.
+3. To try a friend code, delete the simulator’s **Lifetime Ad-Free** transaction in Xcode under **Debug → StoreKit → Manage Transactions**. Relaunch Otoha and open **Ads & purchases → More choices → Redeem a code**. Choose **Friends and family** and confirm the free offer. [Apple’s guide to testing offer codes](https://developer.apple.com/documentation/storekit/supporting-offer-codes-in-your-app)
 
 ### Release setup
 

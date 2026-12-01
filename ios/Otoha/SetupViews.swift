@@ -96,8 +96,12 @@ struct SetupWelcome: View {
           HStack {
             OtohaSignature()
             Spacer()
-            NavigationLink("Ads & purchases") { AdSettings() }
-              .font(.subheadline.weight(.medium)).frame(minHeight: 44)
+            Menu {
+              NavigationLink("Ads & purchases") { AdSettings() }
+              Link("Support", destination: URL(string: "https://otoha-remote.rateddream128.chatgpt.site/")!)
+            } label: {
+              Image(systemName: "ellipsis").frame(width: 44, height: 44)
+            }.accessibilityLabel("Setup options")
           }
           SetupProgress(step: 0)
           SetupTitle(title: "Connect your stereo.", detail: "Find a player on your home network or teach Otoha the buttons on its infrared remote.")

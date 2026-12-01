@@ -8,92 +8,154 @@ struct AdSettings: View {
   @State private var redeeming = false
   @State private var moreChoicesExpanded = false
   var continueWithAds: (() -> Void)? = nil
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @State private var sheetHeight: CGFloat = 320
 
   var body: some View {
-    List {
-      if let continueWithAds {
-        Section {
-          Button("Continue free with ads", action: continueWithAds)
-            .disabled(purchase.busy)
-        } header: {
-          Text("Free with ads")
-        } footer: {
-          Text("Banner ads support the free version. You can decline tracking and still use every remote control.")
+    if continueWithAds == nil {
+      content
+    } else {
+      content.presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(sheetHeight), .large])
+    }
+  }
+
+  private var content: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 16) {
+        HStack(spacing: 10) {
+          Image("OtohaMark").resizable().frame(width: 32, height: 32)
+            .clipShape(RoundedRectangle(cornerRadius: 7)).accessibilityHidden(true)
+          Text(continueWithAds == nil ? "Ads & purchases" : "Your remote is ready.")
+            .font(RemoteType.display(32)).accessibilityAddTraits(.isHeader)
         }
-      }
-      Section {
+
         switch purchase.access {
         case .checking:
           ProgressView("Checking purchases…")
         case .adFree:
           Label("Lifetime ad-free access is active", systemImage: "checkmark.seal.fill")
+            .foregroundStyle(Palette.apricot)
         case .free:
-          if let product = purchase.product {
-            Button {
-              Task { await purchase.buy() }
-            } label: {
-              if continueWithAds != nil { Text("Remove ads for life · \(product.displayPrice)") }
-              else { Text("Remove ads for \(product.displayPrice)") }
+          Text("Every control is free with banner ads. Tracking is optional.")
+            .foregroundStyle(Palette.faceSecondary)
+          if let continueWithAds {
+            Button(action: continueWithAds) {
+              HStack {
+                Text("Continue free with ads")
+                Spacer()
+                Image(systemName: "arrow.right").accessibilityHidden(true)
+              }
+              .padding(.horizontal, 16).padding(.vertical, 8)
+              .frame(maxWidth: .infinity, minHeight: 48)
+              .foregroundStyle(Palette.face)
+              .background(Palette.signal, in: RoundedRectangle(cornerRadius: 7))
             }
-          } else if loading {
-            ProgressView("Getting price…")
-          } else {
-            Text("The App Store price is unavailable.").foregroundStyle(.secondary)
-            Button("Retry price") { Task { await loadPrice() } }
+            .buttonStyle(.plain).disabled(purchase.busy)
           }
-        }
-        if purchase.busy { ProgressView("Contacting the App Store…") }
-        if let message = purchase.message { Text(message).font(.footnote) }
-      } header: {
-        Text("Lifetime ad-free")
-      } footer: {
-        if purchase.access == .free {
-          Text("Use every remote control for free with ads, or remove ads with a one-time purchase.")
-        }
-      }
-      .disabled(purchase.busy)
-      Section {
-        DisclosureGroup("More choices", isExpanded: $moreChoicesExpanded) {
-          if purchase.access == .free {
-            Button("Redeem a code") {
-              purchase.message = nil
-              redeeming = true
-            }
-          }
-          Button("Restore purchases") { Task { await purchase.restore() } }
-        }
-      }
-      .disabled(purchase.busy)
-      if continueWithAds == nil, ads.privacyOptionsRequired {
-        Section {
-          Button("Ad privacy choices") {
+          Button {
             Task {
-              do { try await ads.showPrivacyOptions() }
-              catch { purchase.message = "Ad privacy choices are unavailable. Please try again." }
+              if purchase.product != nil { await purchase.buy() }
+              else { await loadPrice(requested: true) }
             }
+          } label: {
+            ViewThatFits(in: .horizontal) {
+              HStack(spacing: 12) {
+                Text("Remove ads for life").fixedSize()
+                Spacer(minLength: 0)
+                price.fixedSize()
+              }
+              VStack(alignment: .leading, spacing: 4) {
+                Text("Remove ads for life")
+                price
+              }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 48)
           }
+          .buttonStyle(PanelKeyStyle()).disabled(loading || purchase.busy)
+        }
+
+        DisclosureGroup("More choices", isExpanded: $moreChoicesExpanded) {
+          VStack(alignment: .leading, spacing: 0) {
+            if purchase.access == .free {
+              Button("Redeem a code") {
+                purchase.message = nil
+                redeeming = true
+              }.frame(minHeight: 44)
+            }
+            Button("Restore purchases") { Task { await purchase.restore() } }.frame(minHeight: 44)
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .foregroundStyle(Palette.apricot)
+        }
+        .padding(.vertical, 5).frame(minHeight: 44)
+        .disabled(purchase.busy)
+        if purchase.busy { ProgressView("Contacting the App Store…") }
+        if let message = purchase.message {
+          Text(message).font(.footnote).foregroundStyle(Palette.faceSecondary)
+        }
+
+        if continueWithAds == nil {
+          Divider().overlay(Palette.faceLine)
+          if ads.privacyOptionsRequired {
+            Button("Ad privacy choices") {
+              Task {
+                do { try await ads.showPrivacyOptions() }
+                catch { purchase.message = "Ad privacy choices are unavailable. Please try again." }
+              }
+            }.frame(minHeight: 44)
+          }
+          ViewThatFits(in: .horizontal) {
+            HStack(spacing: 24) { helpLinks }
+            VStack(alignment: .leading) { helpLinks }
+          }.foregroundStyle(Palette.apricot)
         }
       }
-      Section("Help & privacy") {
-        Link("Support", destination: URL(string: "https://otoha-remote.rateddream128.chatgpt.site/")!)
-        Link("Privacy policy", destination: URL(string: "https://otoha-remote.rateddream128.chatgpt.site/privacy.html")!)
+      .font(RemoteType.label(16)).foregroundStyle(Palette.faceInk)
+      .padding(.horizontal, 24).padding(.top, continueWithAds == nil ? 12 : 26).padding(.bottom, 12)
+      .frame(maxWidth: 500).frame(maxWidth: .infinity)
+      .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { height in
+        if continueWithAds != nil, height > 0 { sheetHeight = height }
       }
     }
-    .navigationTitle(continueWithAds == nil ? "Ads & purchases" : "Choose how to use Otoha Remote")
+    .scrollBounceBehavior(.basedOnSize)
+    .background(Palette.face.ignoresSafeArea())
+    .tint(Palette.apricot)
     .navigationBarTitleDisplayMode(.inline)
-    .toolbar(.visible, for: .navigationBar)
+    .toolbar(continueWithAds == nil ? .visible : .hidden, for: .navigationBar)
+    .toolbarBackground(Palette.face, for: .navigationBar)
+    .toolbarColorScheme(.dark, for: .navigationBar)
     .task {
       purchase.message = nil
-      if purchase.access != .adFree { await loadPrice() }
+      if purchase.access == .checking { await purchase.refreshOnActivation() }
+      if purchase.access == .free && purchase.product == nil { await loadPrice(requested: false) }
     }
     .modifier(Redemption(redeeming: $redeeming, purchase: purchase))
   }
 
-  private func loadPrice() async {
+  @ViewBuilder private var price: some View {
+    if let price = purchase.product?.displayPrice {
+      Text("\(price) once").foregroundStyle(Palette.apricot)
+    } else if loading {
+      ProgressView().controlSize(.small).accessibilityLabel("Loading price")
+    } else {
+      Image(systemName: "chevron.right").accessibilityHidden(true)
+    }
+  }
+
+  @ViewBuilder private var helpLinks: some View {
+    Link("Support", destination: URL(string: "https://otoha-remote.rateddream128.chatgpt.site/")!).frame(minHeight: 44)
+    Link("Privacy policy", destination: URL(string: "https://otoha-remote.rateddream128.chatgpt.site/privacy.html")!).frame(minHeight: 44)
+  }
+
+  private func loadPrice(requested: Bool) async {
     guard !loading else { return }
     loading = true
+    defer { loading = false }
     await purchase.loadProduct()
-    loading = false
+    if requested && !Task.isCancelled {
+      purchase.message = purchase.product == nil ? "The store is unavailable. Please try again later." : nil
+    }
   }
 
   private struct Redemption: ViewModifier {

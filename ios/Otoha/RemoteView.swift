@@ -50,6 +50,12 @@ enum Panel: String, Identifiable {
 
 struct RemoteView: View {
   @EnvironmentObject private var remote: Remote
+  @EnvironmentObject private var purchase: LifetimePurchase
+  @EnvironmentObject private var ads: Advertising
+  @AppStorage("choseFreeWithAds.v1") private var hasChosenAdPlan = false
+  @AppStorage("finishedFirstRemoteLayout.v1") private var finishedFirstLayout: Bool?
+  @State private var pendingAdChoice = false
+  @State private var showingAdChoice = false
   @ObservedObject private var volumeNavigation = VolumeNavigation.shared
   @Environment(\.horizontalSizeClass) private var widthClass
   @Environment(\.dynamicTypeSize) private var typeSize
@@ -71,12 +77,16 @@ struct RemoteView: View {
   private var equipment: Receiver? { remote.receiver }
   private var online: Bool { remote.receiver?.online == true }
   private var canControl: Bool { online && !remote.busy }
+  private var canShowAds: Bool {
+    equipment != nil && finishedFirstLayout == true && !pendingAdChoice && !editing
+      && !remote.hasPendingInfraredOffer && panel != .connection
+  }
   private var deviceID: String? { equipment?.device.id }
   private var arrangement: RemoteArrangement {
     saved ?? equipment.map(RemoteArrangement.standard) ?? RemoteArrangement(modules: [], inputs: [])
   }
 
-  var body: some View {
+  private var navigation: some View {
     NavigationStack {
       Group {
         if let equipment, deviceID != nil {
@@ -116,6 +126,12 @@ struct RemoteView: View {
       .background((equipment == nil ? Palette.paper : Palette.face).ignoresSafeArea())
       .toolbar(.hidden, for: .navigationBar)
     }
+  }
+
+  var body: some View {
+    AdSupportedLayout(access: purchase.access, enabled: canShowAds) {
+      navigation
+    }
     .preferredColorScheme(equipment == nil ? nil : .dark)
     .foregroundStyle(Palette.ink).tint(Palette.controlTint)
     .overlay(alignment: .top) {
@@ -141,8 +157,28 @@ struct RemoteView: View {
         )
         .presentationDragIndicator(.visible)
     }
+    .sheet(isPresented: $showingAdChoice, onDismiss: {
+      hasChosenAdPlan = true
+      pendingAdChoice = false
+    }) {
+      AdSettings(continueWithAds: { showingAdChoice = false })
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Palette.face)
+        .interactiveDismissDisabled(purchase.busy)
+    }
+    .onChange(of: purchase.access) {
+      if purchase.access == .adFree {
+        showingAdChoice = false
+        pendingAdChoice = false
+      } else if purchase.access == .free && pendingAdChoice {
+        offerSetup()
+      }
+    }
     .onChange(of: deviceID, initial: true) { _, id in
       saved = id.flatMap { key in equipment.flatMap { RemoteArrangement.load(key, receiver: $0) } }
+      // Older versions saved layouts as users edited. Snapshot legacy completion once,
+      // before the first edit in this version, so a partial new layout can resume.
+      if finishedFirstLayout == nil { finishedFirstLayout = saved != nil }
       loadedLayoutID = id
       revealVolume = false
       page = 0
@@ -165,7 +201,13 @@ struct RemoteView: View {
     .sensoryFeedback(.impact(weight: .light), trigger: remote.pulse)
     .onChange(of: scene, initial: true) { _, phase in
       if phase == .background { remote.disconnected() }
-      if phase == .active { remote.becameActive() }
+      if phase == .active {
+        remote.becameActive()
+        offerSetup()
+      }
+    }
+    .task(id: scene == .active && finishedFirstLayout == true) {
+      if scene == .active, finishedFirstLayout == true { await purchase.refreshOnActivation() }
     }
     .task(id: scene) {
       guard scene == .active else { return }
@@ -286,7 +328,16 @@ struct RemoteView: View {
       } label: {
         Image(systemName: "ellipsis").frame(width: 44, height: 44)
       }.accessibilityLabel("Layout options")
-      Button(action: finishEditing) {
+      Button {
+        if finishedFirstLayout != true {
+          // Only a customer's first Done can queue this sheet, including when
+          // StoreKit is still checking. A later launch always opens the remote.
+          pendingAdChoice = !hasChosenAdPlan && ads.bannerID != nil && purchase.access != .adFree
+          finishedFirstLayout = true
+        }
+        finishEditing()
+        offerSetup()
+      } label: {
         HStack(spacing: 5) {
           Image(systemName: "checkmark").foregroundStyle(Palette.signal)
           if !rail { Text("Done") }
@@ -320,11 +371,15 @@ struct RemoteView: View {
     return true
   }
   private func offerSetup() {
-    guard panel == nil, deviceID != nil, !editing else { return }
+    guard panel == nil, let deviceID, loadedLayoutID == deviceID, !editing, !showingAdChoice else { return }
     if remote.hasPendingInfraredOffer {
       if online { panel = .infraredOffer }
+    } else if saved == nil || finishedFirstLayout != true {
+      editLayout()
+    } else if pendingAdChoice, purchase.access == .free,
+              scene == .active, !volumeNavigation.requested {
+      showingAdChoice = true
     }
-    else if saved == nil { editLayout() }
   }
 
   private func dashboard(_ device: Receiver, bookToolbar: Bool = false) -> some View {

@@ -71,6 +71,7 @@ final class Advertising: ObservableObject {
 
 struct AdSupportedLayout<Content: View>: View {
   let access: LifetimePurchase.Access
+  let enabled: Bool
   @ViewBuilder let content: () -> Content
   @EnvironmentObject private var ads: Advertising
   @Environment(\.scenePhase) private var scene
@@ -79,7 +80,7 @@ struct AdSupportedLayout<Content: View>: View {
     GeometryReader { area in
       VStack(spacing: 0) {
         content()
-        if access != .adFree, ads.bannerID != nil, FreeAdBanner.fits(in: area) {
+        if enabled, access != .adFree, ads.bannerID != nil, FreeAdBanner.fits(in: area) {
           // Reserve the row before StoreKit, consent, or an ad request finishes.
           ZStack {
             if access == .free && scene != .background { FreeAdBanner() }

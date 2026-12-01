@@ -41,7 +41,7 @@ struct VolumeConsole<Keys: View>: View {
       if let requested, let seek, let apply {
         HStack(spacing: 14) {
           Slider(value: Binding(get: { Double(requested) }, set: { seek(Int($0.rounded())) }), in: 0...100, step: 1)
-            .tint(Palette.signal).accessibilityLabel("Requested speaker level")
+            .tint(Palette.signal).accessibilityLabel("Choose volume")
             .accessibilityValue("\(requested) percent").accessibilityIdentifier("speakerLevel")
           Button(action: apply) {
             Text("Set \(requested)%")
@@ -137,8 +137,8 @@ private struct RockerInput: UIViewRepresentable {
   func updateUIView(_ view: RockerSurface, context: Context) {
     view.step = step
     view.moved = moved
-    view.accessibilityValue = requested.map { "\($0) percent requested" }
-    view.accessibilityHint = requested == nil ? "Swipe up or down for one step." : "Swipe up or down to choose a level, then activate Set."
+    view.accessibilityValue = requested.map { "\($0) percent selected" }
+    view.accessibilityHint = requested == nil ? "Swipe up or down for one step." : "Swipe up or down to choose a level, then select Set."
     if view.isEnabled != enabled { view.isEnabled = enabled }
   }
 

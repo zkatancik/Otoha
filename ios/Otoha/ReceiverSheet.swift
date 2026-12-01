@@ -8,25 +8,20 @@ struct ReceiverSheet: View {
   let saveInputs: (Set<String>) -> Void
   @EnvironmentObject private var remote: Remote
   @Environment(\.dismiss) private var dismiss
-  @State private var hasSearched = false
-  @State private var teachingHandset = false
-  @State private var savedNewHandset = false
-  @State private var findingReceiver = false
-  @State private var address = ""
-  @State private var receiverMessage = ""
-  @State private var devices: [ReceiverDevice] = []
-  @State private var selectedDeviceID: String?
-  @State private var working = false
+  @Binding var addingDevice: Bool
+  @State private var removingDevice: ReceiverDevice?
   @State private var selectedInputs: Set<String>
   @State private var nameDraft = ""
   @State private var renaming = false
   @State private var modeCycle: HarmanVolume.Cycle
 
   init(
-    panel: Panel, arrangement: RemoteArrangement, equipment: Receiver?, editPage: @escaping () -> Void, saveInputs: @escaping (Set<String>) -> Void
+    panel: Panel, arrangement: RemoteArrangement, equipment: Receiver?, addingDevice: Binding<Bool>,
+    editPage: @escaping () -> Void, saveInputs: @escaping (Set<String>) -> Void
   ) {
     self.panel = panel
     self.equipment = equipment
+    _addingDevice = addingDevice
     self.arrangement = arrangement
     self.editPage = editPage
     self.saveInputs = saveInputs
@@ -37,7 +32,9 @@ struct ReceiverSheet: View {
   var body: some View {
     NavigationStack {
       Group {
-        if isSetupPanel {
+        if panel == .addDevice {
+          AddDeviceView(onAdded: { dismiss() })
+        } else if isSetupPanel {
           ScrollView {
             VStack(alignment: .leading, spacing: 18) {
               switch panel {
@@ -62,8 +59,7 @@ struct ReceiverSheet: View {
       .toolbar {
         if panel == .connection {
           ToolbarItem(placement: .cancellationAction) {
-            Button(panel == .connection && equipment == nil ? "Back" : "Close") { dismiss() }
-              .disabled(working)
+            Button("Close") { dismiss() }
           }
         } else if !isSetupPanel {
           ToolbarItem(placement: .confirmationAction) { Button("Done") {
@@ -72,35 +68,39 @@ struct ReceiverSheet: View {
             } }
         }
       }
-      .task {
-        if panel == .connection && equipment == nil { await locate() }
+      .navigationDestination(isPresented: $addingDevice) {
+        AddDeviceView(onAdded: { dismiss() })
       }
       .tint(Palette.controlTint)
     }
     .sensoryFeedback(.selection, trigger: selectedInputs)
-    .sensoryFeedback(.selection, trigger: selectedDeviceID) { _, selected in selected != nil }
     .onChange(of: remote.receiver?.irWake) { _, linked in
       if panel == .infraredOffer && linked == true {
-        remote.notify("IR blaster connected for Power On.")
+        remote.notify("Your blaster is ready to turn on your stereo.")
         dismiss()
       }
     }
-    .sheet(isPresented: $teachingHandset, onDismiss: {
-      if savedNewHandset { dismiss() }
-    }) {
-      IRHandsetSetup { device in
-        try await remote.linkHandset(device)
-        savedNewHandset = true
+    .interactiveDismissDisabled(panel == .infraredOffer)
+    .alert("Remove device?", isPresented: Binding(
+      get: { removingDevice != nil }, set: { if !$0 { removingDevice = nil } }
+    ), presenting: removingDevice) { device in
+      Button("Remove", role: .destructive) {
+        do {
+          try remote.removeDevice(device.id)
+          dismiss()
+        } catch { remote.notify(RemoteError.forListener(error).message) }
       }
+      Button("Cancel", role: .cancel) {}
+    } message: { device in
+      Text("This removes " + remote.displayName(for: device) + " and its saved remote from this iPhone.")
     }
-    .interactiveDismissDisabled(working || panel == .infraredOffer)
   }
 
-  private var isSetupPanel: Bool { [.connection, .infraredOffer].contains(panel) }
+  private var isSetupPanel: Bool { [.connection, .addDevice, .infraredOffer].contains(panel) }
 
   @ViewBuilder private var controlRows: some View {
     switch panel {
-    case .connection, .infraredOffer: EmptyView()
+    case .connection, .addDevice, .infraredOffer: EmptyView()
     case .quickInputs:
       Section {
         ForEach(Source.available(equipment)) { source in
@@ -123,7 +123,7 @@ struct ReceiverSheet: View {
       } header: {
         Text("\(selectedInputs.count) of \(RemoteArrangement.quickInputLimit) selected")
       } footer: {
-        Text("Other inputs stay in More.")
+        Text("Choose the inputs you use most, such as TV or CD. The others stay under More.")
       }
     case .inputs:
       let sources = Source.available(equipment)
@@ -133,14 +133,14 @@ struct ReceiverSheet: View {
       }
     case .mode:
       Section {
-        Picker("Mode after Off", selection: $modeCycle) {
+        Picker("Sound mode after Off", selection: $modeCycle) {
           ForEach(HarmanVolume.Cycle.allCases, id: \.self) { cycle in
             Text(cycle.afterOff.rawValue).tag(cycle)
           }
         }
       } footer: {
         Text(
-          "If the modes advance in a different order on your receiver, choose the mode one press after Off."
+          "Starting at Off, press Harman Volume once on your stereo’s remote. Choose the mode you see."
         )
       }
       Section {
@@ -158,7 +158,7 @@ struct ReceiverSheet: View {
         Text("Mode on the front display")
       } footer: {
         Text(
-          "Tap the mode you see to save it for this receiver. Otoha tracks its own presses. Sync again if the display changes with another remote."
+          "Tap the mode shown on your stereo now. Repeat this step if you change modes with another remote."
         )
       }
     case .power:
@@ -166,19 +166,19 @@ struct ReceiverSheet: View {
         if remote.canWake {
           actionRow(
             "Power on",
-            remote.receiver?.irWake == true || remote.receiver?.device.handset != nil ? "Infrared blaster" : "Try network wake",
+            remote.receiver?.irWake == true || remote.receiver?.device.handset != nil ? "Infrared blaster" : "Over home Wi-Fi",
             "power", "wake")
         }
         if remote.receiver?.actions.contains("standby") == true { actionRow("Standby", nil, "moon", "standby") }
         if remote.receiver?.actions.contains("sleep") == true {
-          actionRow("Sleep timer", "Advance the receiver timer", "timer", "sleep")
+          actionRow("Sleep timer", "Switch to the next timer setting", "timer", "sleep")
         }
       }
       if let setup = remote.receiver?.infrared {
         NavigationLink {
           InfraredSettings(receiverId: setup.receiverId)
         } label: {
-          Label("Infrared wake", systemImage: "dot.radiowaves.left.and.right")
+          Label("Power on with a blaster", systemImage: "dot.radiowaves.left.and.right")
         }
       }
     }
@@ -194,18 +194,18 @@ struct ReceiverSheet: View {
     if let equipment {
       InstrumentLabel("Optional · Power on")
       SetupTitle(
-        title: "Wake it from standby.",
+        title: "Turn on your stereo from Otoha.",
         detail: "If your " + equipment.model
-          + " drops off Wi-Fi in standby, an IR blaster can send its Power On signal.")
+          + " stops responding on Wi-Fi when it’s asleep, an infrared blaster can turn it on like your handheld remote.")
       BlasterPath(model: equipment.model, blaster: "BroadLink RM mini 3")
       PreparationRow(
         symbol: "dot.radiowaves.left.and.right", title: "Have a compatible blaster?",
         detail:
-          "Place it in sight of the stereo. You can also add it later under Power → Infrared wake.")
+          "Place it facing your stereo. You can also add it later in Power settings.")
       NavigationLink {
         InfraredSettings(receiverId: equipment.device.id, skip: skipInfrared)
       } label: {
-        Label("Connect an IR blaster", systemImage: "plus.circle").font(.headline).frame(
+        Label("Connect a blaster", systemImage: "plus.circle").font(.headline).frame(
           minHeight: 44)
       }
     }
@@ -213,15 +213,6 @@ struct ReceiverSheet: View {
 
   @ViewBuilder private var footer: some View {
     switch panel {
-    case .connection:
-      if selectedDeviceID != nil {
-        SetupFooter {
-          SetupAction(
-            title: working ? "Connecting…" : "Connect to stereo", busy: working, action: connect
-          )
-          .disabled(findingReceiver || working || remote.busy)
-        }
-      }
     case .infraredOffer:
       SetupFooter { SetupAction(title: "Continue without a blaster", action: skipInfrared) }
     default: EmptyView()
@@ -231,11 +222,12 @@ struct ReceiverSheet: View {
   private var title: String {
     switch panel {
     case .power: "Power"
-    case .mode: "Sync Harman Volume"
+    case .mode: "Match the sound mode"
     case .inputs: "More inputs"
-    case .quickInputs: "Select quick inputs"
-    case .connection: equipment == nil ? "Remote setup" : "Settings"
-    case .infraredOffer: "Infrared wake"
+    case .quickInputs: "Choose favorite inputs"
+    case .connection: "Settings"
+    case .addDevice: remote.savedDevices.isEmpty ? "Remote setup" : "Add device"
+    case .infraredOffer: "Power on with a blaster"
     }
   }
   @ViewBuilder private var connections: some View {
@@ -255,14 +247,9 @@ struct ReceiverSheet: View {
         NavigationLink {
           InfraredSettings(receiverId: ir.receiverId)
         } label: {
-          Label("Infrared wake", systemImage: "dot.radiowaves.left.and.right")
+          Label("Power on with a blaster", systemImage: "dot.radiowaves.left.and.right")
             .font(.headline).frame(minHeight: 44)
         }
-      }
-      NavigationLink {
-        AdSettings()
-      } label: {
-        Label("Ads & purchases", systemImage: "storefront").font(.headline).frame(minHeight: 44)
       }
       Button(action: editPage) {
         HStack {
@@ -272,145 +259,28 @@ struct ReceiverSheet: View {
         }.font(.headline).padding(15).background(
           Palette.card, in: RoundedRectangle(cornerRadius: 14))
       }.buttonStyle(.plain)
-      SetupTitle(
-        title: "Switch stereo.", detail: "Search your home network to link another device.")
-    } else {
-      SetupProgress(step: 1)
-      SetupTitle(
-        title: "Find your stereo.",
-        detail: findingReceiver
-          ? "Allow Local Network access if your iPhone asks."
-          : devices.isEmpty
-            ? "Your stereo and iPhone need to share a home network."
-            : "Tap the stereo you want to control.")
     }
-
-    if equipment == nil && devices.isEmpty {
-      NetworkDiagram(searching: findingReceiver)
-    }
-    if findingReceiver {
-      HStack(spacing: 14) {
-        ProgressView().tint(Palette.controlTint)
-        Text("Searching your Wi-Fi…").font(.headline)
-      }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
-    } else if !devices.isEmpty {
-      InstrumentLabel("On your network")
-      ForEach(devices) { device in
-        let selected = selectedDeviceID == device.id
-        Button {
-          selectedDeviceID = device.id
-          receiverMessage = ""
-        } label: {
-          HStack(spacing: 12) {
-            ModelPortrait(label: HardwareArt.label(for: device)).frame(width: 65, height: 48)
-            VStack(alignment: .leading, spacing: 2) {
-              Text(remote.displayName(for: device)).font(.headline)
-              if device.model != remote.displayName(for: device) {
-                Text(device.model).font(.subheadline).foregroundStyle(Palette.secondaryInk)
-              }
-              if devices.filter({ remote.displayName(for: $0) == remote.displayName(for: device) && $0.model == device.model }).count > 1 {
-                Text("ID ending in " + String(device.id.suffix(6))).font(.caption)
-              }
-            }
-            Spacer(minLength: 2)
-            Image(systemName: selected ? "checkmark.circle.fill" : "circle").foregroundStyle(
-              Palette.ember)
-          }.padding(12).background(Palette.card, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(
-              RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? Palette.ember : .clear))
-        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
-          .disabled(working || remote.busy)
+    VStack(alignment: .leading, spacing: 8) {
+      Text("Saved devices").font(.headline).accessibilityAddTraits(.isHeader)
+      ForEach(remote.savedDevices) { device in
+        HStack(spacing: 12) {
+          StereoLabel(device: device, devices: remote.savedDevices)
+          Spacer()
+          Button(role: .destructive) { removingDevice = device } label: {
+            Image(systemName: "minus.circle").frame(width: 44, height: 44)
+          }.accessibilityLabel("Remove " + remote.displayName(for: device))
+            .disabled(remote.busy)
+        }.padding(.horizontal, 12).padding(.vertical, 5)
+          .background(Palette.card, in: RoundedRectangle(cornerRadius: 14))
       }
-    } else if hasSearched && receiverMessage.isEmpty {
-      VStack(alignment: .leading, spacing: 12) {
-        Label("No stereos found", systemImage: "wifi.exclamationmark").font(.headline)
-        Text(
-          "Check that the stereo is on. In iPhone Settings, allow Otoha Remote under Privacy & Security → Local Network."
-        )
-        .font(.subheadline)
-        if let url = URL(string: UIApplication.openSettingsURLString) {
-          Link("Open Otoha Remote settings", destination: url).font(.subheadline.bold()).frame(
-            minHeight: 44)
-        }
-      }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: 14))
+      SetupAction(title: "Add device", symbol: "plus") { addingDevice = true }
     }
-    if equipment != nil { DiagnosticSharingSetting() }
-    if !receiverMessage.isEmpty {
-      Label(receiverMessage, systemImage: "exclamationmark.circle").font(.subheadline)
-        .accessibilityIdentifier("connectionError")
+    NavigationLink {
+      AdSettings()
+    } label: {
+      Label("Ads & purchases", systemImage: "storefront").font(.headline).frame(minHeight: 44)
     }
-    if !findingReceiver {
-      if devices.isEmpty {
-        SetupAction(
-          title: hasSearched ? "Search again" : "Search for devices", symbol: "arrow.clockwise"
-        ) {
-          Task { await locate() }
-        }.disabled(working || remote.busy)
-      } else {
-        Button("Search again", systemImage: "arrow.clockwise") { Task { await locate() } }
-          .frame(minHeight: 44).disabled(working || remote.busy)
-      }
-      if !remote.savedHandsets.isEmpty {
-        DisclosureGroup("Saved infrared stereos") {
-          ForEach(remote.savedHandsets) { handset in
-            Button(remote.displayName(for: handset)) {
-              Task {
-                do { try await remote.linkHandset(handset); dismiss() }
-                catch { receiverMessage = error.localizedDescription }
-              }
-            }.frame(minHeight: 44)
-          }
-        }.disabled(working || remote.busy)
-      }
-      Button("Teach an infrared remote", systemImage: "wave.3.right") { teachingHandset = true }
-        .frame(minHeight: 44).disabled(working || remote.busy)
-      NavigationLink("Supported devices") { CompatibilityView() }
-      DisclosureGroup("Find by IP address") {
-        HStack {
-          TextField("IPv4 address or device description URL", text: $address)
-            .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-          Button("Find") { Task { await locate(at: address) } }
-            .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
-        }.frame(minHeight: 44)
-      }.disabled(working || remote.busy)
-    }
-  }
-
-  private func connect() {
-    guard let selectedDeviceID, !working else { return }
-    working = true
-    receiverMessage = ""
-    Task {
-      defer { working = false }
-      do {
-        try await remote.linkDevice(selectedDeviceID)
-        dismiss()
-      } catch {
-        Diagnostics.report(error, during: .linking)
-        receiverMessage = error.localizedDescription
-      }
-    }
-  }
-
-  private func locate(at address: String? = nil) async {
-    guard !findingReceiver, !working else { return }
-    hasSearched = true
-    findingReceiver = true
-    devices = []
-    selectedDeviceID = nil
-    receiverMessage = ""
-    defer { findingReceiver = false }
-    do {
-      devices = try await remote.locateDevices(at: address)
-      if UIAccessibility.isVoiceOverRunning {
-        let summary = devices.isEmpty ? "No stereos found." : "Choose a stereo from the results."
-        UIAccessibility.post(notification: .announcement, argument: summary)
-      }
-    } catch is CancellationError { return } catch {
-      Diagnostics.report(error, during: .discovery)
-      receiverMessage = error.localizedDescription
-    }
+    DiagnosticSharingSetting()
   }
 
   private func actionRow(
@@ -434,6 +304,170 @@ struct ReceiverSheet: View {
   }
 }
 
+private struct AddDeviceView: View {
+  let onAdded: () -> Void
+  @EnvironmentObject private var remote: Remote
+  @Environment(\.dismiss) private var dismiss
+  @State private var hasSearched = false
+  @State private var teachingHandset = false
+  @State private var savedNewHandset = false
+  @State private var findingReceiver = false
+  @State private var address = ""
+  @State private var receiverMessage = ""
+  @State private var devices: [ReceiverDevice] = []
+  @State private var selectedDeviceID: String?
+  @State private var working = false
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 18) { searchResults }
+        .padding(20).frame(maxWidth: 660).frame(maxWidth: .infinity)
+    }
+    .background(Palette.paper)
+    .navigationTitle(remote.savedDevices.isEmpty ? "Remote setup" : "Add device")
+    .navigationBarTitleDisplayMode(.inline)
+    .navigationBarBackButtonHidden(working)
+    .toolbar {
+      if remote.savedDevices.isEmpty {
+        ToolbarItem(placement: .cancellationAction) { Button("Back") { dismiss() }.disabled(working) }
+      }
+    }
+    .safeAreaInset(edge: .bottom) {
+      if selectedDeviceID != nil {
+        SetupFooter {
+          SetupAction(
+            title: working ? "Connecting…" : "Connect to stereo", busy: working, action: connect
+          )
+          .disabled(findingReceiver || working || remote.busy)
+        }
+      }
+    }
+    .task { await locate() }
+    .interactiveDismissDisabled(working)
+    .sensoryFeedback(.selection, trigger: selectedDeviceID) { _, selected in selected != nil }
+    .sheet(isPresented: $teachingHandset, onDismiss: {
+      if savedNewHandset { onAdded() }
+    }) {
+      IRHandsetSetup { device in
+        try await remote.linkHandset(device)
+        savedNewHandset = true
+      }
+    }
+  }
+
+  @ViewBuilder private var searchResults: some View {
+    if remote.savedDevices.isEmpty { SetupProgress(step: 1) }
+    SetupTitle(title: "Find your stereo.", detail: findingReceiver
+               ? "Allow Local Network access if your iPhone asks."
+               : "Your stereo and iPhone need to share a home network.")
+    if devices.isEmpty { NetworkDiagram(searching: findingReceiver) }
+    if findingReceiver {
+      HStack(spacing: 14) {
+        ProgressView().tint(Palette.controlTint)
+        Text("Searching your Wi-Fi…").font(.headline)
+      }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
+    } else if !devices.isEmpty {
+      InstrumentLabel("On your network")
+      ForEach(devices) { device in
+        let selected = selectedDeviceID == device.id
+        Button {
+          selectedDeviceID = device.id
+          receiverMessage = ""
+        } label: {
+          HStack(spacing: 12) {
+            StereoLabel(device: device, devices: devices)
+            Spacer(minLength: 2)
+            Image(systemName: selected ? "checkmark.circle.fill" : "circle").foregroundStyle(
+              Palette.ember)
+          }.padding(12).background(Palette.card, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(
+              RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? Palette.ember : .clear))
+        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+          .disabled(working || remote.busy)
+      }
+    } else if hasSearched && receiverMessage.isEmpty {
+      VStack(alignment: .leading, spacing: 12) {
+        Label("No stereos found", systemImage: "wifi.exclamationmark").font(.headline)
+        Text(
+          "Check that the stereo is on. In iPhone Settings, allow Otoha Remote under Privacy & Security → Local Network."
+        )
+        .font(.subheadline)
+        if let url = URL(string: UIApplication.openSettingsURLString) {
+          Link("Open Otoha Remote settings", destination: url).font(.subheadline.bold()).frame(
+            minHeight: 44)
+        }
+      }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: 14))
+    }
+    if !receiverMessage.isEmpty {
+      Label(receiverMessage, systemImage: "exclamationmark.circle").font(.subheadline)
+        .accessibilityIdentifier("connectionError")
+    }
+    if !findingReceiver {
+      if devices.isEmpty {
+        SetupAction(
+          title: hasSearched ? "Search again" : "Search for devices", symbol: "arrow.clockwise"
+        ) {
+          Task { await locate() }
+        }.disabled(working || remote.busy)
+      } else {
+        Button("Search again", systemImage: "arrow.clockwise") { Task { await locate() } }
+          .frame(minHeight: 44).disabled(working || remote.busy)
+      }
+      Button("Copy my remote’s buttons", systemImage: "wave.3.right") { teachingHandset = true }
+        .frame(minHeight: 44).disabled(working || remote.busy)
+      NavigationLink("Supported devices") { CompatibilityView() }
+      DisclosureGroup("Enter a stereo address") {
+        HStack {
+          TextField("Stereo address (e.g. 192.168.1.20)", text: $address)
+            .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+          Button("Find") { Task { await locate(at: address) } }
+            .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
+        }.frame(minHeight: 44)
+      }.disabled(working || remote.busy)
+    }
+  }
+
+  private func connect() {
+    guard let selectedDeviceID, !working else { return }
+    working = true
+    receiverMessage = ""
+    Task {
+      defer { working = false }
+      do {
+        try await remote.linkDevice(selectedDeviceID)
+        onAdded()
+      } catch {
+        Diagnostics.report(error, during: .linking)
+        receiverMessage = RemoteError.forListener(error).message
+      }
+    }
+  }
+
+  private func locate(at address: String? = nil) async {
+    guard !findingReceiver, !working else { return }
+    hasSearched = true
+    findingReceiver = true
+    devices = []
+    selectedDeviceID = nil
+    receiverMessage = ""
+    defer { findingReceiver = false }
+    do {
+      let found = try await remote.locateDevices(at: address)
+      let saved = Set(remote.savedDevices.map(\.id))
+      devices = found.filter { !saved.contains($0.id) }
+      if devices.isEmpty, !found.isEmpty { receiverMessage = "All stereos found are already saved." }
+      if UIAccessibility.isVoiceOverRunning {
+        let summary = !receiverMessage.isEmpty ? receiverMessage : devices.isEmpty ? "No stereos found." : "Choose a stereo from the results."
+        UIAccessibility.post(notification: .announcement, argument: summary)
+      }
+    } catch is CancellationError { return } catch {
+      Diagnostics.report(error, during: .discovery)
+      receiverMessage = RemoteError.forListener(error).message
+    }
+  }
+}
+
 private struct InfraredSettings: View {
   let receiverId: String
   @EnvironmentObject private var remote: Remote
@@ -450,7 +484,7 @@ private struct InfraredSettings: View {
       } catch is CancellationError {
         return
       } catch {
-        self.error = error.localizedDescription
+        self.error = RemoteError.forListener(error).message
       }
     }
   }
@@ -479,7 +513,7 @@ private struct InfraredSettings: View {
       }
     }
     .onDisappear { searchTask?.cancel() }
-    .navigationTitle("Infrared wake").navigationBarTitleDisplayMode(.inline)
+    .navigationTitle("Power on with a blaster").navigationBarTitleDisplayMode(.inline)
   }
 
   @ViewBuilder private func infraredSteps(_ setup: InfraredStatus, receiver: Receiver) -> some View
@@ -487,7 +521,7 @@ private struct InfraredSettings: View {
     switch setup.phase {
     case "linked":
       SetupTitle(
-        title: "Blaster connected.", detail: "Power on sends your receiver’s infrared On signal.")
+        title: "Blaster connected.", detail: "Tap Power on in Otoha to turn on your stereo.")
       if let label = setup.label {
         BlasterPath(model: receiver.model, blaster: label)
         LabeledContent("Linked blaster", value: label)
@@ -497,7 +531,7 @@ private struct InfraredSettings: View {
         .confirmationDialog("Forget this blaster?", isPresented: $confirmForget) {
           Button("Forget blaster", role: .destructive) { submit("forget") }
         } message: {
-          Text("Power on will use network wake again.")
+          Text("Otoha will try to turn on your stereo over Wi-Fi again.")
         }
     case "searching", "linking":
       SetupTitle(
@@ -514,7 +548,9 @@ private struct InfraredSettings: View {
             ModelPortrait(label: device.label).frame(width: 55, height: 50)
             VStack(alignment: .leading) {
               Text(device.label).font(.headline)
-              Text("ID ending in " + String(device.id.suffix(6))).font(.caption)
+              if setup.devices?.filter({ $0.label == device.label }).count ?? 0 > 1 {
+                Text("ID ending in " + String(device.id.suffix(6))).font(.caption)
+              }
             }
             Spacer()
             Image(systemName: "chevron.right")
@@ -530,7 +566,7 @@ private struct InfraredSettings: View {
       if let label = setup.devices?.first?.label {
         BlasterPath(model: receiver.model, blaster: label)
       }
-      Text("Tap Learn Power On. Wait for the listening prompt before pressing the remote.")
+      Text("Tap Learn Power On. Press On once when Otoha asks.")
       SetupAction(title: "Learn Power On", symbol: "waveform") { submit("learn") }
       Button("Choose another blaster") { submit("search") }.frame(minHeight: 44)
     case "preparing", "learning":
@@ -544,7 +580,7 @@ private struct InfraredSettings: View {
       let learning = receiver.device.infraredWake == .learnOn
       SetupTitle(
         title: "Place your blaster.",
-        detail: "Give its infrared light a clear path to the front of your " + receiver.model + ".")
+        detail: "Place it where it faces the front of your " + receiver.model + ".")
       BlasterPath(model: receiver.model, blaster: "BroadLink RM mini 3")
       PreparationRow(
         symbol: "wifi", title: "Connect the blaster to Wi-Fi",
@@ -552,22 +588,22 @@ private struct InfraredSettings: View {
       if learning {
         PreparationRow(
           symbol: "power", title: "Have the original remote ready",
-          detail: "The blaster will learn the signal from a dedicated On button.")
+          detail: "Your remote needs a separate On button for this step.")
       }
       DisclosureGroup("Compatible blasters and setup tips") {
         VStack(alignment: .leading, spacing: 8) {
           Text("For a BroadLink RM, turn off Lock device in the BroadLink app.")
           if !learning {
             Text(
-              "IRKit, local Nature Remo, configured Tasmota IR and ESPHome emitters can also send the built-in On signal."
+              "Some IRKit, Nature Remo, Tasmota and ESPHome models can also turn on this stereo. See Supported devices for setup details."
             )
           }
         }.font(.subheadline).padding(.vertical, 8)
       }
       SetupAction(title: "Find a blaster", symbol: "magnifyingglass") { submit("search") }
       if LocalDiscovery.usesAnnouncements {
-        Button("Find Global Caché IR hardware") { submit("itach") }.frame(minHeight: 44)
-        Text("Discovery can take about a minute.").font(.footnote)
+        Button("Find Global Caché blaster") { submit("itach") }.frame(minHeight: 44)
+        Text("The search can take about a minute.").font(.footnote)
       }
     }
   }

@@ -60,7 +60,7 @@ struct Receiver {
   @Published private(set) var receiver: Receiver?
   @Published private(set) var busy = false
   @Published private(set) var feedback: String?
-  @Published private(set) var savedHandsets: [ReceiverDevice] = []
+  @Published private(set) var savedDevices: [ReceiverDevice] = []
   @Published private var stereoNames: [String: String]
 
   func displayName(for device: ReceiverDevice) -> String { stereoNames[device.id] ?? device.defaultDisplayName }
@@ -87,23 +87,24 @@ struct Receiver {
   private var epoch = ConnectionEpoch()
   private var refreshingEpoch: ConnectionEpoch?
   private var nextRediscovery = ContinuousClock.Instant.now
+  private var hasStartedSetupDiscovery = false
   private var found: [ReceiverDevice] = []
   private var foundAt = Date.distantPast
   private var volumeStep: Task<Bool, Never>?
   private var feedbackTask: Task<Void, Never>?
   private static let harmanPressInterval = Duration.milliseconds(600)
   private var nextHarmanPress = ContinuousClock.Instant.now.advanced(by: Remote.harmanPressInterval)
-  private static let pendingOfferKey = "pendingInfraredOffer.v1"
+  static let devicesKey = "savedStereos.v1"
 
   var hasPendingInfraredOffer: Bool {
     guard let state = receiver, state.infrared != nil, !state.irWake else { return false }
-    return defaults.string(forKey: Self.pendingOfferKey) == state.device.id
+    return defaults.bool(forKey: "pendingInfraredOffer." + state.device.id)
   }
 
   func finishInfraredOffer(for id: String) {
     guard receiver?.device.id == id else { return }
     defaults.set(true, forKey: "infraredOfferSeen." + id)
-    defaults.removeObject(forKey: Self.pendingOfferKey)
+    defaults.removeObject(forKey: "pendingInfraredOffer." + id)
   }
 
   init(defaults: UserDefaults = .standard, controlDefaults: UserDefaults? = nil,
@@ -116,15 +117,7 @@ struct Receiver {
     self.commandSent = commandSent
     stereoNames = defaults.dictionary(forKey: "stereoNames.v1") as? [String: String] ?? [:]
     self.controlDefaults = controlDefaults
-    if let data = defaults.data(forKey: "infraredHandsets.v1"),
-       let saved = try? JSONDecoder().decode([ReceiverDevice].self, from: data) {
-      savedHandsets = saved.filter { $0.profile == IRHandset.profile && $0.handset?.valid == true }
-    }
-    struct OldEquipment: Decodable { let device: ReceiverDevice? }
-    let saved = LinkedStereo.device(in: defaults)
-    let previous = defaults.data(forKey: "lastRemoteEquipment.v1").flatMap { try? JSONDecoder().decode(OldEquipment.self, from: $0) }
-    if let device = saved ?? previous?.device { receiver = snapshot(device) }
-    LinkedStereo.share(receiver?.device, with: controlDefaults)
+    restoreDevices()
     monitor.pathUpdateHandler = { [weak self] path in
       Task { @MainActor in
         guard let self else { return }
@@ -135,6 +128,87 @@ struct Receiver {
     monitor.start(queue: DispatchQueue(label: "otoha.wifi"))
   }
   deinit { monitor.cancel() }
+
+  private func restoreDevices() {
+    let last = LinkedStereo.device(in: defaults)
+    if let data = defaults.data(forKey: Self.devicesKey) {
+      savedDevices = (try? JSONDecoder().decode([ReceiverDevice].self, from: data)) ?? []
+    } else {
+      struct OldEquipment: Decodable { let device: ReceiverDevice? }
+      let previous = defaults.data(forKey: "lastRemoteEquipment.v1").flatMap {
+        try? JSONDecoder().decode(OldEquipment.self, from: $0)
+      }
+      let handsets = defaults.data(forKey: "infraredHandsets.v1").flatMap {
+        try? JSONDecoder().decode([ReceiverDevice].self, from: $0)
+      } ?? []
+      let candidates = [last ?? previous?.device].compactMap { $0 } + handsets
+      var ids = Set<String>()
+      let devices = candidates.filter { snapshot($0) != nil && ids.insert($0.id).inserted }
+      if !devices.isEmpty, (try? saveDevices(devices)) != nil {
+        defaults.removeObject(forKey: "lastRemoteEquipment.v1")
+        defaults.removeObject(forKey: "infraredHandsets.v1")
+      }
+      if let id = defaults.string(forKey: "pendingInfraredOffer.v1") {
+        defaults.set(true, forKey: "pendingInfraredOffer." + id)
+        defaults.removeObject(forKey: "pendingInfraredOffer.v1")
+      }
+    }
+    if savedDevices.count == 1 { receiver = snapshot(savedDevices[0]) }
+    setControlTarget(receiver?.device ?? savedDevices.first { $0.id == last?.id })
+  }
+
+  private func saveDevices(_ devices: [ReceiverDevice]) throws {
+    guard devices != savedDevices else { return }
+    defaults.set(try JSONEncoder().encode(devices), forKey: Self.devicesKey)
+    savedDevices = devices
+  }
+
+  private func setControlTarget(_ device: ReceiverDevice?) {
+    LinkedStereo.share(device, with: defaults)
+    LinkedStereo.share(device, with: controlDefaults)
+  }
+
+  func openDevice(_ id: String) {
+    guard let device = savedDevices.first(where: { $0.id == id }), let state = snapshot(device) else { return }
+    changeReceiver(to: state)
+    setControlTarget(device)
+  }
+
+  func openVolumeTarget() {
+    if receiver == nil, let last = LinkedStereo.device(in: defaults) { openDevice(last.id) }
+  }
+
+  func showDevices() {
+    guard savedDevices.count > 1 else { return }
+    changeReceiver(to: nil)
+  }
+
+  private func changeReceiver(to state: Receiver?) {
+    epoch.operation += 1
+    nextRediscovery = .now
+    found = []
+    feedbackTask?.cancel()
+    feedback = nil
+    receiver = state
+  }
+
+  func removeDevice(_ id: String) throws {
+    guard savedDevices.contains(where: { $0.id == id }) else { return }
+    try saveDevices(savedDevices.filter { $0.id != id })
+    if savedDevices.isEmpty { hasStartedSetupDiscovery = false }
+    for key in ["directIR.", "pendingInfraredOffer.", "infraredOfferSeen.", "lastPowerRequest.", "harmanVolume.v1."] {
+      defaults.removeObject(forKey: key + id)
+    }
+    stereoNames[id] = nil
+    defaults.set(stereoNames, forKey: "stereoNames.v1")
+    RemoteArrangement.remove(id, defaults: defaults)
+    if savedDevices.count == 1, let only = savedDevices.first {
+      if receiver?.device.id != only.id { openDevice(only.id) }
+    } else if receiver?.device.id == id {
+      changeReceiver(to: nil)
+    }
+    if LinkedStereo.device(in: defaults)?.id == id { setControlTarget(nil) }
+  }
 
   private func blaster(for device: ReceiverDevice) -> LocalBlaster? {
     guard let method = device.infraredWake, let bytes = defaults.data(forKey: "directIR." + device.id),
@@ -195,9 +269,19 @@ struct Receiver {
 
   private func accept(_ device: ReceiverDevice) throws {
     guard var state = snapshot(device) else { throw RemoteError("This model isn’t supported.") }
-    let bytes = try JSONEncoder().encode(device)
-    if defaults.data(forKey: LinkedStereo.key) != bytes { defaults.set(bytes, forKey: LinkedStereo.key) }
-    LinkedStereo.share(device, with: controlDefaults)
+    var devices = savedDevices
+    if let index = devices.firstIndex(where: { $0.id == device.id }) {
+      devices[index] = device
+    } else {
+      devices.append(device)
+    }
+    let addingAnother = devices.count > savedDevices.count && !savedDevices.isEmpty
+    try saveDevices(devices)
+    if addingAnother {
+      showDevices()
+      return
+    }
+    setControlTarget(device)
     state.connection = .connected
     receiver = state
   }
@@ -215,13 +299,7 @@ struct Receiver {
     var linked = device
     linked.host = blaster.host
     linked.handset = IRHandset(blaster: blaster, signals: handset.signals)
-    var list = savedHandsets.filter { $0.id != linked.id }
-    list.append(linked)
-    let bytes = try JSONEncoder().encode(list)
     try accept(linked)
-    savedHandsets = list
-    defaults.set(bytes, forKey: "infraredHandsets.v1")
-    defaults.removeObject(forKey: Self.pendingOfferKey)
   }
 
   func locateDevices(at address: String? = nil) async throws -> [ReceiverDevice] {
@@ -231,14 +309,26 @@ struct Receiver {
     let version = epoch
     defer { busy = false }
     found = []
+    let firstSetupSearch = address == nil && savedDevices.isEmpty && !hasStartedSetupDiscovery
+    if firstSetupSearch { hasStartedSetupDiscovery = true }
     do {
-      return try await scanDevices(on: version, address: address)
+      let devices = try await scanDevices(on: version, address: address)
+      if !firstSetupSearch || !devices.isEmpty { return devices }
+    } catch is CancellationError {
+      throw CancellationError()
     } catch {
       try Task.checkCancellation()
-      // A search can start over on a new path while the same operation is active.
-      guard epoch.operation == version.operation, epoch.path != version.path else { throw error }
-      return try await scanDevices(on: epoch, address: address)
+      guard epoch.operation == version.operation, firstSetupSearch || epoch.path != version.path else { throw error }
     }
+    #if canImport(UIKit)
+    // The first LAN requests can fail while the user is still reading the permission alert.
+    if firstSetupSearch, UIApplication.shared.applicationState == .inactive {
+      for await _ in NotificationCenter.default.notifications(named: UIApplication.didBecomeActiveNotification) { break }
+    }
+    #endif
+    // Retry once on the current path. scanDevices also checks for cancellation or a superseded operation.
+    let retry = ConnectionEpoch(operation: version.operation, path: epoch.path)
+    return try await scanDevices(on: retry, address: address)
   }
 
   private func scanDevices(on version: ConnectionEpoch, address: String?) async throws -> [ReceiverDevice] {
@@ -276,9 +366,7 @@ struct Receiver {
     try check(version)
     try accept(device)
     if device.infraredWake != nil, blaster(for: device) == nil, !defaults.bool(forKey: "infraredOfferSeen." + id) {
-      defaults.set(id, forKey: Self.pendingOfferKey)
-    } else {
-      defaults.removeObject(forKey: Self.pendingOfferKey)
+      defaults.set(true, forKey: "pendingInfraredOffer." + id)
     }
   }
 
@@ -352,6 +440,7 @@ struct Receiver {
   }
 
   private func perform(_ requestedAction: String, _ value: String?, state: Receiver) async -> Bool {
+    guard receiver?.device.id == state.device.id, !Task.isCancelled else { return false }
     var action = requestedAction
     let device = state.device
     let profile = HarmanCatalog.shared.profiles[device.profile]
@@ -364,13 +453,13 @@ struct Receiver {
         let blaster = try await handset.resolve()
         try check(version)
         try await handset.send(action, through: blaster)
-        message = "Infrared signal sent."
+        message = "Button press sent."
       } else if action == "wake", state.irWake, let ir = blaster(for: device) {
         if ir.kind == .itach { notify("Looking for your Global Caché blaster. This can take a minute.") }
         let current = try await DirectInfrared.resolve(ir)
         try check(version)
         try await DirectInfrared.operate(current, send: true)
-        message = "Infrared On signal sent."
+        message = "Power on sent. Check your stereo."
       } else if let api = NetworkAudioAPI(rawValue: device.profile) {
         let target = state.online ? device : await identify(device)
         try check(version)
@@ -431,8 +520,9 @@ struct Receiver {
       if action != "louder" && action != "quieter" { notify(message) }
       return true
     } catch {
+      guard receiver?.device.id == device.id else { return false }
       Diagnostics.report(error, during: .command, model: device.model)
-      notify(error.localizedDescription)
+      notify(RemoteError.forListener(error).message)
       return false
     }
   }
@@ -444,7 +534,7 @@ struct Receiver {
     receiver?.harmanVolume = volume
     // The owner may have just pressed the physical button to read the display.
     nextHarmanPress = .now.advanced(by: Self.harmanPressInterval)
-    notify("Tracking " + mode.rawValue + ".")
+    notify("Sound mode: " + mode.rawValue + ".")
     return true
   }
 
@@ -454,8 +544,8 @@ struct Receiver {
     var volume = state.harmanVolume
     var presses = 1
     if let target {
-      guard let current = volume.mode else { throw RemoteError("Sync the mode with the receiver display first.") }
-      if current == target { return "Tracking " + current.rawValue + "." }
+      guard let current = volume.mode else { throw RemoteError("Choose the sound mode shown on your stereo first.") }
+      if current == target { return "Sound mode: " + current.rawValue + "." }
       presses = volume.cycle.next(after: current) == target ? 1 : 2
     }
     for _ in 0..<presses {
@@ -471,14 +561,14 @@ struct Receiver {
       } catch {
         Diagnostics.report(error, during: .command, model: state.model)
         if receiver?.device.id == id { receiver?.harmanVolume = pending }
-        throw RemoteError("Harman Volume press interrupted. Sync with the receiver display.")
+        throw RemoteError("Check the mode on your stereo, then tap Match stereo display.")
       }
       volume.mode = volume.mode.map(volume.cycle.next)
       commandSent("harman")
       volume.save(for: id, in: defaults)
       receiver?.harmanVolume = volume
     }
-    return volume.mode.map { "Tracking " + $0.rawValue + "." } ?? "Harman Volume cycle sent."
+    return volume.mode.map { "Sound mode: " + $0.rawValue + "." } ?? "Next sound mode requested."
   }
 
   func configureInfrared(_ action: String, receiverId: String, id: String? = nil) async throws {

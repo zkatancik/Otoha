@@ -70,7 +70,7 @@ launch(*linked)
 tap("finish-editing")
 _, offer = screen("Continue free with ads")
 assert "Your remote is ready." in offer and "More choices" in offer
-assert "Every control is free with banner ads. Ad measurement is optional." in offer
+assert "Every control is free with ads. You can say no to ad tracking." in offer
 assert {"Restore purchases", "Redeem a code", "Test mode"}.isdisjoint(offer)
 tap("More choices")
 screen("Restore purchases")

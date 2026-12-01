@@ -42,18 +42,14 @@ def render(directory):
     lines = [
         "# Supported stereos, music players and infrared blasters", "",
         "Find **Supported devices** on Otoha’s setup screen or in the device search screen. "
-        "Search by brand, model number or protocol, then open the entry for its controls and setup requirements. "
-        "Choose **View in 3D** to rotate its enclosure illustration. This reference describes the accompanying source build. The [model index](../design/product-library.md) also links to the individual files.", "",
-        "For a network stereo, turn it on, join the same home network and choose **Find my stereo**. "
-        "Otoha checks the controls the device offers. Unlisted models can qualify if they answer one of the supported protocols. "
-        "For a stereo with an original infrared handset, choose **Teach an infrared remote** and use a compatible learning blaster.", "",
-        "**How to read the evidence.** A physical observation records what someone observed using Otoha on that hardware. "
-        "A replay exercises Otoha against a saved device response. A published descriptor, owner report or manufacturer listing "
-        "identifies a candidate for the stated controls. Firmware, optional modules, selected output and network settings can affect the result. "
-        "Some entries are regional names, package names or hardware configurations.", "",
+        "Search by brand or model number, then choose your model to see its controls and setup tips.", "",
+        "Turn on your stereo, connect your iPhone to the same home network and tap **Find my stereo**. "
+        "You can try this even if your model isn’t listed. To use a handheld remote, choose "
+        "**Copy my remote’s buttons**. You’ll need a compatible infrared blaster to copy and send the buttons.", "",
+        "Some listings come from manufacturer information or owner reports. Available controls vary by model and setup.", "",
     ]
     for family in directory["families"]:
-        lines.extend([f"## {family['name']}", "", family["controls"], ""])
+        lines.extend([f"## {family['displayName']}", "", family["controls"], ""])
         groups = sorted((g for g in directory["groups"] if g["family"] == family["name"]), key=lambda g: g["brand"].casefold())
         for group in groups:
             source = group["source"].removeprefix("docs/")
@@ -65,7 +61,7 @@ def render(directory):
                 lines.append(", ".join(models))
             lines.append("")
             note = group["note"].strip()
-            lines.extend([(note + " " if note else "") + f"[Evidence]({source})", ""])
+            lines.extend([(note + " " if note else "") + f"[More about this model]({source})", ""])
     lines.extend(["## Keeping the list current", "",
                   "The app and this reference share the [device catalog](../ios/Otoha/supported-devices.json). "
                   "When confirming a product, record the exact model, firmware, connection method, buttons tried and observed results. "

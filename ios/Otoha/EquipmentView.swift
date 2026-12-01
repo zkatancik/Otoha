@@ -61,6 +61,79 @@ struct ModelPortrait: View {
   }
 }
 
+struct StereoLabel: View {
+  let device: ReceiverDevice
+  let devices: [ReceiverDevice]
+  var portraitWidth: CGFloat = 65
+  @EnvironmentObject private var remote: Remote
+
+  var body: some View {
+    let name = remote.displayName(for: device)
+    ModelPortrait(label: HardwareArt.label(for: device))
+      .frame(width: portraitWidth, height: portraitWidth * 0.74)
+    VStack(alignment: .leading, spacing: 3) {
+      Text(name).font(.headline)
+      if device.model != name {
+        Text(device.model).font(.subheadline).foregroundStyle(Palette.secondaryInk)
+      }
+      if devices.contains(where: { $0.id != device.id && $0.model == device.model && remote.displayName(for: $0) == name }) {
+        Text("ID ending in " + device.id.suffix(6)).font(.caption)
+      }
+    }
+  }
+}
+
+struct DeviceSelectionView: View {
+  let settings: () -> Void
+  @EnvironmentObject private var remote: Remote
+  @State private var previewDevice: ReceiverDevice?
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 12) {
+        HStack {
+          OtohaSignature()
+          Spacer()
+          Button(action: settings) {
+            Image(systemName: "gearshape").frame(width: 44, height: 44)
+          }.accessibilityLabel("Settings")
+        }
+        SetupTitle(title: "Your stereos").padding(.vertical, 8)
+        ForEach(remote.savedDevices) { device in
+          HStack(spacing: 0) {
+            Button { remote.openDevice(device.id) } label: {
+              HStack(spacing: 14) {
+                StereoLabel(device: device, devices: remote.savedDevices, portraitWidth: 90)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").foregroundStyle(Palette.controlTint)
+              }.padding(14).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityHint("Open remote")
+              .accessibilityIdentifier("open-device-" + device.id)
+            if HardwareArt.asset(HardwareArt.label(for: device)) != nil {
+              Divider().frame(height: 32)
+              Button { previewDevice = device } label: {
+                Image(systemName: "cube").frame(width: 48, height: 48)
+              }.accessibilityLabel("View " + remote.displayName(for: device) + " in 3D")
+            }
+          }.background(Palette.card, in: RoundedRectangle(cornerRadius: 14))
+        }
+      }.padding(20).frame(maxWidth: 660).frame(maxWidth: .infinity)
+    }
+    .sheet(item: $previewDevice) { device in
+      let label = HardwareArt.label(for: device)
+      if let asset = HardwareArt.asset(label) {
+        NavigationStack {
+          ProductModelPreview(label: label, asset: asset, opened: true).padding(20)
+            .navigationTitle(remote.displayName(for: device)).navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+              ToolbarItem(placement: .confirmationAction) { Button("Done") { previewDevice = nil } }
+            }
+        }.presentationDetents([.medium, .large])
+      }
+    }
+  }
+}
+
 struct OtohaSignature: View {
   var font: Font = .system(size: 23, weight: .heavy)
   var tracking: CGFloat = -1.3
@@ -149,19 +222,23 @@ struct ConnectionPlate: View {
           Text(name).font(.headline)
           if name != receiver.model { Text(receiver.model).font(.caption) }
           ConnectionLabel(connection: receiver.connection, showsStatusLight: true).font(.subheadline)
-          if receiver.device.handset != nil { Text("Infrared via " + (receiver.device.handset?.blaster.label ?? "blaster")).font(.caption) }
-          Text(receiver.device.host).font(.caption.monospaced()).textSelection(.enabled)
+          if receiver.device.handset != nil { Text("Remote buttons sent by " + (receiver.device.handset?.blaster.label ?? "blaster")).font(.caption) }
         }
         Spacer(minLength: 0)
       }
+      DisclosureGroup("Connection details") {
+        LabeledContent(receiver.device.handset == nil ? "Stereo address" : "Blaster address") {
+          Text(receiver.device.host).textSelection(.enabled)
+        }
+      }.font(.subheadline)
       if ["HK3700", "HK3770"].contains(HardwareArt.asset(receiver.model) ?? "") {
         Divider()
-        DisclosureGroup("Locate the network jack", isExpanded: $showingJack) {
+        DisclosureGroup("Find the network cable port", isExpanded: $showingJack) {
           if showingJack {
             VStack(alignment: .leading, spacing: 8) {
               HardwareGuide(model: receiver.model, state: $modelState, rear: true)
                 .frame(height: 155).clipShape(RoundedRectangle(cornerRadius: 8)).accessibilityHidden(true)
-              Text("Connect Ethernet from this jack to your router, then join the same network on your iPhone.")
+              Text("Plug a network cable into this port and your router. On your iPhone, join that router’s Wi-Fi.")
                 .font(.subheadline)
             }
           }
@@ -173,7 +250,7 @@ struct ConnectionPlate: View {
         Divider()
         HStack {
           ModelPortrait(label: emitter).frame(width: 44, height: 32)
-          Text("Power on via " + emitter).font(.subheadline)
+          Text("Power on with " + emitter).font(.subheadline)
         }
       }
     }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
@@ -199,7 +276,7 @@ struct RemoteEquipmentHeader: View {
         HStack(spacing: 8) {
           VStack(alignment: .leading, spacing: compact ? 1 : 3) {
             HStack(spacing: 6) {
-              Circle().fill(receiver.online ? Palette.accentInk : Palette.faceSecondary)
+              Circle().fill(receiver.online ? Color(red: 0.47, green: 0.80, blue: 0.55) : Palette.faceSecondary)
                 .frame(width: 6, height: 6)
               if !showsModel, let detail { Text(detail) }
               else { ConnectionLabel(connection: receiver.connection) }

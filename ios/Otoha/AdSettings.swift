@@ -42,7 +42,7 @@ struct AdSettings: View {
           Label("Lifetime ad-free access is active", systemImage: "checkmark.seal.fill")
             .foregroundStyle(Palette.apricot)
         case .free:
-          Text("Every control is free with banner ads. Ad measurement is optional.")
+          Text("Every control is free with ads. You can say no to ad tracking.")
             .foregroundStyle(Palette.faceSecondary)
           if let continueWithAds {
             Button(action: continueWithAds) {

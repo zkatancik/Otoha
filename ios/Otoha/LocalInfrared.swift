@@ -180,7 +180,7 @@ enum DirectInfrared {
   }
 
   static func learnSignal(_ device: LocalBlaster, listening: @escaping @Sendable () -> Void) async throws -> Data {
-    guard device.canLearnPowerOn else { throw RemoteError("Choose a blaster with an infrared learner.") }
+    guard device.canLearnPowerOn else { throw RemoteError("Choose a blaster that can copy remote buttons.") }
     switch device.kind {
     case .broadlink: return try await BroadLink.learnSignal(device, listening: listening)
     case .itach:
@@ -257,7 +257,7 @@ enum DirectInfrared {
         }
         return
       }
-      throw RemoteError("Configure the Otoha HK Power On button on this ESPHome emitter.")
+      throw RemoteError("Set up the Otoha HK Power On button on your ESPHome device first.")
     }
     if device.kind == .tasmota {
       func command(_ text: String) async throws -> [String: Any] {
@@ -270,7 +270,7 @@ enum DirectInfrared {
       guard pins.contains(where: { key, value in
         key.range(of: #"^GPIO\d+$"#, options: .regularExpression) != nil &&
           String(describing: value).range(of: #"\bIRsend\b"#, options: [.regularExpression,.caseInsensitive]) != nil
-      }) else { throw RemoteError("This Tasmota needs an IRsend output.") }
+      }) else { throw RemoteError("Set up your Tasmota device to send infrared signals first.") }
       if send {
         let frame = String(format: "0x%08X", InfraredSignal.powerOnFrame)
         let response = try await command(#"IRSend {"Protocol":"NEC","Bits":32,"Data":"\#(frame)","Repeat":0}"#)
@@ -390,7 +390,7 @@ private struct GlobalCacheSignal {
           }
         }
       }
-      throw RemoteError("No infrared signal arrived. Aim the remote at the learner and try again.")
+      throw RemoteError("No infrared signal arrived. Point your remote at the blaster and try again.")
     }
   }
 }

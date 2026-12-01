@@ -36,6 +36,12 @@ struct ProductModelPreview: View {
   @State private var rear = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+  init(label: String, asset: String, opened: Bool = false) {
+    self.label = label
+    self.asset = asset
+    _opened = State(initialValue: opened)
+  }
+
   var body: some View {
     VStack(spacing: 8) {
       ZStack {

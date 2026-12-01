@@ -224,7 +224,7 @@ enum NetworkAudioAPI: String, CaseIterable {
         guard let name = source.value("FuncName"), let wire = denonInputs[name.uppercased()],
               seen.insert(wire).inserted else { continue }
         result.sources.append(ReceiverInput(id: wire.lowercased(), name: source.value("DefaultName") ?? name,
-                                            detail: "Main zone input", wire: wire))
+                                            detail: "Main room", wire: wire))
       }
     }
     return result
@@ -268,7 +268,7 @@ enum NetworkAudioAPI: String, CaseIterable {
           guard input.range(of: #"^[a-z0-9_]{1,48}$"#, options: .regularExpression) != nil else { continue }
           let name = input.replacingOccurrences(of: "_", with: " ").capitalized
             .replacingOccurrences(of: "Hdmi", with: "HDMI ").replacingOccurrences(of: "Usb", with: "USB")
-          result.sources.append(ReceiverInput(id: input, name: name, detail: "Main zone input"))
+          result.sources.append(ReceiverInput(id: input, name: name, detail: "Main room"))
         }
         return result
       }
@@ -307,7 +307,7 @@ final class AudioXML {
     parser.shouldProcessNamespaces = true
     parser.delegate = reader
     parser.shouldResolveExternalEntities = false
-    guard parser.parse(), let root = reader.root else { throw RemoteError("The stereo returned invalid XML.") }
+    guard parser.parse(), let root = reader.root else { throw RemoteError("Otoha couldn’t read the stereo’s settings. Try connecting again.") }
     return root
   }
 

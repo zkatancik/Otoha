@@ -24,7 +24,7 @@ enum BluOSPlayer {
   static func status(_ identity: URL) async throws -> AudioXML {
     let url = identity.deletingLastPathComponent().appendingPathComponent("Status")
     let node = try AudioXML.parse(await LocalHTTP.fetch(URLRequest(url: url)))
-    guard node.name == "status", node.value("state") != nil else { throw RemoteError("The BluOS player did not return its playback state.") }
+    guard node.name == "status", node.value("state") != nil else { throw RemoteError("Otoha couldn’t tell what’s playing. Try again.") }
     return node
   }
 
@@ -57,7 +57,7 @@ enum BluOSPlayer {
       if reply.name == "state", !reply.text.isEmpty { return }
     case "previous", "next":
       let state = try await status(url)
-      guard state["streamUrl"] == nil && state["streamURL"] == nil else { throw RemoteError("Track skipping is available in the BluOS play queue.") }
+      guard state["streamUrl"] == nil && state["streamURL"] == nil else { throw RemoteError("To skip songs, play music from your BluOS queue.") }
       reply = try await request(action == "next" ? "Skip" : "Back")
       if reply.name == "id", Int(reply.text) != nil { return }
     default: throw RemoteError("This control is unavailable on BluOS.")

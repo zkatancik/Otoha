@@ -129,7 +129,7 @@
 		<string>_http._tcp</string>
 	</array>
 	<key>NSUserTrackingUsageDescription</key>
-	<string>Allow Google to use your advertising identifier to measure ads shown in Otoha Remote. You can use the remote and see ads either way.</string>
+	<string>Allow Google to track which ads you see in Otoha Remote. You can use all controls and see ads either way.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSLocalNetworkUsageDescription</key>

@@ -8,6 +8,11 @@ struct RemoteError: LocalizedError {
     self.diagnosticCode = diagnosticCode
   }
   var errorDescription: String? { message }
+
+  static func forListener(_ error: Error) -> RemoteError {
+    if let error = error as? RemoteError { return error }
+    return RemoteError("Otoha couldn’t finish. Check that your device is on and your iPhone is on your home Wi-Fi, then try again.")
+  }
 }
 
 struct ReceiverDevice: Codable, Identifiable, Equatable {

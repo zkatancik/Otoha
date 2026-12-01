@@ -132,7 +132,7 @@ enum ReceiverNetwork {
     let port = parts.count == 2 ? UInt16(parts[1]) : nil
     guard parts.count == 1 || (parts.count == 2 && (port ?? 0) > 0),
           HomeInterface.all.contains(where: { $0.contains(host) }) else {
-      throw RemoteError("Enter the stereo’s IPv4 address on your home Wi-Fi.")
+      throw RemoteError("Enter the address shown in your stereo’s network settings, such as 192.168.1.20.")
     }
     if port == 1255, let players = try? await HEOSPlayer.players(host: host, port: 1255), !players.isEmpty { return players }
     if port == 60128, let device = try? await ISCPReceiver.identify(host: host, port: 60128) { return [device] }

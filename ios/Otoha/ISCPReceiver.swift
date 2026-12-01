@@ -4,7 +4,7 @@ import Foundation
 enum ISCPReceiver {
   static let profile = "eiscp"
   static let defaultPort: UInt16 = 60128
-  private static let unsupported = RemoteError("This receiver didn’t report compatible eISCP controls.")
+  private static let unsupported = RemoteError("Otoha couldn’t find any controls on this stereo.")
   private static let unconfirmed = RemoteError("The receiver didn’t confirm the command.", diagnosticCode: "iscp.noReply")
 
   private struct Identity {
@@ -263,7 +263,7 @@ enum ISCPReceiver {
          let wire = attributes["id"]?.uppercased(), wire.count == 2, wire.allSatisfy(\.isHexDigit),
          let label = attributes["name"]?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty,
          seen.insert(wire).inserted {
-        sources.append(ReceiverInput(id: wire, name: String(label.prefix(96)), detail: "Main zone input", wire: wire))
+        sources.append(ReceiverInput(id: wire, name: String(label.prefix(96)), detail: "Main room", wire: wire))
       }
     }
 

@@ -104,7 +104,7 @@ struct SetupWelcome: View {
             }.accessibilityLabel("Setup options")
           }
           SetupProgress(step: 0)
-          SetupTitle(title: "Connect your stereo.", detail: "Find a player on your home network or teach Otoha the buttons on its infrared remote.")
+          SetupTitle(title: "Connect your stereo.", detail: "Connect your iPhone and stereo to the same home network. If your stereo only uses a handheld remote, an infrared blaster can send its button presses for you.")
           NavigationLink("Supported devices") { CompatibilityView() }
           VStack(spacing: 0) {
             HardwareGuide(state: $modelState, rear: rear)
@@ -123,13 +123,13 @@ struct SetupWelcome: View {
           }.pickerStyle(.segmented)
           PreparationRow(
             symbol: rear ? "cable.connector" : "power",
-            title: rear ? "Use the same network" : "Turn on your stereo",
+            title: rear ? "Connect to your home network" : "Turn on your stereo",
             detail: rear
-              ? "For a wired stereo, run Ethernet from its network jack to your router. Join that router’s Wi-Fi on your iPhone."
-              : "Use its power button or handheld remote. Look for the front display to light up.")
+              ? "Join your home Wi-Fi on your iPhone. Connect your stereo to the same router using Wi-Fi or a network cable."
+              : "Press Power on the stereo or its remote. Check that the display lights up.")
           DiagnosticSharingSetting()
           if !rear {
-            Button("Locate the network jack") { rear = true }
+            Button("Find the network cable port") { rear = true }
               .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
           }
         }.padding(.horizontal, 20).padding(.vertical, 14).frame(maxWidth: 660)
@@ -139,7 +139,7 @@ struct SetupWelcome: View {
     .safeAreaInset(edge: .bottom) {
       SetupFooter {
         SetupAction(title: "Find my stereo", symbol: "antenna.radiowaves.left.and.right", action: search)
-        Button("Teach an infrared remote") { teachingHandset = true }
+        Button("Copy my remote’s buttons") { teachingHandset = true }
           .frame(minHeight: 44)
       }
     }
@@ -204,8 +204,8 @@ struct DiagnosticSharingSetting: View {
         sharing = Diagnostics.isSharing
       })) {
         VStack(alignment: .leading, spacing: 4) {
-          Text("Share diagnostics")
-          Text("Automatically send crash reports, app and iOS versions, and failure codes to Sentry so the developer can investigate bugs with Codex. You can turn this off anytime.")
+          Text("Share error reports")
+          Text("Send a report automatically when Otoha has a problem. You can turn this off anytime.")
             .font(.footnote).foregroundStyle(.secondary)
         }
       }

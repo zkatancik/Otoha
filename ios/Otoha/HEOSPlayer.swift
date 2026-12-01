@@ -4,7 +4,7 @@ import Foundation
 enum HEOSPlayer {
   static let profile = "heos"
   static let defaultPort: UInt16 = 1255
-  private static let unavailable = RemoteError("The HEOS player didn’t report this control.")
+  private static let unavailable = RemoteError("This button is unavailable on your HEOS player.")
   private static let notFound = RemoteError("This HEOS player is unavailable. Check its network settings and search again.")
   private static let invalidReply = RemoteError("The HEOS player didn’t confirm the request.", diagnosticCode: "heos.invalidResponse")
 
@@ -45,7 +45,7 @@ enum HEOSPlayer {
       let endpoint: String, args: String
       switch action {
       case "louder", "quieter", "mute":
-        guard !player.fixed else { throw RemoteError("This HEOS player uses fixed output. Use the amplifier’s volume controls.") }
+        guard !player.fixed else { throw RemoteError("Use your amplifier to change the volume for this player.") }
         switch action {
         case "mute": endpoint = "toggle_mute"; args = ""
         case "louder": endpoint = "volume_up"; args = "&step=1"

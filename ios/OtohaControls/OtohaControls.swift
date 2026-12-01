@@ -29,9 +29,9 @@ extension StereoVolumeCommand: AppEnum {
 
   var detail: LocalizedStringResource {
     switch self {
-    case .up: "Raise your linked receiver’s volume by one step."
-    case .down: "Lower your linked receiver’s volume by one step."
-    case .mute: "Toggle receiver mute or mute a linked Wi-Fi speaker."
+    case .up: "Turn the stereo volume up one step."
+    case .down: "Turn the stereo volume down one step."
+    case .mute: "Mute your stereo. On receivers, press again to unmute."
     }
   }
 
@@ -57,7 +57,7 @@ struct SendStereoVolumeIntent: AppIntent {
       try await command.send(using: LinkedStereo.controlDefaults)
     } catch {
       await Diagnostics.report(error, during: .controlCenter)
-      throw error
+      throw RemoteError.forListener(error)
     }
     return .result()
   }

@@ -10,8 +10,8 @@ enum UPnPPlayer {
     var rendering, transport, openVolume, playlist: Service?
   }
 
-  private static let unsupported = RemoteError("The device did not report controllable media-renderer services.")
-  private static let badReply = RemoteError("The media renderer did not confirm the request.")
+  private static let unsupported = RemoteError("Otoha couldn’t find any music controls on this player.")
+  private static let badReply = RemoteError("The player didn’t respond. Check that it’s on and try again.")
 
   static func identify(_ url: URL, bytes: Data? = nil) async throws -> ReceiverDevice {
     let data: Data
@@ -29,7 +29,7 @@ enum UPnPPlayer {
     }
     guard let player = renderer(outer), let id = player.value("UDN"), id.lowercased().hasPrefix("uuid:"),
           id.count > 5, id.count <= 200, let list = player["serviceList"] else { throw unsupported }
-    let model = outer.value("modelName") ?? player.value("modelName") ?? "UPnP media renderer"
+    let model = outer.value("modelName") ?? player.value("modelName") ?? "Music player"
     let name = outer.value("roomName") ?? player.value("friendlyName") ?? outer.value("friendlyName") ?? model
     var controls = NetworkAudioControls()
     var services = Services()

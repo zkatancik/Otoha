@@ -3,7 +3,7 @@ import SwiftUI
 private struct DeviceDirectory: Decodable {
   struct Family: Decodable, Identifiable {
     var id: String { name }
-    let name, category, controls: String
+    let name, displayName, category, controls: String
   }
   struct Group: Decodable {
     let brand, family, evidence, note, source: String
@@ -20,6 +20,7 @@ private struct DeviceDirectory: Decodable {
   struct Match: Identifiable {
     let model: String
     let group: Group
+    var displayName: String { group.family == "Learned infrared" ? "Stereo with a handheld remote" : model }
     var id: String { group.family + "|" + group.brand + "|" + model }
   }
 
@@ -50,11 +51,11 @@ struct CompatibilityView: View {
           ForEach(["Audio", "Infrared"], id: \.self) { category in
             Section(category == "Audio" ? "Stereos and music players" : "Infrared blasters") {
               ForEach(directory.families.filter { $0.category == category }) { family in
-                NavigationLink(family.name) {
+                NavigationLink(family.displayName) {
                   List {
                     Section { Text(family.controls) }
                     results(directory.matches("", family: family), family)
-                  }.navigationTitle(family.name)
+                  }.navigationTitle(family.displayName)
                 }
               }
             }
@@ -62,20 +63,20 @@ struct CompatibilityView: View {
         } else {
           let groups = directory.families.map { ($0, directory.matches(query, family: $0)) }.filter { !$0.1.isEmpty }
           if groups.isEmpty {
-            ContentUnavailableView("No listed model matches", systemImage: "magnifyingglass",
-              description: Text("A network player can still qualify through its local API. A stereo with an infrared handset may work with a learning blaster."))
+            ContentUnavailableView("No matching models", systemImage: "magnifyingglass",
+              description: Text("Try the brand or model number on your stereo. Even if it isn’t listed, you can still try Find my stereo."))
           }
           ForEach(groups, id: \.0.id) { family, matches in
-            Section(family.name) { results(matches, family) }
+            Section(family.displayName) { results(matches, family) }
           }
         }
       } else {
-        Text("The supported-device directory could not be opened.")
+        Text("The device list couldn’t load. Try opening it again.")
       }
     }
     .navigationTitle("Supported devices")
     .toolbar(.visible, for: .navigationBar)
-    .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Brand, model or protocol")
+    .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Brand or model number")
   }
 
   private func results(_ matches: [DeviceDirectory.Match], _ family: DeviceDirectory.Family) -> some View {
@@ -87,23 +88,21 @@ struct CompatibilityView: View {
             Section {
               ProductModelPreview(label: label, asset: asset)
             } footer: {
-              Text(asset == "AnybrandLearnedRemote" ? "Example handset. The appearance depends on your stereo."
-                : asset == "TasmotaIR" ? "Example transmitter. The board and case depend on your installation."
-                : "Enclosure illustration. Finishes and panel details can vary.")
+              Text("Your model may look slightly different.")
             }
           }
-          Section(match.group.brand) { Text(match.model).font(.headline); Text(family.controls) }
+          Section(match.group.brand) { Text(match.displayName).font(.headline); Text(family.controls) }
           if !match.group.note.isEmpty { Section("Setup") { Text(match.group.note) } }
-          Section("Compatibility evidence") {
+          Section("About this listing") {
             Text(match.group.evidence)
             if let url = URL(string: match.group.source), url.scheme == "https" {
-              Link("View source", destination: url)
+              Link("More about this model", destination: url)
             }
           }
-        }.navigationTitle(match.model).navigationBarTitleDisplayMode(.inline)
+        }.navigationTitle(match.displayName).navigationBarTitleDisplayMode(.inline)
       } label: {
         VStack(alignment: .leading) {
-          Text(match.model)
+          Text(match.displayName)
           Text(match.group.brand).font(.caption).foregroundStyle(.secondary)
         }
       }

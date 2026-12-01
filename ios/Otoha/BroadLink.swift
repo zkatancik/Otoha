@@ -112,10 +112,10 @@ enum BroadLink {
     packet += try crypt(padded, key: key)
     put(checksum(packet), into: &packet, at: 32)
     var reply = Array(try exchange(socket, device, Data(packet)).bytes)
-    guard reply.count >= 56, reply.starts(with: magic) else { throw RemoteError("Unexpected blaster reply.", diagnosticCode: "broadlink.header") }
+    guard reply.count >= 56, reply.starts(with: magic) else { throw RemoteError("The blaster didn’t respond as expected. Try again.", diagnosticCode: "broadlink.header") }
     let expected = word(reply, 32)
     put(0, into: &reply, at: 32)
-    guard checksum(reply) == expected else { throw RemoteError("Invalid blaster reply.", diagnosticCode: "broadlink.checksum") }
+    guard checksum(reply) == expected else { throw RemoteError("The blaster didn’t respond as expected. Try again.", diagnosticCode: "broadlink.checksum") }
     if polling, [0xfffb, 0xfff6].contains(word(reply, 34)) { throw ReplyError.noSignal }
     guard word(reply, 34) == 0 else {
       throw RemoteError("BroadLink declined local control. Turn off Lock device in the BroadLink app.")
@@ -157,7 +157,7 @@ enum BroadLink {
     try socket.bind(iface.host)
     let reply = try exchange(socket, selected, hello(iface, socket.port))
     guard let current = device(reply), current.id == selected.id, let type = current.type else {
-      throw RemoteError("The blaster moved. Find it again.")
+      throw RemoteError("Search for your blaster again.")
     }
     guard current.locked != true else { throw RemoteError("Turn off Lock device for this blaster in the BroadLink app, then try again.") }
     var auth = [UInt8](repeating: 0, count: 80)
@@ -165,7 +165,7 @@ enum BroadLink {
     auth[30] = 1; auth[45] = 1
     auth.replaceSubrange(48..<54, with: "Test 1".utf8)
     let answer = try command(0x65, body: auth, device: current, key: initialKey, session: [0,0,0,0], socket: socket)
-    guard answer.count >= 20 else { throw RemoteError("The blaster couldn’t authorize this iPhone.", diagnosticCode: "broadlink.authResponse") }
+    guard answer.count >= 20 else { throw RemoteError("The blaster couldn’t connect to this iPhone. Try again.", diagnosticCode: "broadlink.authResponse") }
     return Session(socket: socket, device: current, key: Array(answer[4..<20]),
                    id: Array(answer[0..<4]), extended: products[type]?.1 == true)
   }
@@ -209,11 +209,11 @@ enum BroadLink {
         let end = offset + 4 + size
         guard end <= reply.count, !session.extended || end <= word(reply, 0) + 2,
               validLearnedSignal(Data(reply[offset..<end])) else {
-          throw RemoteError("Unexpected infrared signal. Aim the handset at the blaster and press the requested button again.")
+          throw RemoteError("Unexpected infrared signal. Point your remote at the blaster and press the requested button again.")
         }
         return Data(reply[offset..<end])
       }
-      throw RemoteError("No signal received. Aim the handset at the blaster and try learning again.")
+      throw RemoteError("No signal received. Point your remote at the blaster and try learning again.")
     }
   }
 }

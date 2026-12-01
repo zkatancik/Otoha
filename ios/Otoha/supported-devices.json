@@ -3,64 +3,75 @@
     {
       "name": "Harman remote",
       "category": "Audio",
-      "controls": "Harman’s local network remote controls. Features and optional infrared wake depend on the receiver profile. Paired, regional, and home-theater package names below may refer to the same receiver."
+      "controls": "Control your stereo over your home network. Some models can also turn on with an infrared accessory.",
+      "displayName": "Harman Kardon"
     },
     {
       "name": "MusicCast",
       "category": "Audio",
-      "controls": "Yamaha Extended Control v1. Otoha reads the main zone’s volume, mute, power and input capabilities."
+      "controls": "Adjust volume, mute, switch inputs or turn the stereo on and off in the main room. Available buttons depend on the model.",
+      "displayName": "Yamaha MusicCast"
     },
     {
       "name": "Denon/Marantz AVR",
       "category": "Audio",
-      "controls": "Receivers with a main-zone Deviceinfo.xml interface. Volume, mute, power and input selection depend on the device response."
+      "controls": "Control volume, mute, power and inputs in the main room. Available buttons depend on the model.",
+      "displayName": "Denon and Marantz receivers"
     },
     {
       "name": "eISCP",
       "category": "Audio",
-      "controls": "Network receivers and players that answer eISCP and identify their main zone. Otoha checks the supported controls and enabled input selectors."
+      "controls": "Control the stereo in your main room. Otoha shows the buttons and inputs available on your model.",
+      "displayName": "Onkyo, Pioneer, Integra and TEAC"
     },
     {
       "name": "BluOS",
       "category": "Audio",
-      "controls": "Network players with BluOS. Play or pause the current source and skip within a play queue. Variable outputs also offer volume and mute. Select the correct room on multi-zone hardware."
+      "controls": "Play or pause music and skip songs in your queue. If your player controls the volume, you can also adjust it or mute it here.",
+      "displayName": "BluOS music players"
     },
     {
       "name": "SoundTouch",
       "category": "Audio",
-      "controls": "A configured Bose SoundTouch system on the same LAN. Otoha checks local power state, volume, mute and available local inputs. Streaming-service availability depends on the product and service."
+      "controls": "Control power, volume, mute and inputs on your home network. Music services vary by model.",
+      "displayName": "Bose SoundTouch"
     },
     {
       "name": "HEOS",
       "category": "Audio",
-      "controls": "Network players that expose the HEOS local control interface. Select the named room for volume and mute. Playback depends on the source and grouping."
+      "controls": "Choose your room to adjust the volume or mute it. Playback buttons depend on what’s playing and whether rooms are grouped.",
+      "displayName": "HEOS music players"
     },
     {
       "name": "UPnP AV",
       "category": "Audio",
-      "controls": "Media renderers that advertise usable RenderingControl or AVTransport services. Volume and mute apply to the renderer output. Playback controls act on its current media. Supported actions vary by source. Enable local UPnP where required."
+      "controls": "Adjust volume or control what’s playing. Available buttons depend on your player and what you’re listening to.",
+      "displayName": "Sonos, Sony and WiiM"
     },
     {
       "name": "OpenHome",
       "category": "Audio",
-      "controls": "Players that advertise OpenHome Volume or Playlist. Volume and mute require a controllable output. Transport operates on the player’s playlist. Available commands depend on the services the player exposes."
+      "controls": "Control your player’s playlist. If your player controls the volume, you can also adjust it or mute it here.",
+      "displayName": "Linn and LUMIN"
     },
     {
       "name": "Learned infrared",
       "category": "Audio",
-      "controls": "Choose Teach an infrared remote. Use a supported learning blaster and an original handset with separate Volume Up, Volume Down and Mute buttons. Power On and Standby are optional and each requires a dedicated button. The app can send those keys without a network connection to the stereo."
+      "controls": "With a compatible infrared blaster, Otoha can copy Volume Up, Volume Down and Mute from your original remote. It can also copy separate On and Standby buttons.",
+      "displayName": "Stereos with an infrared remote"
     },
     {
       "name": "IR blasters",
       "category": "Infrared",
-      "controls": "Each blaster entry lists its available functions. Some can learn a standalone stereo remote, some can learn a network receiver’s Power On button, and some send the built-in HK 3700/3770 On signal."
+      "controls": "A blaster is an accessory that sends the same signals as a handheld remote. Choose your model to see which buttons it can send.",
+      "displayName": "Infrared blasters"
     }
   ],
   "groups": [
     {
       "brand": "Yamaha",
       "family": "MusicCast",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "RX-A2A",
         "RX-V6A",
@@ -163,12 +174,12 @@
         "CD-NT670/D"
       ],
       "source": "https://my.yamaha.com/en/audio/home-audio/explore/musiccast/compatibility.html",
-      "note": "Match Extended Control capabilities at connection time. Slash-D regional pairs follow the manufacturer’s groupings. A MusicCast subwoofer by itself is not a full-range player."
+      "note": "A MusicCast subwoofer needs to be paired with a speaker or stereo."
     },
     {
       "brand": "Yamaha",
       "family": "MusicCast",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "MusicCast 20",
         "MusicCast 50",
@@ -182,7 +193,7 @@
     {
       "brand": "Yamaha",
       "family": "MusicCast",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "R-N1000A",
         "R-N800A",
@@ -194,7 +205,7 @@
     {
       "brand": "Yamaha",
       "family": "MusicCast",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "R-N2000A"
       ],
@@ -204,7 +215,7 @@
     {
       "brand": "Bluesound",
       "family": "BluOS",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "PULSE CINEMA (P530)",
         "PULSE CINEMA MINI (P431)",
@@ -240,7 +251,7 @@
     {
       "brand": "Bluesound",
       "family": "BluOS",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "NODE (N100)",
         "POWERNODE (N150)",
@@ -252,7 +263,7 @@
     {
       "brand": "Bluesound",
       "family": "BluOS",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "PULSE SOUNDBAR (P400)"
       ],
@@ -262,7 +273,7 @@
     {
       "brand": "Bluesound",
       "family": "BluOS",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "PULSE (P300)"
       ],
@@ -272,7 +283,7 @@
     {
       "brand": "NAD",
       "family": "BluOS",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "C 3030S",
         "C 658",
@@ -293,12 +304,12 @@
         "CI-SA2-120"
       ],
       "source": "https://support.bluos.net/hc/en-us/articles/9987422664471-BluOS-4-18-18-and-previous-software-versions",
-      "note": "For multi-zone chassis, use each advertised player port. On digital transports, available volume and mute depend on the output mode."
+      "note": "Choose the room you want to control. If the player uses a fixed volume, adjust the volume on your amplifier."
     },
     {
       "brand": "NAD",
       "family": "BluOS",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "M10 V3"
       ],
@@ -308,19 +319,19 @@
     {
       "brand": "NAD",
       "family": "BluOS",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "C 399 + MDC2 BluOS-D",
         "C 389 + MDC2 BluOS-D",
         "C 3050 + MDC2 BluOS-D"
       ],
       "source": "https://support.bluos.net/hc/en-us/articles/9987422664471-BluOS-4-18-18-and-previous-software-versions",
-      "note": "The optional streaming module must be installed."
+      "note": "Requires the optional music streaming module."
     },
     {
       "brand": "Bluesound Professional",
       "family": "BluOS",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "B100S",
         "B160S",
@@ -333,22 +344,22 @@
         "BSP1000"
       ],
       "source": "https://support.bluos.net/hc/en-us/articles/9987422664471-BluOS-4-18-18-and-previous-software-versions",
-      "note": "Per-stream ports matter on multi-zone installations."
+      "note": "Choose the room you want to control."
     },
     {
       "brand": "Monitor Audio",
       "family": "BluOS",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "IMS-4"
       ],
       "source": "https://support.bluos.net/hc/en-us/articles/9987422664471-BluOS-4-18-18-and-previous-software-versions",
-      "note": "Multi-zone player."
+      "note": "Choose the room you want to control."
     },
     {
       "brand": "PSB",
       "family": "BluOS",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "Alpha iQ",
         "iQ1",
@@ -360,17 +371,17 @@
     {
       "brand": "DALI",
       "family": "BluOS",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "SOUND HUB + NPM-2i"
       ],
       "source": "https://www.dali-speakers.com/en/products/equi/bluos-npm-2i/",
-      "note": "The NPM-2i module must be installed in the full-size SOUND HUB."
+      "note": "Requires the NPM-2i streaming module in the full-size SOUND HUB."
     },
     {
       "brand": "Roksan",
       "family": "BluOS",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "Attessa Streaming Amplifier"
       ],
@@ -380,7 +391,7 @@
     {
       "brand": "Roksan",
       "family": "BluOS",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "Caspian 4G Streaming Amplifier"
       ],
@@ -390,7 +401,7 @@
     {
       "brand": "Roksan",
       "family": "BluOS",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "Caspian 4G Streaming Pre-Amplifier"
       ],
@@ -400,7 +411,7 @@
     {
       "brand": "Cyrus",
       "family": "BluOS",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "40 ST"
       ],
@@ -410,7 +421,7 @@
     {
       "brand": "Cyrus",
       "family": "BluOS",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "Classic STREAM"
       ],
@@ -420,7 +431,7 @@
     {
       "brand": "Cyrus",
       "family": "BluOS",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "Stream-XR"
       ],
@@ -430,7 +441,7 @@
     {
       "brand": "Sonos",
       "family": "UPnP AV",
-      "evidence": "Published service descriptor",
+      "evidence": "Based on published details for this model",
       "models": [
         "Play:1 (S1 hardware)",
         "One (S13)",
@@ -447,23 +458,23 @@
         "Playbar (S9)"
       ],
       "source": "https://sonos.svrooij.io/services/rendering-control",
-      "note": "Devices running S2 software with local UPnP enabled, volume/mute for renderer only when the action is offered. Excludes bonded satellites as independent rooms. The S1 code in Play:1 is a hardware identifier."
+      "note": "Use Sonos S2 and turn on UPnP in Sonos settings. Choose the room for paired surround speakers."
     },
     {
       "brand": "IKEA / Sonos",
       "family": "UPnP AV",
-      "evidence": "Published service descriptor",
+      "evidence": "Based on published details for this model",
       "models": [
         "SYMFONISK Bookshelf (S21)",
         "SYMFONISK Bookshelf (S33)"
       ],
       "source": "https://sonos.svrooij.io/services/rendering-control",
-      "note": "Sonos S2 software with local UPnP enabled. Require advertised rendering actions."
+      "note": "Use Sonos S2 and turn on UPnP in Sonos settings."
     },
     {
       "brand": "Sony",
       "family": "UPnP AV",
-      "evidence": "Owner-tested renderer in another client",
+      "evidence": "Tried by an owner with another remote app",
       "models": [
         "STR-DN2010",
         "SA-NS400",
@@ -472,7 +483,7 @@
         "SA-NS310"
       ],
       "source": "https://community.symcon.de/t/upnp-dlna-for-ips-basics-and-first-how-to/32033",
-      "note": "Owner verified the devices in an independent DLNA control point. Renderer controls apply to the streaming endpoint; physical amplifier behavior varies."
+      "note": "Volume changes apply to the music player. You may need to adjust the amplifier separately."
     },
     {
       "brand": "Bose",
@@ -510,8 +521,8 @@
         "Wave SoundTouch Music System IV"
       ],
       "source": "https://support.bose.com/article/lsst135-soundbar-download-the-bose-soundtouch-app-for-compatible-products---ka08c000000hgwkaau?language=en_US",
-      "evidence": "Manufacturer-listed family member",
-      "note": "SoundTouch system already configured on the LAN. Volume, mute, power and local inputs depend on the endpoints reported by the system."
+      "evidence": "Listed by the manufacturer",
+      "note": "Set up SoundTouch on your home network first."
     },
     {
       "brand": "Bose",
@@ -533,8 +544,8 @@
         "VideoWave III 55"
       ],
       "source": "https://support.bose.com/article/lsst135-soundbar-download-the-bose-soundtouch-app-for-compatible-products---ka08c000000hgwkaau?language=en_US",
-      "evidence": "Manufacturer-listed family member",
-      "note": "Requires the accessory SoundTouch wireless adapter connected and configured on the LAN."
+      "evidence": "Listed by the manufacturer",
+      "note": "Connect the SoundTouch wireless adapter and set it up on your home network first."
     },
     {
       "brand": "Onkyo",
@@ -576,9 +587,9 @@
         "TX-RZ840",
         "TX-RZ900"
       ],
-      "evidence": "Otoha replayed device information",
+      "evidence": "Checked using saved information from this model",
       "source": "https://github.com/mkulesh/onpc/tree/81b55c2dd24b6f288ceb61a9777796e8a233cf7e/doc/ISCP/ReceiverInformation",
-      "note": "NS-6130 and NS-6170 captures report fixed volume."
+      "note": "For the NS-6130 and NS-6170, adjust the volume on your amplifier."
     },
     {
       "brand": "Integra",
@@ -592,7 +603,7 @@
         "DTM-6",
         "DTR-40.5"
       ],
-      "evidence": "Otoha replayed device information",
+      "evidence": "Checked using saved information from this model",
       "source": "https://github.com/mkulesh/onpc/tree/81b55c2dd24b6f288ceb61a9777796e8a233cf7e/doc/ISCP/ReceiverInformation",
       "note": ""
     },
@@ -616,7 +627,7 @@
         "VSX-LX303",
         "VSX-S520D"
       ],
-      "evidence": "Otoha replayed device information",
+      "evidence": "Checked using saved information from this model",
       "source": "https://github.com/mkulesh/onpc/tree/81b55c2dd24b6f288ceb61a9777796e8a233cf7e/doc/ISCP/ReceiverInformation",
       "note": ""
     },
@@ -626,9 +637,9 @@
       "models": [
         "NT-503"
       ],
-      "evidence": "Otoha replayed device information",
+      "evidence": "Checked using saved information from this model",
       "source": "https://github.com/mkulesh/onpc/tree/81b55c2dd24b6f288ceb61a9777796e8a233cf7e/doc/ISCP/ReceiverInformation",
-      "note": "The NT-503 capture reports fixed volume."
+      "note": "For the NT-503, adjust the volume on your amplifier."
     },
     {
       "brand": "Denon",
@@ -647,9 +658,9 @@
         "AVR-X4500H",
         "DRA-N4"
       ],
-      "evidence": "Otoha replayed device information",
+      "evidence": "Checked using saved information from this model",
       "source": "https://github.com/ol-iver/denonavr/tree/a8209c44f036661b2ec3e908510464f7904263a2/tests/xml",
-      "note": "Model names come from the device responses. Some file names use a different retail designation."
+      "note": ""
     },
     {
       "brand": "Marantz",
@@ -664,9 +675,9 @@
         "SR6011",
         "SR6012"
       ],
-      "evidence": "Otoha replayed device information",
+      "evidence": "Checked using saved information from this model",
       "source": "https://github.com/ol-iver/denonavr/tree/a8209c44f036661b2ec3e908510464f7904263a2/tests/xml",
-      "note": "Model names come from the device responses. Some file names use a different retail designation."
+      "note": ""
     },
     {
       "brand": "Harman Kardon",
@@ -674,9 +685,9 @@
       "models": [
         "HK 3770"
       ],
-      "evidence": "Otoha physical observations",
+      "evidence": "Tried with Otoha on this stereo",
       "source": "docs/receiver.md",
-      "note": "The project observed local control traffic and tested infrared wake with a BroadLink RM4 mini."
+      "note": "You can use a BroadLink RM4 mini to turn this stereo on."
     },
     {
       "brand": "Harman Kardon",
@@ -684,9 +695,9 @@
       "models": [
         "HK 3700"
       ],
-      "evidence": "Vendor documentation and owner reports",
+      "evidence": "Based on manufacturer information and owner reports",
       "source": "https://github.com/KarimGeiger/HKAPI",
-      "note": "Uses the built-in HK 37xx infrared On signal with a compatible emitter."
+      "note": "A compatible infrared blaster can turn this stereo on."
     },
     {
       "brand": "Harman Kardon",
@@ -730,9 +741,9 @@
         "AVR 161S/230C",
         "AVR 171S/230C"
       ],
-      "evidence": "Implemented model profile",
+      "evidence": "Included in Otoha’s model list",
       "source": "docs/device-compatibility.md",
-      "note": "Includes firmware-reported paired names and regional designations."
+      "note": ""
     },
     {
       "brand": "Harman Kardon",
@@ -769,9 +780,9 @@
         "BDS 785S",
         "BDS 885S"
       ],
-      "evidence": "Implemented model or package profile",
+      "evidence": "Included in Otoha’s model list",
       "source": "docs/device-compatibility.md",
-      "note": "Package numbers identify the receiver inside. BDS G3 is a discovery label shared by several models."
+      "note": "Look for the model number on the receiver if you bought it as part of a home theater system."
     },
     {
       "brand": "Harman Kardon",
@@ -781,9 +792,9 @@
         "Aura Plus",
         "Onyx"
       ],
-      "evidence": "Implemented Wi-Fi speaker profile",
+      "evidence": "Included in Otoha’s Wi-Fi speaker list",
       "source": "docs/device-compatibility.md",
-      "note": "Original Wi-Fi versions; check the label carefully for similarly named Bluetooth-only Studio products."
+      "note": "Check that your model supports Wi-Fi. Some Studio speakers with similar names use Bluetooth only."
     },
     {
       "brand": "BroadLink",
@@ -804,9 +815,9 @@
         "RM4 pro",
         "RM4C pro"
       ],
-      "evidence": "53 mapped product IDs. Original and extended local protocols passed fixture tests.",
+      "evidence": "Based on compatibility checks without a physical blaster",
       "source": "https://github.com/mjg59/python-broadlink/blob/master/broadlink/__init__.py",
-      "note": "Standalone learned IR remote, learned network-receiver wake, or HK preset. Disable Lock device. RM pro/pro+ is the ambiguous 0x2712 identity. An HK 3770 and RM4 mini wake is physically recorded."
+      "note": "Turn off Lock device in the BroadLink app. This blaster can copy remote buttons or turn on a compatible Harman Kardon stereo."
     },
     {
       "brand": "IRKit",
@@ -814,9 +825,9 @@
       "models": [
         "IRKit"
       ],
-      "evidence": "Local API, capture and replay fixtures",
+      "evidence": "Based on compatibility checks without a physical blaster",
       "source": "https://getirkit.com/en/",
-      "note": "Standalone learned remote, learned wake, or HK preset. Device must already be on Wi-Fi."
+      "note": "Connect IRKit to your Wi-Fi first. It can copy remote buttons or turn on a compatible Harman Kardon stereo."
     },
     {
       "brand": "Nature",
@@ -830,9 +841,9 @@
         "Remo mini 2 Premium Black (Remo-2B2)",
         "Remo mini 2 Premium Nature Blue (Remo-2N2)"
       ],
-      "evidence": "Vendor model names and local API; capture and replay fixtures",
+      "evidence": "Based on manufacturer information",
       "source": "https://developer.nature.global/en/",
-      "note": "Standalone learned remote, learned wake, or HK preset when the unit offers the local API. Remo nano, Lapis, E and E lite are outside this list."
+      "note": "Requires a model that allows control over home Wi-Fi. It can copy remote buttons or turn on a compatible Harman Kardon stereo. Remo nano, Lapis, E and E lite are unsupported."
     },
     {
       "brand": "Global Caché",
@@ -846,9 +857,9 @@
         "iTach Flex WiFi",
         "Global Connect Infrared module (IR3 / IR)"
       ],
-      "evidence": "Vendor TCP/beacon formats; learner and sendir fixtures",
+      "evidence": "Based on manufacturer information",
       "source": "docs/infrared-compatibility-research.md",
-      "note": "Multicast build. First IR emitter connector; configure IR hardware/cable. HK preset or learned receiver wake. Separate GC IR modules each advertise themselves."
+      "note": "If you see Find Global Caché blaster in setup, connect the infrared cable to the first infrared output. Use it to turn on a compatible stereo."
     },
     {
       "brand": "Global Caché",
@@ -859,9 +870,9 @@
         "GC-100-18",
         "GC-100-18R"
       ],
-      "evidence": "Vendor GC-100 beacon and output map; modules 2 and 4 fixture-tested",
+      "evidence": "Based on manufacturer information",
       "source": "https://globalcache.zendesk.com/hc/en-us/articles/114094165192-Tech-Tip-GC-100-Discovery-Beacon",
-      "note": "Multicast build, HK 3700/3770 preset only. First IR output is 2:1 on -06 or 4:1 on -12/-18/-18R. -18 series advertises as -12."
+      "note": "For HK 3700 and HK 3770 power only. If you see Find Global Caché blaster in setup, use output 2:1 on the GC-100-06 or 4:1 on the larger models."
     },
     {
       "brand": "Tasmota",
@@ -870,9 +881,9 @@
         "Tasmota IRsend emitters",
         "Athom Tasmota IR & RF433 Smart Bridge (IR only)"
       ],
-      "evidence": "Firmware protocol fixture; manufacturer example",
+      "evidence": "Based on a manufacturer example",
       "source": "https://www.athom.tech/blank-1/tasmota-ir-controller",
-      "note": "HK 3700/3770 preset only. Requires local HTTP without a password, Bonjour Tasmota advertisement and IRsend GPIO; product name alone cannot establish firmware settings."
+      "note": "For HK 3700 and HK 3770 power only. Requires a Tasmota device already set up to send infrared signals and accept commands over home Wi-Fi."
     },
     {
       "brand": "ESPHome",
@@ -881,9 +892,9 @@
         "Configured ESPHome IR transmitters",
         "M5Stack ATOM Lite with Otoha IR configuration"
       ],
-      "evidence": "Vendor infrared hardware example; modern/legacy REST fixtures",
+      "evidence": "Based on a manufacturer example",
       "source": "https://docs.m5stack.com/en/homeassistant/devices/atom_lite",
-      "note": "HK 3700/3770 preset only. Requires the documented Otoha HK Power On button, local web server and _otoha-ir._tcp advertisement. Standard unopened devices need configuration."
+      "note": "For HK 3700 and HK 3770 power only. The accessory must be set up with the Otoha HK Power On button."
     },
     {
       "brand": "Any brand",
@@ -891,74 +902,74 @@
       "models": [
         "Stereo, amplifier or receiver with a learnable infrared handset"
       ],
-      "evidence": "Learns individual handset signals",
+      "evidence": "Depends on the buttons on your original remote",
       "source": "docs/infrared-wake.md",
-      "note": "Requires a BroadLink RM, IRKit, or local-API Nature Remo. Setup requires the original handset and a clear path between the emitter and the stereo."
+      "note": "Use a compatible BroadLink RM, IRKit or Nature Remo. Keep the original remote handy and place the blaster facing your stereo."
     },
     {
       "brand": "WiiM",
       "family": "UPnP AV",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "Mini"
       ],
       "source": "https://www.wiimhome.com/langPdf/en/WiiM%20Mini%20UM.pdf#page=34",
-      "note": "WiiM identifies this model as a digital media renderer. Controls depend on the advertised services and the selected output mode."
+      "note": "If your WiiM uses a fixed volume, adjust the volume on your amplifier."
     },
     {
       "brand": "WiiM",
       "family": "UPnP AV",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "Pro"
       ],
       "source": "https://www.wiimhome.com/langPdf/en/WiiM%20Pro%20UM.pdf#page=39",
-      "note": "WiiM identifies this model as a digital media renderer. Controls depend on the advertised services and the selected output mode."
+      "note": "If your WiiM uses a fixed volume, adjust the volume on your amplifier."
     },
     {
       "brand": "WiiM",
       "family": "UPnP AV",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "Pro Plus"
       ],
       "source": "https://www.wiimhome.com/langPdf/en/WiiM%20Pro%20Plus%20UM.pdf#page=62",
-      "note": "WiiM identifies this model as a digital media renderer. Controls depend on the advertised services and the selected output mode."
+      "note": "If your WiiM uses a fixed volume, adjust the volume on your amplifier."
     },
     {
       "brand": "WiiM",
       "family": "UPnP AV",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "Amp"
       ],
       "source": "https://www.wiimhome.com/langPdf/en/WiiM%20Amp%20UM.pdf#page=60",
-      "note": "WiiM identifies this model as a digital media renderer. Controls depend on the advertised services and the selected output mode."
+      "note": "If your WiiM uses a fixed volume, adjust the volume on your amplifier."
     },
     {
       "brand": "WiiM",
       "family": "UPnP AV",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "Ultra"
       ],
       "source": "https://www.wiimhome.com/pdf/WiiM%20Ultra%20User%20Manual.pdf#page=67",
-      "note": "WiiM identifies this model as a digital media renderer. Controls depend on the advertised services and the selected output mode."
+      "note": "If your WiiM uses a fixed volume, adjust the volume on your amplifier."
     },
     {
       "brand": "WiiM",
       "family": "UPnP AV",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "Sound"
       ],
       "source": "https://www.wiimhome.com/langPdf/en/WiiM%20Sound%20UM.pdf#page=34",
-      "note": "WiiM identifies this model as a digital media renderer. Controls depend on the advertised services and the selected output mode."
+      "note": "If your WiiM uses a fixed volume, adjust the volume on your amplifier."
     },
     {
       "brand": "LUMIN",
       "family": "OpenHome",
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "models": [
         "D3",
         "T3X",
@@ -968,18 +979,18 @@
         "U2X"
       ],
       "source": "https://luminmusic.com/downloads/LUMIN-Family-Brochure-Nov-2025.pdf#page=2",
-      "note": "LUMIN documents OpenHome streaming support. Complete initial setup in its app. Available volume controls depend on the output configuration."
+      "note": "Set up your player in the LUMIN app first. If it uses a fixed volume, adjust the volume on your amplifier."
     },
     {
       "brand": "Linn",
       "family": "OpenHome",
-      "evidence": "Protocol specification example",
+      "evidence": "Listed in the OpenHome guide",
       "models": [
         "Sneaky DS",
         "Akurate DSM"
       ],
       "source": "https://wiki.openhome.org/wiki/Av:Developer:Eriskay:DeviceService",
-      "note": "These models appear as device examples in the OpenHome specification. The advertised services and configuration determine controls."
+      "note": ""
     },
     {
       "brand": "Denon",
@@ -988,9 +999,9 @@
         "HEOS 5",
         "HEOS Drive"
       ],
-      "evidence": "Published player response",
+      "evidence": "Based on published details for this player",
       "source": "docs/heos.md",
-      "note": "Choose the room or output by name. Each output must identify itself on the local network."
+      "note": "Choose the room you want to control."
     },
     {
       "brand": "Denon",
@@ -1007,9 +1018,9 @@
         "Denon Home Sound Bar 550",
         "PMA-900HNE"
       ],
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "source": "docs/heos.md",
-      "note": "Set up HEOS on the home network first. Otoha checks the player’s identity and available controls."
+      "note": "Set up the player in the HEOS app first."
     },
     {
       "brand": "Denon",
@@ -1029,9 +1040,9 @@
         "HEOS HomeCinema",
         "HEOS HomeCinema HS2"
       ],
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "source": "docs/heos.md",
-      "note": "Firmware must report a matching address or serial number. Some older HEOS Link firmware omits both."
+      "note": "Some HEOS Link players may need a software update before Otoha can find them."
     },
     {
       "brand": "Marantz",
@@ -1042,9 +1053,9 @@
         "MODEL 40n",
         "MODEL 60n"
       ],
-      "evidence": "Manufacturer-listed family member",
+      "evidence": "Listed by the manufacturer",
       "source": "https://www.marantz.com/en/category/amplifiers/",
-      "note": "Set up HEOS first. On a multi-zone amp, choose the named output you want to control."
+      "note": "Set up the player in the HEOS app first, then choose the room you want to control."
     }
   ]
 }

@@ -128,6 +128,31 @@ import Foundation
     } catch is RemoteError {}
   }
 
+  @MainActor private static func verifyFirstDiscovery(defaults: UserDefaults, search: @escaping () async throws -> [ReceiverDevice]) async throws {
+    // Depending on when iOS grants Local Network access, the first pass can either
+    // miss the HK advertisement or fail to send any requests at all.
+    for accessError in [false, true] {
+      var passes = 0
+      let remote = Remote(defaults: defaults, discover: {
+        passes += 1
+        if passes == 1 {
+          if accessError { throw RemoteError("Local Network access is pending.") }
+          return []
+        }
+        return try await search()
+      })
+      let devices = try await remote.locateDevices()
+      precondition(passes == 2 && devices.map(\.model) == ["HK 3770"], "First search missed the stereo after access was granted")
+    }
+
+    var passes = 0
+    let empty = Remote(defaults: defaults, discover: { passes += 1; return [] })
+    let initial = try await empty.locateDevices()
+    precondition(initial.isEmpty && passes == 2, "A genuinely empty search must finish")
+    let manual = try await empty.locateDevices()
+    precondition(manual.isEmpty && passes == 3, "Search again should run a single fresh pass")
+  }
+
   @MainActor static func main() async throws {
     if CommandLine.arguments[1] == "--ir-expansion" {
       try await InfraredExpansionCheck.run(CommandLine.arguments.dropFirst(2))
@@ -162,6 +187,7 @@ import Foundation
     if CommandLine.arguments[1] == "--read-saved-mode" {
       let prefs = UserDefaults(suiteName: CommandLine.arguments[2])!
       let reopened = Remote(defaults: prefs)
+      reopened.openDevice(CommandLine.arguments[3])
       precondition(reopened.receiver?.device.id == CommandLine.arguments[3])
       precondition(reopened.receiver?.harmanVolume.mode?.rawValue == CommandLine.arguments[4])
       return
@@ -179,6 +205,7 @@ import Foundation
       guard let (url, _) = ReceiverNetwork.advertisement(packet) else { fatalError("Missing advertisement") }
       return [try await ReceiverNetwork.describe(url)]
     }
+    try await verifyFirstDiscovery(defaults: prefs, search: search)
     var interruptNextSearch: (() -> Void)?
     var searches = 0
     var sentCommands: [String] = []
@@ -334,6 +361,9 @@ import Foundation
     try setPowerState("other")
     let other = try await restarted.locateDevices()[0]
     try await restarted.linkDevice(other.id)
+    precondition(restarted.receiver == nil && restarted.savedDevices.map(\.id) == [devices[0].id, other.id])
+    restarted.openDevice(other.id)
+    await restarted.refresh()
     precondition(other.id != devices[0].id && restarted.receiver?.harmanVolume.mode == nil)
     guard let defaultCycle = restarted.receiver?.harmanVolume.cycle else { fatalError("Missing linked receiver") }
     precondition(defaultCycle.modes == [.high, .off, .low], "Buttons must follow the observed HK 3770 cycle")
@@ -348,6 +378,8 @@ import Foundation
     precondition(cycledBack)
     try await waitForDisplay("High", at: "other-display")
     let otherReopened = Remote(defaults: prefs, discover: search)
+    precondition(otherReopened.receiver == nil)
+    otherReopened.openVolumeTarget()
     precondition(otherReopened.receiver?.harmanVolume.mode == .high && otherReopened.receiver?.harmanVolume.cycle == .lowFirst)
     try setPowerState("on")
     _ = try await restarted.locateDevices()
@@ -396,6 +428,7 @@ import Foundation
                      })
     let avrID = try await avr.locateDevices()[0].id
     try await avr.linkDevice(avrID)
+    avr.openDevice(avrID)
     precondition(avr.hasPendingInfraredOffer)
     try await avr.configureInfrared("search", receiverId: avrID)
     precondition(avr.receiver?.infrared?.phase == "choose")
@@ -409,6 +442,7 @@ import Foundation
     try await avr.configureInfrared("learn", receiverId: avrID)
     precondition(avr.receiver?.irWake == true && !avr.hasPendingInfraredOffer)
     let restored = Remote(defaults: prefs, discover: search)
+    restored.openDevice(avrID)
     precondition(restored.receiver?.irWake == true && restored.receiver?.online == false)
     let binding = try JSONDecoder().decode(LocalBlaster.self, from: prefs.data(forKey: "directIR." + avrID)!)
     precondition(binding.id == rm4.id && binding.learnedOn == signal && binding.learnedForModel == "AVR 170")
@@ -417,19 +451,23 @@ import Foundation
     precondition(restored.receiver?.irWake == false && !restored.hasPendingInfraredOffer)
 
     let storedID = "uuid:saved-receiver"
+    let modelSuite = suite + ".legacyModels"
+    let modelPrefs = UserDefaults(suiteName: modelSuite)!
+    defer { modelPrefs.removePersistentDomain(forName: modelSuite) }
     let presetModels = ["HK 3700", "HK 3770"]
     let learnModels = ["AVR 151S", "AVR 1510S", "AVR 170", "AVR 1700", "AVR 370", "AVR 3700"]
     for (key, model) in HarmanCatalog.shared.models {
       let saved = ReceiverDevice(id: storedID, host: host, model: model.model, name: "Saved receiver",
                            profile: model.profile, descriptionURL: location)
-      prefs.set(try JSONEncoder().encode(saved), forKey: "directReceiver.v1")
+      modelPrefs.removeObject(forKey: Remote.devicesKey)
+      modelPrefs.set(try JSONEncoder().encode(saved), forKey: LinkedStereo.key)
       let family = String(model.model.split(separator: "/")[0])
       let preset = presetModels.contains(family)
       let learning = learnModels.contains(family)
       precondition(HarmanCatalog.shared.model(key)?.infraredWake == saved.infraredWake, key)
       for candidate in [fixture, binding] {
-        prefs.set(try JSONEncoder().encode(candidate), forKey: "directIR." + storedID)
-        let savedRemote = Remote(defaults: prefs, discover: search)
+        modelPrefs.set(try JSONEncoder().encode(candidate), forKey: "directIR." + storedID)
+        let savedRemote = Remote(defaults: modelPrefs, discover: search)
         precondition((savedRemote.receiver?.infrared != nil) == (preset || learning), key)
         let linked = (preset && candidate.learnedOn == nil) || (learning && candidate.learnedForModel == saved.model)
         precondition(savedRemote.receiver?.irWake == linked && !savedRemote.hasPendingInfraredOffer, key)
@@ -453,6 +491,7 @@ import Foundation
     let failed = await restarted.send("set-mode", "Low")
     precondition(!failed && restarted.receiver?.harmanVolume.mode == nil)
     let afterFailure = Remote(defaults: prefs)
+    afterFailure.openDevice(devices[0].id)
     precondition(afterFailure.receiver?.device.id == devices[0].id && afterFailure.receiver?.harmanVolume.mode == nil)
     print("Verified Harman Volume pacing, sync, relaunch, interrupted writes, receiver reconnection and BroadLink control.")
   }

@@ -15,11 +15,11 @@ Otoha Remote controls network stereos, receivers, powered speakers and streamers
 3. Select your stereo by name and tap **Connect to stereo**. Otoha checks that it answers. On eligible models, choose **Connect an IR blaster** for optional standby wake or **Continue without a blaster**.
 4. Your remote opens with the recommended controls ready to arrange. Tap **Done** to start using it.
 
-Otoha remembers your stereo. To switch, open **Remote options (•••) → Settings → Search for devices**, select a device, and tap **Connect to stereo**. If discovery misses it, choose **Find by IP address** and enter the IPv4 address from the stereo’s network settings. Check that it’s on, join the same home Wi-Fi, and allow Otoha Remote under **Settings → Privacy & Security → Local Network** on your iPhone.
+With one saved stereo, Otoha opens its remote directly. With two or more, **Your stereos** opens first. Tap a stereo to use its remote, or tap **Devices** on the remote to return. Open **Settings → Add device** to connect another stereo. Use the minus button beside a saved device to remove its remote from this iPhone. If discovery misses a stereo, choose **Enter a stereo address** and enter the IPv4 address from the stereo’s network settings. Check that it’s on, join the same home Wi-Fi, and allow Otoha Remote under **Settings → Privacy & Security → Local Network** on your iPhone.
 
 ## Stereos with an infrared remote
 
-Choose **Teach an infrared remote** on the setup screen, name the stereo, and select a supported learning blaster. Teach Volume Up, Volume Down and Mute. Add Power On and Standby if the handset has separate buttons for them. Point the blaster at the stereo during use. You can keep several learned stereos and switch between them in device search. [Infrared setup and blaster compatibility](docs/infrared-wake.md)
+Choose **Teach an infrared remote** on the setup screen, name the stereo, and select a supported learning blaster. Teach Volume Up, Volume Down and Mute. Add Power On and Standby if the handset has separate buttons for them. Point the blaster at the stereo during use. Learned stereos appear alongside network stereos in **Your stereos**. [Infrared setup and blaster compatibility](docs/infrared-wake.md)
 
 ## Optional infrared wake
 
@@ -33,11 +33,11 @@ When iPhone Duo shows its side toolbar, tap the pencil to edit or the gear to op
 
 Changes save as you go. Tap **Done** to use the remote. While editing, **•••** lets you undo this editing session, restore the recommended layout, or open **Select quick inputs**. To choose up to three sources directly from Inputs, hold the widget and release in place. Drag during the same hold to move it.
 
-The front page fits the current screen and text size. All remaining widgets share one vertically scrollable **More controls** page. Use the footer to switch pages, or swipe up from the front page outside the rocker. At the top of **More controls**, swipe down to return. With VoiceOver, adjust **Remote page**. Tap the receiver portrait and choose **Rename stereo** to name it in Otoha, or **Use default name** to restore its advertised name with the serial suffix trimmed. You can also check the connection, switch stereos or configure infrared wake on supported models. For an HK 3700 or HK 3770, **Locate the network jack** highlights the Ethernet connection on its rear panel.
+The front page fits the current screen and text size. All remaining widgets share one vertically scrollable **More controls** page. Use the footer to switch pages, or swipe up from the front page outside the rocker. At the top of **More controls**, swipe down to return. With VoiceOver, adjust **Remote page**. Tap the receiver portrait and choose **Rename stereo** to name it in Otoha, or **Use default name** to restore its advertised name with the serial suffix trimmed. You can also check the connection, manage saved devices or configure infrared wake on supported models. For an HK 3700 or HK 3770, **Locate the network jack** highlights the Ethernet connection on its rear panel.
 
 ## Listening controls
 
-On iOS 18 or later, open Otoha once with your stereo linked. In Control Center, touch and hold an empty area, tap **Add a Control**, and search for **Otoha Remote**. Add **Volume Down**, **Volume Up**, or **Mute** to send a command over home Wi-Fi. Each volume tap moves a compatible receiver by one step. **Open Volume** goes straight to the remote’s volume page. On Wi-Fi Aura and Onyx, use **Mute** to silence the speaker and **Open Volume** to set a level or unmute.
+On iOS 18 or later, open Otoha once with your stereo linked. In Control Center, touch and hold an empty area, tap **Add a Control**, and search for **Otoha Remote**. Add **Volume Down**, **Volume Up**, or **Mute** to send a command over home Wi-Fi. Each volume tap moves a compatible receiver by one step. Control Center uses the last stereo whose remote you opened. **Open Volume** opens its volume page. If you removed that stereo and several remain, open a remote to choose a new target. On Wi-Fi Aura and Onyx, use **Mute** to silence the speaker and **Open Volume** to set a level or unmute.
 
 The following controls describe the HK 3770. Other models use their own source list and supported controls. Wi-Fi Aura and Onyx offer a requested absolute speaker level, discrete mute and unmute, and standby.
 
@@ -74,7 +74,7 @@ Apple enables production codes once the app is **Ready for Distribution** and th
 
 The iOS target requires iOS 17 or later and builds with Xcode 27.1 or newer. For a computer-free installation, distribute the signed iPhone app through TestFlight or the App Store. This source checkout does not provide a public install link.
 
-The standard build uses Bonjour for supported players and blasters, plus individually addressed discovery for SSDP, eISCP and BroadLink on home networks of up to 1,022 hosts per subnet. Local Network permission is sufficient. Each receiver must identify itself and answer its control connection before the phone saves it. Each phone keeps its own linked stereo and settings.
+The standard build uses Bonjour for supported players and blasters, plus individually addressed discovery for SSDP, eISCP and BroadLink on home networks of up to 1,022 hosts per subnet. Local Network permission is sufficient. Each receiver must identify itself and answer its control connection before the phone saves it. Each phone keeps its own saved stereos and their settings.
 
 For larger networks, receivers that only send multicast announcements, and Global Caché blaster discovery, build with `-xcconfig ios/Multicast.xcconfig`. This enables multicast SSDP, broadcast discovery and Global Caché beacons. Apple must grant the signing team Multicast Networking for that configuration. [Apple’s local networking requirements](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)
 

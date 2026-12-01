@@ -44,7 +44,7 @@ enum RemoteType {
 }
 
 enum Panel: String, Identifiable {
-  case power, inputs, quickInputs, mode, connection, infraredOffer
+  case power, inputs, quickInputs, mode, connection, addDevice, infraredOffer
   var id: Self { self }
 }
 
@@ -73,6 +73,7 @@ struct RemoteView: View {
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.scenePhase) private var scene
   @State private var panel: Panel?
+  @State private var addingDevice = false
   @State private var page = 0
   @State private var layoutGeometry: FaceGeometry?
   @State private var revealVolume = false
@@ -127,8 +128,10 @@ struct RemoteView: View {
             }
             dashboard(equipment, book: book)
           }.foregroundStyle(Palette.faceInk).tint(Palette.accentInk)
+        } else if remote.savedDevices.isEmpty {
+          SetupWelcome { panel = .addDevice }
         } else {
-          SetupWelcome { panel = .connection }
+          DeviceSelectionView(settings: { panel = .connection })
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -150,9 +153,12 @@ struct RemoteView: View {
             false)
       }
     }
-    .sheet(item: $panel, onDismiss: offerSetup) { item in
+    .sheet(item: $panel, onDismiss: {
+      addingDevice = false
+      offerSetup()
+    }) { item in
       ReceiverSheet(
-        panel: item, arrangement: arrangement, equipment: equipment, editPage: editLayout,
+        panel: item, arrangement: arrangement, equipment: equipment, addingDevice: $addingDevice, editPage: editLayout,
         saveInputs: { [deviceID] inputs in
           guard let deviceID, deviceID == self.deviceID, let equipment else { return }
           var next = arrangement
@@ -160,9 +166,9 @@ struct RemoteView: View {
           next.limitInputs(for: equipment)
           storeLayout(next)
         }
-      ).id(deviceID).environmentObject(remote)
+      ).environmentObject(remote)
         .presentationDetents(
-          [.connection, .inputs, .quickInputs, .infraredOffer].contains(item) ? [.large] : [.medium, .large]
+          [.connection, .addDevice, .inputs, .quickInputs, .infraredOffer].contains(item) ? [.large] : [.medium, .large]
         )
         .presentationDragIndicator(.visible)
     }
@@ -190,7 +196,7 @@ struct RemoteView: View {
       saved = id.flatMap { key in equipment.flatMap { RemoteArrangement.load(key, receiver: $0) } }
       // Older versions saved layouts as users edited. Snapshot legacy completion once,
       // before the first edit in this version, so a partial new layout can resume.
-      if finishedFirstLayout == nil { finishedFirstLayout = saved != nil }
+      if finishedFirstLayout == nil, id != nil { finishedFirstLayout = saved != nil }
       loadedLayoutID = id
       revealVolume = false
       page = 0
@@ -207,8 +213,12 @@ struct RemoteView: View {
         if visitOffer != .checking { visitOffer = .finished }
       }
       if volumeNavigation.requested && equipment == nil {
-        volumeNavigation.requested = false
-        panel = .connection
+        if remote.savedDevices.isEmpty {
+          volumeNavigation.requested = false
+          panel = .addDevice
+        } else {
+          remote.openVolumeTarget()
+        }
       }
     }
     .onChange(of: online) { _, connected in
@@ -234,13 +244,22 @@ struct RemoteView: View {
       visitOffer = usedVolumeShortcut ? .finished : .ready
       offerSetup()
     }
-    .task(id: scene) {
-      guard scene == .active else { return }
+    .task(id: refreshDeviceID) {
+      guard refreshDeviceID != nil else { return }
       while !Task.isCancelled {
         await remote.refresh()
         try? await Task.sleep(for: .seconds(remote.receiver?.device.profile == "bluos" ? 30 : 5))
       }
     }
+  }
+
+  private var refreshDeviceID: String? {
+    scene == .active && !addingDevice && panel != .addDevice ? deviceID : nil
+  }
+
+  private var devicesButton: some View {
+    Button("Devices", systemImage: "chevron.left", action: remote.showDevices)
+      .accessibilityLabel("Back to devices").accessibilityIdentifier("backToDevices")
   }
 
   @available(iOS 27.1, *)
@@ -253,6 +272,9 @@ struct RemoteView: View {
       ToolbarItem(placement: .topBarTrailing) { addControlMenu(device) }
       ToolbarOverflowMenu { layoutOptions(device) }
     } else {
+      if remote.savedDevices.count > 1 {
+        ToolbarItem(placement: .topBarLeading) { devicesButton }
+      }
       ToolbarItemGroup(placement: .topBarTrailing) {
         editButton
         settingsButton
@@ -275,7 +297,11 @@ struct RemoteView: View {
       editingBar(device)
     } else {
       HStack(spacing: 12) {
-        OtohaSignature(font: RemoteType.display(26), tracking: -0.6)
+        if remote.savedDevices.count > 1 {
+          devicesButton.font(RemoteType.label(17)).frame(minHeight: 44)
+        } else {
+          OtohaSignature(font: RemoteType.display(26), tracking: -0.6)
+        }
         Spacer()
         editButton.font(RemoteType.label(15, relativeTo: .subheadline).weight(.medium)).frame(minHeight: 44)
         Menu {
@@ -351,7 +377,7 @@ struct RemoteView: View {
 
   @ViewBuilder private func layoutOptions(_ device: Receiver) -> some View {
     if RemoteModule.available(for: device).contains(.inputs) {
-      Button("Select quick inputs", systemImage: "pin") { panel = .quickInputs }
+      Button("Choose favorite inputs", systemImage: "pin") { panel = .quickInputs }
     }
     if let originalLayout {
       Button("Undo layout changes", systemImage: "arrow.uturn.backward") { storeLayout(originalLayout) }
@@ -450,7 +476,7 @@ struct RemoteView: View {
     guard panel == nil, let deviceID, loadedLayoutID == deviceID, !editing, !showingAdChoice else { return }
     if remote.hasPendingInfraredOffer {
       if online { panel = .infraredOffer }
-    } else if saved == nil || finishedFirstLayout != true {
+    } else if finishedFirstLayout != true {
       editLayout()
     } else if purchase.access == .free, scene == .active, !volumeNavigation.requested {
       if pendingAdChoice {
@@ -768,7 +794,7 @@ struct RemoteView: View {
         utility("Power", detail: action?.label ?? device.connection.rawValue, symbol: "power", showsChevron: editing)
       }
       .disabled(action == nil || remote.busy)
-      .accessibilityLabel(action == .toggle ? "Toggle power" : "Power")
+      .accessibilityLabel(action == .toggle ? "Turn power on or off" : "Power")
       .accessibilityValue(action?.label ?? device.connection.rawValue)
       .accessibilityIdentifier("powerButton")
 
@@ -812,14 +838,14 @@ struct RemoteView: View {
               }
             }
           }
-          Button("Cycle mode", systemImage: "arrow.clockwise") { Task { await remote.send("harman") } }
-          Button("Sync with receiver", systemImage: "arrow.triangle.2.circlepath") { panel = .mode }
+          Button("Next sound mode", systemImage: "arrow.clockwise") { Task { await remote.send("harman") } }
+          Button("Match stereo display", systemImage: "arrow.triangle.2.circlepath") { panel = .mode }
         }
       } label: {
         utility("Sound mode", detail: state?.mode?.rawValue ?? "Choose mode", symbol: "waveform")
           .overlay(alignment: .top) { Rectangle().fill(Palette.faceLine).frame(height: 1) }
       }.disabled(!canControl).accessibilityLabel("Sound mode")
-        .accessibilityValue(state?.mode?.rawValue ?? "Unsynced").accessibilityIdentifier("soundMode")
+        .accessibilityValue(state?.mode?.rawValue ?? "Choose the mode shown on your stereo").accessibilityIdentifier("soundMode")
   }
 
   private var quickInputs: some View {
@@ -830,7 +856,7 @@ struct RemoteView: View {
         rowTitle("Inputs")
         Spacer()
         if let last {
-          Text((typeSize.isAccessibilitySize ? "Sent · " : "Last request · ") + last.name)
+          Text((typeSize.isAccessibilitySize ? "Sent · " : "Last chosen · ") + last.name)
             .font(RemoteType.label(13, relativeTo: .caption)).lineLimit(1).minimumScaleFactor(0.75)
             .foregroundStyle(Palette.faceSecondary)
         }
@@ -844,7 +870,7 @@ struct RemoteView: View {
             Button { Task { await remote.send("source", source.id) } } label: {
               keyLegend(source.name, symbol: source.icon).frame(maxWidth: .infinity, maxHeight: .infinity)
             }.buttonStyle(PanelKeyStyle(marked: selected)).disabled(!canControl)
-              .accessibilityLabel(source.name).accessibilityValue(selected ? "Last requested" : "")
+              .accessibilityLabel(source.name).accessibilityValue(selected ? "Last chosen" : "")
           }
           if hasMore {
             Button { panel = .inputs } label: {

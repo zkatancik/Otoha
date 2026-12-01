@@ -25,12 +25,12 @@ struct Source: Identifiable {
       detail: "Wireless audio"),
     Source(id: "fm", name: "FM / AM", icon: "radio", detail: "Radio tuner"),
     Source(id: "cd", name: "CD", icon: "opticaldisc", detail: "Disc player"),
-    Source(id: "network", name: "Network", icon: "network", detail: "Media server"),
+    Source(id: "network", name: "Network", icon: "network", detail: "Music on your home network"),
     Source(id: "usb", name: "USB / iPod", icon: "cable.connector", detail: "Connected device"),
     Source(
       id: "cable", name: "Cable / Sat", icon: "antenna.radiowaves.left.and.right",
-      detail: "Set-top box"),
-    Source(id: "internet", name: "Internet radio", icon: "globe", detail: "vTuner"),
+      detail: "Cable or satellite box"),
+    Source(id: "internet", name: "Internet radio", icon: "globe", detail: "Online radio stations"),
   ]
 }
 
@@ -136,6 +136,14 @@ struct RemoteArrangement: Codable, Equatable {
     var values = defaults.dictionary(forKey: Self.storageKey) ?? [:]
     values[id] = try? JSONEncoder().encode(self)
     defaults.set(values, forKey: Self.storageKey)
+  }
+
+  static func remove(_ id: String, defaults: UserDefaults) {
+    for key in [storageKey, "frontPagesByDevice.v1"] {
+      if var values = defaults.dictionary(forKey: key), values.removeValue(forKey: id) != nil {
+        defaults.set(values, forKey: key)
+      }
+    }
   }
 }
 

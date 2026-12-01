@@ -6,7 +6,7 @@ enum StereoVolumeCommand: String, CaseIterable, Sendable {
   func send(using defaults: UserDefaults?,
             discover: () async throws -> [ReceiverDevice] = ReceiverNetwork.discover) async throws {
     guard let saved = LinkedStereo.device(in: defaults) else {
-      throw RemoteError("Open Otoha Remote and link your stereo first.")
+      throw RemoteError("Open Otoha Remote and choose a stereo to control.")
     }
     let action: String
     switch self {

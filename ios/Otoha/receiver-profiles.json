@@ -371,7 +371,7 @@
           "id": "network",
           "name": "Network",
           "icon": "network",
-          "detail": "Media server",
+          "detail": "Music on your home network",
           "wire": "Home Network"
         },
         {
@@ -385,14 +385,14 @@
           "id": "cable",
           "name": "Cable / Sat",
           "icon": "satellite-dish",
-          "detail": "Set-top box",
+          "detail": "Cable or satellite box",
           "wire": "Cable Sat"
         },
         {
           "id": "internet",
           "name": "Internet radio",
           "icon": "radio-tower",
-          "detail": "vTuner",
+          "detail": "Online radio stations",
           "wire": "vTuner"
         }
       ]
@@ -438,7 +438,7 @@
           "id": "cable",
           "name": "Cable / Sat",
           "icon": "satellite-dish",
-          "detail": "Set-top box",
+          "detail": "Cable or satellite box",
           "wire": "Cable Sat"
         },
         {
@@ -458,13 +458,13 @@
           "id": "network",
           "name": "Network",
           "icon": "network",
-          "detail": "Media server",
+          "detail": "Music on your home network",
           "wire": "Home Network"
         },
         {
           "id": "aux",
           "name": "Aux",
-          "detail": "Auxiliary input",
+          "detail": "Device connected by audio cable",
           "wire": "AUX"
         }
       ]
@@ -540,7 +540,7 @@
         {
           "id": "aux",
           "name": "Aux",
-          "detail": "Auxiliary input",
+          "detail": "Device connected by audio cable",
           "wire": "AUX"
         }
       ]

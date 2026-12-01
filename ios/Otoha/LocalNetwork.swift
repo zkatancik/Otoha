@@ -213,7 +213,7 @@ enum LocalDiscovery {
         receive(until: min(deadline, LocalSocket.now + 0.12))
       }
     }
-    guard searched else { throw RemoteError("Use your regular home Wi-Fi. This search needs a home-sized network.") }
+    guard searched else { throw RemoteError("Try searching on your home Wi-Fi, or enter your stereo’s address.") }
     guard delivered else { throw RemoteError("Allow Otoha under Settings → Privacy & Security → Local Network, then search again.") }
     return results
   }

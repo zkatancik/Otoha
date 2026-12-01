@@ -24,14 +24,14 @@ struct IRHandsetSetup: View {
         }
         Section("Infrared blaster") {
           if let selected {
-            LabeledContent("Linked for setup", value: selected.label)
+            LabeledContent("Selected blaster", value: selected.label)
             Button("Change blaster") {
               self.selected = nil
               signals.removeAll()
               message = ""
             }.disabled(task != nil)
           } else {
-            Text("Use a BroadLink RM, IRKit, or a Nature Remo with local control on the same Wi-Fi. Point its infrared emitter toward the stereo.")
+            Text("A blaster copies your remote’s buttons. Connect a compatible BroadLink RM, IRKit or Nature Remo to your iPhone’s Wi-Fi. Place it facing the stereo.")
             Button(searched ? "Search again" : "Find a blaster", action: search).disabled(task != nil)
             ForEach(devices) { device in
               Button {
@@ -40,7 +40,9 @@ struct IRHandsetSetup: View {
               } label: {
                 VStack(alignment: .leading) {
                   Text(device.label)
-                  Text(device.host).font(.caption).foregroundStyle(.secondary)
+                  if devices.filter({ $0.label == device.label }).count > 1 {
+                    Text(device.host).font(.caption).foregroundStyle(.secondary)
+                  }
                 }
               }.disabled(task != nil)
             }
@@ -55,7 +57,7 @@ struct IRHandsetSetup: View {
           Section {
             ForEach(IRHandset.optionalPower, id: \.self) { key in learnRow(key) }
           } header: { Text("Optional power buttons") } footer: {
-            Text("Teach separate Power On and Standby buttons if your original remote has them. Leave these blank for a single power toggle.")
+            Text("Copy these if your remote has separate On and Standby buttons. If one button does both, skip this step.")
           }
         }
         if !phase.isEmpty {
@@ -115,7 +117,7 @@ struct IRHandsetSetup: View {
       defer { if operation == id { task = nil; phase = "" } }
       do { try await work(id) }
       catch is CancellationError {}
-      catch { if operation == id { message = error.localizedDescription } }
+      catch { if operation == id { message = RemoteError.forListener(error).message } }
     }
   }
 
@@ -132,7 +134,7 @@ struct IRHandsetSetup: View {
       guard operation == id else { return }
       devices = found
       searched = true
-      if found.isEmpty { message = "No compatible learners found. Check the blaster’s power and network." }
+      if found.isEmpty { message = "No blasters found that can copy buttons. Check that yours is on and connected to your home Wi-Fi." }
     }
   }
 
@@ -143,7 +145,7 @@ struct IRHandsetSetup: View {
       try Task.checkCancellation()
       let signal = try await DirectInfrared.learnSignal(current) {
         Task { @MainActor in
-          if operation == id, task != nil { phase = "Press " + (labels[key] ?? key) + " now." }
+          if operation == id, task != nil { phase = "Point your remote at the blaster and press " + (labels[key] ?? key) + " once." }
         }
       }
       guard operation == id else { return }

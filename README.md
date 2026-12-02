@@ -88,8 +88,8 @@ See [receiver protocol notes](docs/receiver.md) for handset framing and known de
 
 ## License
 
-Otoha’s original source code, including its build scripts and tests, is available under the [Mozilla Public License 2.0](LICENSE). You may build, modify, distribute and sell the software. If you distribute a build, tell recipients where they can obtain the MPL-covered source for that build, including your changes to covered files.
+Otoha’s original source code, including its build scripts and tests, is source-available under the [PolyForm Perimeter License 1.0.0](LICENSE). You can build the app for your own stereo, modify it and share fixes under the license. Providing a competing product based on this code requires separate permission. That includes publishing a substitute remote app, whether paid, ad-supported or free.
 
-Otoha reserves rights in its original visual assets, including the app icon, illustrations, 3D models, screenshots and promotional videos. Reuse of those assets requires separate permission unless otherwise permitted by law. The MPL grants no trademark rights in the Otoha name or logo.
+Otoha reserves rights in its original visual assets, including the app icon, illustrations, 3D models, screenshots and promotional videos. Reuse of those assets requires separate permission unless otherwise permitted by law. The code license grants no trademark rights in the Otoha name or logo.
 
 Third-party materials retain their own licenses. Bundled notices include those for [Instrument Sans](ios/Otoha/Fonts/InstrumentSans-LICENSE.txt), [Barlow Semi Condensed](ios/Otoha/Fonts/BarlowSemiCondensed-LICENSE.txt), [Three.js](ios/Otoha/ModelViewer/Three-LICENSE.txt) and [Draco](ios/Otoha/ModelViewer/Draco-LICENSE.txt).

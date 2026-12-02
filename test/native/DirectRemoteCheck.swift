@@ -311,6 +311,17 @@ import Foundation
     precondition(Remote(defaults: prefs).speakerPair(for: namedDevice).model == "Bookshelf monitors")
     let standalone = ReceiverDevice(id: "test-speaker", host: "localhost", model: "Aura", name: "Aura", profile: "mm")
     precondition(!remote.speakerPair(for: standalone).enabled)
+    for (profile, model, expected) in [
+      ("musicCast", "HTR-5072", true), ("musicCast", "MusicCast 50", false),
+      ("eiscp", "CR-N775", true), ("eiscp", "NCP-302", false),
+      ("bluos", "POWERNODE EDGE", true), ("bluos", "PULSE FLEX", false),
+      ("heos", "Denon Home Amp", true), ("heos", "Denon Home 150", false),
+      ("soundTouch", "SoundTouch SA-5", true), ("soundTouch", "Wave SoundTouch Music System", false),
+      ("upnp", "WiiM Amp", true), ("upnp", "WiiM Sound", false), ("upnp", "Unknown", false)
+    ] {
+      let device = ReceiverDevice(id: model, host: "localhost", model: model, name: model, profile: profile)
+      precondition(remote.speakerPair(for: device).enabled == expected, model)
+    }
     remote.saveSpeakerPair(pair, for: standalone)
     precondition(remote.speakerPair(for: standalone).model.isEmpty)
     verifyWidgetLayout(remote.receiver!, defaults: prefs)

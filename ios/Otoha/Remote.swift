@@ -64,9 +64,43 @@ struct SpeakerPair: Codable, Equatable {
   var model = ""
 
   init(device: ReceiverDevice) {
-    enabled = ["stereo", "avr", "bds3", "bds4", "infrared", "denon"].contains(device.profile)
-      || device.model.range(of: #"^(AVR|AVC|RX-|R-N|TX-|STR-|VSX-|DTR-|DRX-|NR1|SR[0-9])"#,
-                            options: [.regularExpression, .caseInsensitive]) != nil
+    enabled = Self.showsPairByDefault(for: device)
+  }
+
+  private static func showsPairByDefault(for device: ReceiverDevice) -> Bool {
+    switch device.profile {
+    case "stereo", "avr", "bds3", "bds4", "infrared", "denon": return true
+    case "mm": return false
+    default: break
+    }
+
+    // Shared network protocols can identify both a stereo component and an all-in-one speaker.
+    let models = [device.model, device.artworkModelNumber].compactMap { $0 }
+    func matches(_ pattern: String) -> Bool {
+      models.contains { $0.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil }
+    }
+    if matches(#"\b(AVR|AVC|RX-|R-N|TX-|STR-|VSX-|DTR-|DRX-|NR1|SR[0-9])"#) { return true }
+
+    switch device.profile {
+    case "musicCast":
+      return matches(#"\b(TSR-|HTR-|CX-A|XDA-|NP-S|WX[AC]-|MCR-|CRX-|CD-NT|TT-N)"#)
+    case "eiscp":
+      return matches(#"\b(DSX-|DTM-|CR-N|HT-R|NS-6|HM[78]|SC-LX|SX-N|NT-5)"#)
+    case "bluos":
+      return matches(#"\b(POWERNODE|NODE|VAULT|N[0-9]{3}|V[0-9]{3}|B(100|160|170|400)S|40 ST|Classic STREAM|Stream-XR|SOUND HUB|IMS-4|C ?[0-9]{3}|M ?[0-9]{2}|CI[- ]|Streaming (Pre-)?Amplifier)"#)
+    case "heos":
+      return matches(#"\b(HEOS (Drive|Amp|Link|AVR)|Home Amp|PMA-|MODEL (M[14]|40n|60n))"#)
+    case "soundTouch":
+      return matches(#"\b(SA-[45]|Stereo JC|Wireless Link|Acoustimass|Lifestyle (550|600|650)|(?:Lifestyle |CineMate |SoundTouch )(?:SoundTouch )?(220|235|520|525|535))"#)
+    case "upnp":
+      let brand = device.artworkManufacturer?.lowercased() ?? ""
+      if brand.contains("wiim") || brand.contains("linkplay") || matches(#"\bWiiM\b"#) {
+        return matches(#"\b(Amp|Mini|Pro|Ultra)\b"#)
+      }
+      return matches(#"\b(Amp|Connect|Sneaky DS|Akurate DSM)\b"#)
+        || brand.contains("lumin")
+    default: return false
+    }
   }
 }
 

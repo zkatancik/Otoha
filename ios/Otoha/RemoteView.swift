@@ -44,12 +44,18 @@ enum RemoteType {
 }
 
 enum Panel: Hashable, Identifiable {
-  case power, inputs, quickInputs, mode, connection, addDevice, infraredOffer, speakers
+  case power, inputs, mode, connection, addDevice, infraredOffer, speakers
   case handset(HarmanControlGroup)
+  case favorites(RemoteModule)
+
+  var editedModule: RemoteModule? {
+    if case .favorites(let module) = self { return module }
+    return nil
+  }
   var id: Self { self }
   var needsLargeSheet: Bool {
     if case .handset = self { return true }
-    return [.connection, .addDevice, .inputs, .quickInputs, .infraredOffer].contains(self)
+    return editedModule != nil || [.connection, .addDevice, .inputs, .infraredOffer].contains(self)
   }
 }
 
@@ -99,7 +105,9 @@ struct RemoteView: View {
   @AppStorage("finishedFirstRemoteLayout.v1") private var finishedFirstLayout: Bool?
   @AppStorage("lastAdFreeOfferAt.v1") private var lastAdFreeOfferAt = 0.0
   @State private var pendingAdChoice = false
-  @State private var showingAdChoice = false
+  @State private var showingAdChoiceSheet = false
+  @State private var showingWeeklyReminder = false
+  private var showingAdChoice: Bool { showingAdChoiceSheet || showingWeeklyReminder }
   private enum VisitOffer { case checking, ready, banner, finished }
   @State private var visitOffer = VisitOffer.checking
   @State private var usedVolumeShortcut = false
@@ -128,6 +136,9 @@ struct RemoteView: View {
   private var equipment: Receiver? { remote.receiver }
   private var online: Bool { remote.receiver?.online == true }
   private var canControl: Bool { online && !remote.busy }
+  private var shouldCheckPurchases: Bool {
+    scene == .active && (finishedFirstLayout == true || panel == .connection)
+  }
   private var canShowAds: Bool {
     equipment != nil && finishedFirstLayout == true && !pendingAdChoice && !showingAdChoice && !editing
       && !remote.hasPendingInfraredOffer && panel != .connection
@@ -192,11 +203,10 @@ struct RemoteView: View {
     }) { item in
       ReceiverSheet(
         panel: item, arrangement: arrangement, equipment: equipment, addingDevice: $addingDevice, editPage: editLayout,
-        saveInputs: { [deviceID] inputs in
-          guard let deviceID, deviceID == self.deviceID, let equipment else { return }
+        saveControls: { [deviceID] module, selection in
+          guard let deviceID, deviceID == self.deviceID else { return }
           var next = arrangement
-          next.inputs = inputs
-          next.limitInputs(for: equipment)
+          next.selectControls(selection, for: module)
           storeLayout(next)
         }
       ).environmentObject(remote)
@@ -206,21 +216,24 @@ struct RemoteView: View {
         .presentationDragIndicator(.visible)
         .sheetAtToolbarEdge(sideToolbarEdge)
     }
-    .sheet(isPresented: $showingAdChoice, onDismiss: {
-      hasChosenAdPlan = true
-      pendingAdChoice = false
-      visitOffer = .finished
-    }) {
-      AdSettings(isReturning: !pendingAdChoice, continueWithAds: { showingAdChoice = false })
+    .sheet(isPresented: $showingAdChoiceSheet, onDismiss: finishAdChoice) {
+      AdSettings(presentation: pendingAdChoice ? .setup : .invitation, continueWithAds: { showingAdChoiceSheet = false })
         .presentationDragIndicator(.visible)
         .presentationBackground(Palette.face)
         .interactiveDismissDisabled(purchase.busy)
         .sheetAtToolbarEdge(sideToolbarEdge)
+        .onAppear(perform: recordAdChoice)
+    }
+    .fullScreenCover(isPresented: $showingWeeklyReminder, onDismiss: finishAdChoice) {
+      AdSettings(presentation: .weekly, continueWithAds: { showingWeeklyReminder = false })
+        .interactiveDismissDisabled(purchase.busy)
+        .onAppear(perform: recordAdChoice)
     }
     .onChange(of: purchase.access) {
       if purchase.access == .adFree {
         ads.deactivate()
-        showingAdChoice = false
+        showingAdChoiceSheet = false
+        showingWeeklyReminder = false
         pendingAdChoice = false
         visitOffer = .finished
       } else if purchase.access == .free && pendingAdChoice {
@@ -269,8 +282,8 @@ struct RemoteView: View {
         offerSetup()
       }
     }
-    .task(id: scene == .active && finishedFirstLayout == true) {
-      guard scene == .active, finishedFirstLayout == true else { return }
+    .task(id: shouldCheckPurchases) {
+      guard shouldCheckPurchases else { return }
       await purchase.refreshOnActivation()
       guard !Task.isCancelled, purchase.access == .free, visitOffer == .checking else { return }
       visitOffer = usedVolumeShortcut ? .finished : .ready
@@ -415,8 +428,17 @@ struct RemoteView: View {
   }
 
   @ViewBuilder private func layoutOptions(_ device: Receiver) -> some View {
-    if RemoteModule.available(for: device).contains(.inputs) {
-      Button("Choose favorite inputs", systemImage: "pin") { panel = .quickInputs }
+    let available = RemoteModule.available(for: device)
+    if available.contains(.inputs) {
+      Button(RemoteModule.inputs.pickerTitle, systemImage: "pin") { panel = .favorites(.inputs) }
+    }
+    let panels = available.filter { $0 != .inputs && !$0.controlOptions(for: device).isEmpty }
+    if !panels.isEmpty {
+      Menu("Choose panel controls", systemImage: "slider.horizontal.3") {
+        ForEach(panels) { module in
+          Button(module.name, systemImage: module.symbol) { panel = .favorites(module) }
+        }
+      }
     }
     if let originalLayout {
       Button("Undo layout changes", systemImage: "arrow.uturn.backward") { storeLayout(originalLayout) }
@@ -518,16 +540,27 @@ struct RemoteView: View {
         let now = Date.now.timeIntervalSince1970
         // Start older installations with a full week before their first automatic sheet.
         if lastAdFreeOfferAt <= 0 || lastAdFreeOfferAt > now { lastAdFreeOfferAt = now }
-        if now - lastAdFreeOfferAt >= 7 * 24 * 60 * 60 { presentAdChoice() }
-        else { visitOffer = .banner }
+        if now - lastAdFreeOfferAt >= 7 * 24 * 60 * 60 {
+          visitOffer = .finished
+          showingWeeklyReminder = true
+        } else { visitOffer = .banner }
       }
     }
   }
 
   private func presentAdChoice() {
     visitOffer = .finished
+    showingAdChoiceSheet = true
+  }
+
+  private func recordAdChoice() {
     lastAdFreeOfferAt = Date.now.timeIntervalSince1970
-    showingAdChoice = true
+  }
+
+  private func finishAdChoice() {
+    hasChosenAdPlan = true
+    pendingAdChoice = false
+    visitOffer = .finished
   }
 
   private func handset(_ device: Receiver, alongsideScene: Bool) -> some View {
@@ -548,10 +581,12 @@ struct RemoteView: View {
   private func dashboard(_ device: Receiver, alongsideScene: Bool) -> some View {
     GeometryReader { geometry in
       let size = geometry.size
-      let layout = FaceGeometry(
+      let base = FaceGeometry(
         size: size, fold: nil, wide: !alongsideScene && (widthClass == .regular || size.width >= 620 || size.width > size.height),
         accessibility: typeSize.isAccessibilitySize, speaker: device.speaker, footer: 44, alongsideScene: alongsideScene)
-      let faces = layout.pages(for: dragPreview ?? arrangement, available: RemoteModule.available(for: device), keepLibrary: editing)
+      let available = RemoteModule.available(for: device)
+      let layout = base.sized(for: arrangement, receiver: device, available: available)
+      let faces = layout.pages(for: dragPreview ?? arrangement, available: available, keepLibrary: editing)
       let volumePage = volumeNavigation.requested && loadedLayoutID == device.device.id && scene == .active
         ? faces.firstIndex { $0.widgets.contains(.volume) }
         : nil
@@ -574,7 +609,7 @@ struct RemoteView: View {
         .onChange(of: volumePage, initial: true) {
           guard let volumePage else { return }
           if editing { finishEditing() }
-          revealVolume = alongsideScene || faces[volumePage].extra
+          revealVolume = alongsideScene || faces[volumePage].extra || faces[volumePage].scrollingColumn != nil
           page = volumePage
           panel = nil
           volumeNavigation.requested = false
@@ -635,7 +670,8 @@ struct RemoteView: View {
     HStack(spacing: 8) {
       ForEach(face.columns.indices, id: \.self) { column in
         controlColumn(face.columns[column], column: column, extra: face.extra,
-                      inset: face.columns.count == 1 ? 16 : 0, device: device, layout: layout)
+                      inset: face.columns.count == 1 ? 16 : 0, device: device, layout: layout,
+                      overflow: face.scrollingColumn == column)
       }
     }.padding(.horizontal, face.columns.count > 1 ? 16 : 0)
       .overlay {
@@ -651,9 +687,9 @@ struct RemoteView: View {
   }
 
   private func controlColumn(_ modules: [RemoteModule], column: Int, extra: Bool, inset: CGFloat,
-                             device: Receiver, layout: FaceGeometry) -> some View {
+                             device: Receiver, layout: FaceGeometry, overflow: Bool = false) -> some View {
     GeometryReader { area in
-      let scrolling = extra || layout.alongsideScene
+      let scrolling = extra || layout.alongsideScene || overflow
       let topInset: CGFloat = scrolling && editing ? 10 : 0
       let size = CGSize(width: max(0, area.size.width - 2 * inset), height: max(0, area.size.height - topInset))
       let frames = layout.frames(for: modules, arrangement: dragPreview ?? arrangement,
@@ -703,7 +739,7 @@ struct RemoteView: View {
 
   private func widgetView(_ widget: RemoteModule, device: Receiver, layout: FaceGeometry, extra: Bool) -> some View {
     let held = lifted == widget
-    return module(widget, device: device)
+    return module(widget, device: device, layout: layout)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .allowsHitTesting(!editing)
       .accessibilityHidden(editing)
@@ -788,27 +824,40 @@ struct RemoteView: View {
               .background(Palette.faceKey, in: Capsule()).padding(6)
               .allowsHitTesting(false).accessibilityHidden(true)
           }
+        } else if editing, lifted == nil, !widget.controlOptions(for: device).isEmpty {
+          Button { panel = .favorites(widget) } label: {
+            Image(systemName: "slider.horizontal.3").font(.subheadline.weight(.semibold))
+              .padding(6).background(Palette.faceKey, in: Circle())
+              .frame(width: 44, height: 44).contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel(widget.pickerTitle)
+          .accessibilityIdentifier("edit-options-" + widget.rawValue)
+          .widgetRegion(.rowAction(widget))
         }
       }
       .modifier(EditWiggle(widget: widget, still: !editing || held))
   }
 
-  @ViewBuilder private func module(
-    _ kind: RemoteModule, device: Receiver
-  )
-    -> some View
-  {
-    switch kind {
-    case .volume:
-      volumeConsole(device)
-    case .inputs: quickInputs
-    case .power: powerRow(device)
-    case .harman: soundMode
-    case .tuner: handsetWidget(.tuner, device: device)
-    case .sound: handsetWidget(.sound, device: device)
-    case .disc: handsetWidget(.disc, device: device)
-    case .playback: playback
-    case .navigation: navigationPad
+  private func module(_ kind: RemoteModule, device: Receiver, layout: FaceGeometry) -> some View {
+    let widget = WidgetPanel(kind, receiver: device, arrangement: arrangement)
+    let base = kind.minimumHeight(compact: layout.compact, accessibility: layout.accessibility, speaker: device.speaker)
+    return VStack(alignment: .leading, spacing: 4) {
+      switch kind {
+      case .volume: volumeConsole(device).frame(height: base)
+      case .power: powerRow(device)
+      case .harman: soundMode
+      case .inputs: inputHeading(device)
+      case .navigation where widget.usesDirectionPad: navigationPad.frame(height: base)
+      default:
+        if let group = kind.controlGroup {
+          handsetHeading(kind.name, group: group)
+        }
+      }
+      ForEach(Array(widget.rows.enumerated()), id: \.offset) { _, row in
+        controlRow(row, module: kind, device: device, accessibility: layout.accessibility)
+          .frame(height: row.height(for: kind, accessibility: layout.accessibility))
+      }
     }
   }
 
@@ -933,44 +982,17 @@ struct RemoteView: View {
     .overlay(alignment: .top) { Rectangle().fill(Palette.faceLine).frame(height: 1).allowsHitTesting(false) }
   }
 
-  private var quickInputs: some View {
-    let pinned = arrangement.quickInputs(for: equipment)
-    let last = Source.available(equipment).first { $0.id == equipment?.lastSource }
-    return VStack(alignment: .leading, spacing: 6) {
-      HStack(spacing: 8) {
-        rowTitle("Inputs")
-        Spacer()
-        if let last {
-          Text((typeSize.isAccessibilitySize ? "Sent · " : "Last chosen · ") + last.name)
-            .font(RemoteType.label(13, relativeTo: .caption)).lineLimit(1).minimumScaleFactor(0.75)
-            .foregroundStyle(Palette.faceSecondary)
-        }
+  private func inputHeading(_ device: Receiver) -> some View {
+    let last = Source.available(device).first { $0.id == device.lastSource }
+    return HStack(spacing: 8) {
+      rowTitle("Inputs")
+      Spacer()
+      if let last {
+        Text((typeSize.isAccessibilitySize ? "Sent · " : "Last chosen · ") + last.name)
+          .font(RemoteType.label(13, relativeTo: .caption)).lineLimit(1).minimumScaleFactor(0.75)
+          .foregroundStyle(Palette.faceSecondary)
       }
-      GeometryReader { area in
-        let hasMore = pinned.count < Source.available(equipment).count || pinned.isEmpty
-        let moreWidth: CGFloat = pinned.isEmpty ? area.size.width - 6 : pinned.count == RemoteArrangement.quickInputLimit ? 48 : (area.size.width - 6) / CGFloat(pinned.count + 1)
-        HStack(spacing: 3) {
-          ForEach(pinned) { source in
-            let selected = source.id == last?.id
-            Button { Task { await remote.send("source", source.id) } } label: {
-              keyLegend(source.name, symbol: source.icon).frame(maxWidth: .infinity, maxHeight: .infinity)
-            }.buttonStyle(PanelKeyStyle(marked: selected)).disabled(!canControl)
-              .accessibilityLabel(source.name).accessibilityValue(selected ? "Last chosen" : "")
-          }
-          if hasMore {
-            Button { panel = .inputs } label: {
-              Group {
-                if pinned.count == RemoteArrangement.quickInputLimit { Image(systemName: "ellipsis") }
-                else { keyLegend(pinned.isEmpty ? "Choose input" : "More", symbol: "ellipsis") }
-              }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            }.buttonStyle(PanelKeyStyle()).frame(width: max(44, moreWidth))
-              .accessibilityLabel("More inputs").accessibilityIdentifier("moreInputs")
-          }
-        }.padding(3)
-          .background(Palette.panelFar, in: RoundedRectangle(cornerRadius: 9))
-      }.frame(height: typeSize.isAccessibilitySize ? 75 : 59)
-    }.frame(maxHeight: .infinity, alignment: .center)
-      .contentTransition(.opacity).animateChange(of: last?.id)
+    }
   }
 
   private func keyLegend(_ title: String, symbol: String) -> some View {
@@ -998,46 +1020,60 @@ struct RemoteView: View {
       .accessibilityIdentifier("open-" + group.rawValue)
   }
 
-  private func handsetWidget(_ group: HarmanControlGroup, device: Receiver) -> some View {
-    let controls = device.handsetControls.filter { $0.group == group }
-    let quick = controls.filter { $0.maximum == nil && $0.confirmation == nil }.prefix(2)
-    return VStack(alignment: .leading, spacing: 2) {
-      handsetHeading(group.title, group: group)
+  @ViewBuilder private func controlRow(_ row: WidgetControlRow, module: RemoteModule, device: Receiver,
+                                       accessibility: Bool) -> some View {
+    switch row {
+    case .keypad(let control):
+      FrequencyKeypad(keyHeight: accessibility ? 56 : 44) { digit in
+        Task { await remote.send(control.id, String(digit), for: device.device.id) }
+      }.buttonStyle(PanelKeyStyle()).disabled(!canControl)
+    case .level(let control, let maximum):
+      HarmanLevelRow(control: control, maximum: maximum) { value in
+        Task { await remote.send(control.id, String(value), for: device.device.id) }
+      }.id(control.id).padding(.horizontal, 8).disabled(!canControl)
+    case .keys(let keys):
       HStack(spacing: 3) {
-        ForEach(quick) { control in
-          let label = keyLegend(control.title, symbol: control.symbol).frame(maxWidth: .infinity, maxHeight: .infinity)
-          Group {
-            if let choices = control.choices {
-              Menu {
-                ForEach(choices, id: \.self) { choice in
-                  Button(choice) { Task { await remote.send(control.id, choice, for: device.device.id) } }
-                }
-              } label: { label }
-            } else {
-              Button { Task { await remote.send(control.id, for: device.device.id) } } label: { label }
-            }
-          }.buttonStyle(PanelKeyStyle()).disabled(!canControl)
-            .accessibilityIdentifier("quick-" + control.id)
+        ForEach(keys) { key in
+          controlKey(key, module: module, device: device, compactMore: keys.count == 4)
         }
-      }.padding(3).frame(height: 52).background(Palette.panelFar, in: RoundedRectangle(cornerRadius: 9))
+      }.padding(3).background(Palette.panelFar, in: RoundedRectangle(cornerRadius: 9))
     }
   }
 
-  private var playback: some View {
-    let hasOptions = equipment?.handsetControls.contains(where: { $0.group == .transport }) == true
-    return VStack(alignment: .leading, spacing: hasOptions ? 1 : 6) {
-      if hasOptions {
-        handsetHeading("Playback", group: .transport)
-      } else { rowTitle("Playback") }
-      HStack(spacing: 3) {
-        extraKey("previous", "backward.end.fill", "Previous")
-        extraKey("play", "play.fill", "Play")
-        extraKey("pause", "pause.fill", "Pause")
-        extraKey("next", "forward.end.fill", "Next")
-      }.padding(3).frame(height: 57)
-        .background(Palette.panelFar, in: RoundedRectangle(cornerRadius: 9))
+  @ViewBuilder private func controlKey(_ key: WidgetControl, module: RemoteModule, device: Receiver,
+                                       compactMore: Bool) -> some View {
+    let legend = keyLegend(key.title, symbol: key.symbol).frame(maxWidth: .infinity, maxHeight: .infinity)
+    switch key.kind {
+    case .input:
+      let selected = device.lastSource == key.id
+      Button { Task { await remote.send("source", key.id, for: device.device.id) } } label: { legend }
+        .buttonStyle(PanelKeyStyle(marked: selected)).disabled(!canControl)
+        .accessibilityLabel(key.title).accessibilityValue(selected ? "Last chosen" : "")
+    case .moreInputs:
+      Button { panel = .inputs } label: {
+        if compactMore { Image(systemName: key.symbol).frame(width: 48).frame(maxHeight: .infinity) }
+        else { legend }
+      }.buttonStyle(PanelKeyStyle()).accessibilityLabel("More inputs").accessibilityIdentifier("moreInputs")
+    case .handset(let control):
+      HarmanControlKey(control: control, receiver: device) {
+        if module == .playback { Image(systemName: key.symbol).frame(maxWidth: .infinity, maxHeight: .infinity) }
+        else { legend }
+      }.buttonStyle(PanelKeyStyle()).accessibilityLabel(key.title).accessibilityIdentifier("quick-" + key.id)
+    case .mode:
+      Button { Task { await remote.send("set-mode", key.id, for: device.device.id) } } label: { legend }
+        .buttonStyle(PanelKeyStyle(marked: device.harmanVolume.mode?.rawValue == key.id))
+        .disabled(!canControl || device.harmanVolume.mode == nil)
+        .accessibilityLabel(key.title)
+    case .command:
+      Button { Task { await remote.send(key.id, for: device.device.id) } } label: {
+        if module == .playback { Image(systemName: key.symbol).frame(maxWidth: .infinity, maxHeight: .infinity) }
+        else { legend }
+      }.buttonStyle(PanelKeyStyle(ink: key.id == "play" ? Palette.signal : Palette.faceInk))
+        .disabled(key.id == "wake" ? remote.busy || !device.canWake : !canControl)
+        .accessibilityLabel(key.title).accessibilityIdentifier("extra-" + key.id)
     }
   }
+
   private var navigationPad: some View {
     VStack(alignment: .leading, spacing: 8) {
       if equipment?.handsetControls.contains(where: { $0.group == .receiverKeys }) == true {

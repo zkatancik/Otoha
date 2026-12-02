@@ -200,3 +200,26 @@ locate("More inputs", "Done")
 tap("Done")
 locate("Customize remote")
 print("Passed empty-space hold and tap, and ordinary remote button taps.", flush=True)
+
+# Pin a complete keypad and replace a transport key using the panel pickers.
+receiver_id = "panel-controls-" + uuid.uuid4().hex
+receiver["id"] = receiver_id
+launch("play")
+tap("Customize remote")
+tap("edit-options-playback")
+tap("pin-playback-next")
+tap("pin-playback-stop")
+tap("Done")
+tap("add-control")
+tap("Tuner")
+tap("edit-options-tuner")
+tap("pin-tuner-digit")
+tap("Done")
+tap("finish-editing")
+launch("play")
+digits = locate(*["tuner-digit-" + str(n) for n in range(10)])
+for upper, lower in [(1, 4), (4, 7), (7, 0)]:
+    assert digits[upper]["y"] + digits[upper]["height"] <= digits[lower]["y"] + 1
+locate("quick-stop", "Next controls")
+assert "extra-next" not in [node.get("AXUniqueId") for node in elements(json.loads(axe("describe-ui", "--minimal-keys")))]
+print("Passed per-panel selection, four keypad rows on the front page, and relaunch.", flush=True)

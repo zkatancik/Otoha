@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 enum WidgetRegion: Hashable {
-  case widget(RemoteModule), badge(RemoteModule), rowAction(RemoteModule), column(Int), page, viewport, rocker, speakerLevel
+  case widget(RemoteModule), badge(RemoteModule), rowAction(RemoteModule), column(Int), page, viewport, rocker, speakerLevel, handsetLevel(String)
 }
 
 struct WidgetBounds: PreferenceKey {
@@ -83,11 +83,16 @@ struct WidgetReorder: UIViewRepresentable {
       guard let config = configuration, config.enabled, gesture.state == .possible else { return false }
       let p = touch.location(in: self)
       guard bounds.contains(p), config.regions[.page]?.contains(p) == true else { return false }
-      if !config.editing && [.rocker, .speakerLevel].contains(where: { config.regions[$0]?.contains(p) == true }) {
+      if !config.editing && config.regions.contains(where: { region, frame in
+        switch region {
+        case .rocker, .speakerLevel, .handsetLevel: return frame.contains(p)
+        default: return false
+        }
+      }) {
         return false
       }
       source = nil
-      if config.regions[.viewport]?.contains(p) != false {
+      if isVisible(p, in: config.regions[.viewport]) {
         if RemoteModule.allCases.contains(where: {
           config.regions[.badge($0)]?.contains(p) == true || config.regions[.rowAction($0)]?.contains(p) == true
         }) { return false }
@@ -174,7 +179,7 @@ struct WidgetReorder: UIViewRepresentable {
               let column = config.columns.values.first(where: { $0.contains(CGPoint(x: tile.midX, y: tile.midY)) }) else { return nil }
         return CGRect(x: column.minX, y: tile.minY, width: column.width, height: tile.height)
       }
-      let next = page.contains(point) && viewport?.contains(point) != false
+      let next = page.contains(point) && isVisible(point, in: viewport)
         ? WidgetPlacement.nearest(to: point, in: config.placements, columns: config.columns,
                                   partnerRows: [partnerRow, joiningRow].compactMap { $0 }) : nil
       // Keep the drop under the finger when the two cards collapse into a single row.
@@ -185,6 +190,12 @@ struct WidgetReorder: UIViewRepresentable {
         if next != nil { UISelectionFeedbackGenerator().selectionChanged() }
       }
       placement = next
+    }
+
+    // A scrolling column clips its own widgets. The neighboring pane still accepts drops.
+    private func isVisible(_ point: CGPoint, in viewport: CGRect?) -> Bool {
+      guard let viewport, (viewport.minX...viewport.maxX).contains(point.x) else { return true }
+      return viewport.contains(point)
     }
 
     private func scroll(at point: CGPoint, in viewport: CGRect, window: UIWindow) {

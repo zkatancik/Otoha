@@ -5,29 +5,35 @@ struct ReceiverSheet: View {
   let equipment: Receiver?
   let arrangement: RemoteArrangement
   let editPage: () -> Void
-  let saveInputs: (Set<String>) -> Void
+  let saveControls: (RemoteModule, Set<String>) -> Void
   @EnvironmentObject private var remote: Remote
+  @EnvironmentObject private var purchase: LifetimePurchase
   @Environment(\.dismiss) private var dismiss
   @Environment(\.usesSideToolbar) private var usesSideToolbar
   @Binding var addingDevice: Bool
   @State private var removingDevice: ReceiverDevice?
-  @State private var selectedInputs: Set<String>
+  @State private var selectedControls: Set<String>
   @State private var nameDraft = ""
   @State private var renaming = false
-  @State private var showingPurchases = false
+  @State private var showingAdFreeOffer = false
   @State private var modeCycle: HarmanVolume.Cycle
 
   init(
     panel: Panel, arrangement: RemoteArrangement, equipment: Receiver?, addingDevice: Binding<Bool>,
-    editPage: @escaping () -> Void, saveInputs: @escaping (Set<String>) -> Void
+    editPage: @escaping () -> Void, saveControls: @escaping (RemoteModule, Set<String>) -> Void
   ) {
     self.panel = panel
     self.equipment = equipment
     _addingDevice = addingDevice
     self.arrangement = arrangement
     self.editPage = editPage
-    self.saveInputs = saveInputs
-    _selectedInputs = State(initialValue: Set(arrangement.quickInputs(for: equipment).map(\.id)))
+    self.saveControls = saveControls
+    if let equipment, let module = panel.editedModule {
+      let selected = arrangement.selectedControls(for: module, options: module.controlOptions(for: equipment))
+      _selectedControls = State(initialValue: Set(selected.map(\.id)))
+    } else {
+      _selectedControls = State(initialValue: [])
+    }
     _modeCycle = State(initialValue: equipment?.harmanVolume.cycle ?? .standard)
   }
 
@@ -51,10 +57,10 @@ struct ReceiverSheet: View {
         } else {
           List {
             controlRows
-            if panel != .quickInputs, let note = remote.feedback {
+            if panel.editedModule == nil, let note = remote.feedback {
               Text(note).contentTransition(.opacity).font(.footnote).foregroundStyle(.secondary)
             }
-          }.animateChange(of: selectedInputs).animateChange(of: remote.feedback)
+          }.animateChange(of: selectedControls).animateChange(of: remote.feedback)
             .scrollContentBackground(.hidden).background(Palette.paper)
         }
       }
@@ -69,15 +75,8 @@ struct ReceiverSheet: View {
               .accessibilityIdentifier("settings-close")
           }
           if usesSideToolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
+            ToolbarItem(placement: .topBarTrailing) {
               Button("Add device", systemImage: "plus") { addingDevice = true }
-              Menu("Settings", systemImage: "gearshape") {
-                if let equipment {
-                  Button("Rename stereo", systemImage: "pencil") { beginRename(equipment) }
-                  Button("Customize remote", systemImage: "slider.horizontal.3", action: editPage)
-                }
-                Button("Ads & purchases", systemImage: "storefront") { showingPurchases = true }
-              }.accessibilityIdentifier("settings-actions")
             }
           }
         } else if panel == .infraredOffer && usesSideToolbar {
@@ -86,7 +85,7 @@ struct ReceiverSheet: View {
           }
         } else if !isSetupPanel {
           ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") {
-              if panel == .quickInputs { saveInputs(selectedInputs) }
+              if let module = panel.editedModule { saveControls(module, selectedControls) }
               dismiss()
             } }
         }
@@ -94,7 +93,7 @@ struct ReceiverSheet: View {
       .navigationDestination(isPresented: $addingDevice) {
         AddDeviceView(onAdded: { dismiss() })
       }
-      .navigationDestination(isPresented: $showingPurchases) { AdSettings() }
+      .navigationDestination(isPresented: $showingAdFreeOffer) { AdSettings() }
       .alert("Rename stereo", isPresented: $renaming) {
         if let equipment {
           TextField(equipment.device.defaultDisplayName, text: $nameDraft)
@@ -105,7 +104,7 @@ struct ReceiverSheet: View {
       }
       .tint(Palette.controlTint)
     }
-    .sensoryFeedback(.selection, trigger: selectedInputs)
+    .sensoryFeedback(.selection, trigger: selectedControls)
     .onChange(of: remote.receiver?.irWake) { _, linked in
       if panel == .infraredOffer && linked == true {
         remote.notify("Your blaster is ready to turn on your stereo.")
@@ -135,32 +134,42 @@ struct ReceiverSheet: View {
     case .connection, .addDevice, .infraredOffer, .speakers: EmptyView()
     case .handset(let group):
       if let state = remote.receiver {
-        HarmanControlRows(group: group, receiver: state).id(state.device.id)
-      }
-    case .quickInputs:
-      Section {
-        ForEach(Source.available(equipment)) { source in
-          let selected = selectedInputs.contains(source.id)
-          Button {
-            if selected { selectedInputs.remove(source.id) }
-            else if selectedInputs.count < RemoteArrangement.quickInputLimit { selectedInputs.insert(source.id) }
-          } label: {
-            HStack {
-              Label(source.name, systemImage: source.icon)
-              Spacer()
-              Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(selected ? Palette.controlTint : Palette.secondaryInk)
-            }.contentShape(Rectangle())
+        if let module = RemoteModule.allCases.first(where: { $0.controlGroup == group }),
+           module == .playback || module == .navigation {
+          Section {
+            ForEach(module.controlOptions(for: state).filter { module.commands.contains($0.id) }) { key in
+              actionRow(key.title, nil, key.symbol, key.id)
+            }
           }
-          .disabled(!selected && selectedInputs.count >= RemoteArrangement.quickInputLimit)
-          .accessibilityLabel(source.name).accessibilityAddTraits(selected ? .isSelected : [])
-          .accessibilityIdentifier("quick-input-" + source.id)
         }
-      } header: {
-        Text("\(selectedInputs.count) of \(RemoteArrangement.quickInputLimit) selected")
-          .monospacedDigit().contentTransition(.opacity)
-      } footer: {
-        Text("Choose the inputs you use most, such as TV or CD. The others stay under More.")
+        if state.handsetControls.contains(where: { $0.group == group }) {
+          HarmanControlRows(group: group, receiver: state).id(state.device.id)
+        }
+      }
+    case .favorites(let module):
+      if let equipment {
+        Section {
+          ForEach(module.controlOptions(for: equipment)) { option in
+            let selected = selectedControls.contains(option.id)
+            Button {
+              if selected { selectedControls.remove(option.id) }
+              else { selectedControls.insert(option.id) }
+            } label: {
+              HStack {
+                Label(option.title, systemImage: option.symbol)
+                Spacer()
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                  .foregroundStyle(selected ? Palette.controlTint : Palette.secondaryInk)
+              }.contentShape(Rectangle())
+            }
+            .accessibilityLabel(option.title).accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityIdentifier((module == .inputs ? "quick-input-" : "pin-" + module.rawValue + "-") + option.id)
+          }
+        } header: {
+          Text("\(selectedControls.count) selected").monospacedDigit().contentTransition(.opacity)
+        } footer: {
+          Text("Choose the controls to show on the " + module.name + " panel.")
+        }
       }
     case .inputs:
       let sources = Source.available(equipment)
@@ -263,7 +272,7 @@ struct ReceiverSheet: View {
     case .power: "Power"
     case .mode: "Match the sound mode"
     case .inputs: "More inputs"
-    case .quickInputs: "Choose favorite inputs"
+    case .favorites(let module): module.pickerTitle
     case .connection: "Settings"
     case .addDevice: remote.savedDevices.isEmpty ? "Remote setup" : "Add device"
     case .infraredOffer: "Power on with a blaster"
@@ -276,11 +285,26 @@ struct ReceiverSheet: View {
   }
 
   @ViewBuilder private var connections: some View {
+    if purchase.access == .free {
+      Button { showingAdFreeOffer = true } label: {
+        HStack(spacing: 14) {
+          Image(systemName: "sparkles").font(.title2).accessibilityHidden(true)
+          VStack(alignment: .leading, spacing: 2) {
+            Text("Go ad-free").font(RemoteType.display(24))
+            Text("Remove banner ads for life").font(.subheadline)
+          }
+          Spacer(minLength: 4)
+          Image(systemName: "chevron.right").font(.headline).accessibilityHidden(true)
+        }
+        .padding(16).foregroundStyle(Palette.face)
+        .background(Palette.signal, in: RoundedRectangle(cornerRadius: 14))
+      }
+      .buttonStyle(.plain)
+      .accessibilityIdentifier("settings-go-ad-free")
+    }
     if let equipment {
       ConnectionPlate(receiver: equipment, name: remote.displayName(for: equipment.device)).id(equipment.device.id)
-      if !usesSideToolbar {
-        Button("Rename stereo", systemImage: "pencil") { beginRename(equipment) }.frame(minHeight: 44)
-      }
+      Button("Rename stereo", systemImage: "pencil") { beginRename(equipment) }.frame(minHeight: 44)
       NavigationLink {
         SpeakerSettings(device: equipment.device).navigationTitle("Speakers")
       } label: {
@@ -294,16 +318,14 @@ struct ReceiverSheet: View {
             .font(.headline).frame(minHeight: 44)
         }
       }
-      if !usesSideToolbar {
-        Button(action: editPage) {
-          HStack {
-            Label("Customize remote", systemImage: "slider.horizontal.3")
-            Spacer()
-            Image(systemName: "chevron.right")
-          }.font(.headline).padding(15).background(
-            Palette.card, in: RoundedRectangle(cornerRadius: 14))
-        }.buttonStyle(.plain)
-      }
+      Button(action: editPage) {
+        HStack {
+          Label("Customize remote", systemImage: "slider.horizontal.3")
+          Spacer()
+          Image(systemName: "chevron.right")
+        }.font(.headline).padding(15).background(
+          Palette.card, in: RoundedRectangle(cornerRadius: 14))
+      }.buttonStyle(.plain).accessibilityIdentifier("settings-customize-remote")
     }
     VStack(alignment: .leading, spacing: 8) {
       Text("Saved devices").font(.headline).accessibilityAddTraits(.isHeader)
@@ -322,12 +344,10 @@ struct ReceiverSheet: View {
         SetupAction(title: "Add device", symbol: "plus") { addingDevice = true }
       }
     }
-    if !usesSideToolbar {
-      NavigationLink {
-        AdSettings()
-      } label: {
-        Label("Ads & purchases", systemImage: "storefront").font(.headline).frame(minHeight: 44)
-      }
+    NavigationLink {
+      AdSettings()
+    } label: {
+      Label("Ads & purchases", systemImage: "storefront").font(.headline).frame(minHeight: 44)
     }
     DiagnosticSharingSetting()
   }

@@ -25,7 +25,7 @@ def elements(nodes):
         yield from elements(node.get("children", []))
 
 
-def frame(name, aligned_with=None):
+def frame(name):
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
         nodes = list(elements(json.loads(axe("describe-ui", "--minimal-keys"))))
@@ -35,8 +35,6 @@ def frame(name, aligned_with=None):
             continue
         matches = [node["frame"] for node in nodes if name in (node.get("AXUniqueId"), node.get("AXLabel"))]
         if matches:
-            if aligned_with is not None:
-                return min(matches, key=lambda rect: abs(center_x(rect) - center_x(aligned_with)))
             return matches[0]
         time.sleep(0.3)
     raise AssertionError(f"Missing {name}")
@@ -101,16 +99,18 @@ assert room_visible == full_inner_display, (
 )
 tap(remote_gear)
 close = frame("settings-close")
-gear = frame("settings-actions")
 add = frame("Add device")
-for button in (close, gear, add):
+for button in (close, add):
     assert abs(center_x(button) - center_x(remote_gear)) < 14, (remote_gear, button)
-assert max(close["y"], gear["y"]) - min(close["y"], gear["y"]) >= 35, (close, gear)
-tap(gear)
-# The underlying pencil and the sheet menu action have the same accessibility label.
-tap(frame("Customize remote", aligned_with=frame("Rename stereo")))
+tap(frame("Rename stereo"))
+frame("Use default name")
+tap(frame("Cancel"))
+tap(frame("Ads & purchases"))
+frame("Privacy policy")
+tap(frame("BackButton"))
+tap(frame("settings-customize-remote"))
 tap(frame("finish-editing"))
 tap(frame("Settings"))
 tap(frame("settings-close"))
 frame("Customize remote")
-print("Settings, Customize Remote, Done, and Close worked from the side toolbar.")
+print("One tap on Settings exposed Rename stereo, Ads & purchases, and Customize remote.")

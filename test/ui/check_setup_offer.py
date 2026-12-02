@@ -6,6 +6,8 @@ launch argument domain and doesn't need stereo hardware or a purchase.
 """
 import argparse
 import json
+from pathlib import Path
+import plistlib
 import subprocess
 import time
 
@@ -21,7 +23,7 @@ def launch(*arguments):
 
 
 def axe(*arguments):
-    return subprocess.check_output([args.axe, *arguments, "--udid", args.udid], text=True)
+    return subprocess.check_output([args.axe, *arguments, "--udid", args.udid], text=True, timeout=45)
 
 display = json.loads(axe("displays", "--verbose"))["activePanel"]["identity"]
 
@@ -32,26 +34,37 @@ def elements(nodes):
         yield from elements(node.get("children", []))
 
 
-def screen(name):
-    deadline = time.monotonic() + 45
+def tap_node(node):
+    rect = node["frame"]
+    axe("tap", "-x", str(rect["x"] + rect["width"] / 2), "-y", str(rect["y"] + rect["height"] / 2),
+        "--input-mode", "selected", "--screen-id", str(display["displayID"]), "--screen-uuid", display["uniqueID"])
+
+
+def screen(name, *, absent=()):
+    nodes = []
+    deadline = time.monotonic() + 90
     while time.monotonic() < deadline:
         try:
             nodes = list(elements(json.loads(axe("describe-ui", "--minimal-keys"))))
-        except (subprocess.CalledProcessError, json.JSONDecodeError):
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, json.JSONDecodeError):
             time.sleep(0.3)
             continue
-        for node in nodes:
-            if name in (node.get("AXLabel"), node.get("AXUniqueId")):
-                return node, {item.get("AXLabel") for item in nodes}
+        tracking = next((node for node in nodes if node.get("AXLabel") == "Ask App Not to Track"), None)
+        if tracking:
+            tap_node(tracking)
+            continue
+        labels = {item.get("AXLabel") for item in nodes}
+        if labels.isdisjoint(absent):
+            for node in nodes:
+                if name in (node.get("AXLabel"), node.get("AXUniqueId")):
+                    return node, labels
         time.sleep(0.3)
-    raise AssertionError(f"Expected {name} on screen")
+    raise AssertionError(f"Expected {name} on screen. Visible labels: {[n.get('AXLabel') for n in nodes]}")
 
 
 def tap(name):
     node, _ = screen(name)
-    rect = node["frame"]
-    axe("tap", "-x", str(rect["x"] + rect["width"] / 2), "-y", str(rect["y"] + rect["height"] / 2),
-        "--input-mode", "selected", "--screen-id", str(display["displayID"]), "--screen-uuid", display["uniqueID"])
+    tap_node(node)
 
 
 launch()
@@ -92,24 +105,50 @@ revisit(6)
 _, ordinary = screen("Go ad-free")
 assert "Customize remote" in ordinary and "Otoha without ads" not in ordinary
 time.sleep(6)
+screen("Go ad-free")
+time.sleep(5)
 _, remote = screen("Customize remote")
 assert {"Go ad-free", "Otoha without ads"}.isdisjoint(remote)
+
+if "Remote options" in remote:
+    tap("Remote options")
+tap("Settings")
+tap("settings-go-ad-free")
+_, settings = screen("Privacy policy")
+assert "Ads & purchases" in settings
+assert any(label and label.startswith("Remove ads for life") for label in settings)
+tap("BackButton")
+screen("settings-go-ad-free")
+tap("settings-close")
 
 # Resume the same process from a real background visit.
 subprocess.run(["xcrun", "simctl", "launch", args.udid, "com.apple.Preferences"], check=True)
 time.sleep(1)
 subprocess.run(["xcrun", "simctl", "launch", args.udid, "com.zkatancik.otoha"], check=True)
-screen("Go ad-free")
+tap("Go ad-free")
+screen("Otoha without ads")
+tap("Continue free with ads")
+screen("Customize remote", absent=["Otoha without ads"])
 
+before_weekly = time.time()
 revisit(7)
 _, weekly = screen("Otoha without ads")
 assert {"Continue free with ads", "More choices"}.issubset(weekly)
+assert "Remove banner ads from your remote with a one-time purchase." in weekly
 assert any(label and label.startswith("Remove ads for life") for label in weekly)
 assert {"Go ad-free", "Restore purchases", "Redeem a code"}.isdisjoint(weekly)
+tree = json.loads(axe("describe-ui", "--minimal-keys"))
+offer_scroll = next(node for node in elements(tree) if node.get("type") == "ScrollArea"
+                    and any(child.get("AXLabel") == "Otoha without ads" for child in elements(node.get("children", []))))
+assert offer_scroll["frame"]["height"] >= 0.85 * tree[0]["frame"]["height"]
 tap("Continue free with ads")
-_, remote = screen("Customize remote")
+_, remote = screen("Customize remote", absent=["Otoha without ads"])
 assert {"Go ad-free", "Otoha without ads"}.isdisjoint(remote)
 launch(*linked)
 _, ordinary = screen("Go ad-free")
 assert "Otoha without ads" not in ordinary
-print("First setup, timed visit banner, background return and automatic weekly sheet passed.")
+container = subprocess.check_output(["xcrun", "simctl", "get_app_container", args.udid, "com.zkatancik.otoha", "data"],
+                                    text=True).strip()
+with (Path(container) / "Library/Preferences/com.zkatancik.otoha.plist").open("rb") as preferences:
+    assert plistlib.load(preferences)["lastAdFreeOfferAt.v1"] >= before_weekly
+print("First setup, ten-second banner, Settings upgrade, background return and weekly reminder passed.")

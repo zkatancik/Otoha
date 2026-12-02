@@ -47,7 +47,7 @@ struct RemotePager<Content: View>: View {
     }
     .background {
       PagePan(
-        available: enabled && !carryingWidget && count > 1 && !settling, previous: index > 0, next: index + 1 < count, scrollableFront: layout.alongsideScene && index == 0
+        available: enabled && !carryingWidget && count > 1 && !settling, previous: index > 0, next: index + 1 < count, scrollableFront: index == 0
       ) { pan in
         track(pan, from: index, height: height)
       }

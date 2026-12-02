@@ -7,34 +7,43 @@ struct AdSettings: View {
   @State private var loading = false
   @State private var redeeming = false
   @State private var moreChoicesExpanded = false
-  var isReturning = false
+  enum Presentation { case settings, setup, invitation, weekly }
+  var presentation: Presentation = .settings
   var continueWithAds: (() -> Void)? = nil
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.usesSideToolbar) private var usesSideToolbar
   @State private var sheetHeight: CGFloat = 320
 
   private var title: String {
-    if isReturning { return "Otoha without ads" }
-    return continueWithAds == nil ? "Ads & purchases" : "Your remote is ready."
+    switch presentation {
+    case .settings: "Ads & purchases"
+    case .setup: "Your remote is ready."
+    case .invitation, .weekly: "Otoha without ads"
+    }
   }
 
   var body: some View {
-    if continueWithAds == nil {
-      content
-    } else {
-      NavigationStack { content }
+    switch presentation {
+    case .settings:
+      content()
+    case .weekly:
+      NavigationStack {
+        GeometryReader { viewport in content(minHeight: viewport.size.height) }
+      }
+    case .setup, .invitation:
+      NavigationStack { content() }
         .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(sheetHeight), .large])
     }
   }
 
-  private var content: some View {
+  private func content(minHeight: CGFloat = 0) -> some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 16) {
         HStack(spacing: 10) {
           Image("OtohaMark").resizable().frame(width: 32, height: 32)
             .clipShape(RoundedRectangle(cornerRadius: 7)).accessibilityHidden(true)
           Text(title)
-            .font(RemoteType.display(32)).accessibilityAddTraits(.isHeader)
+            .font(RemoteType.display(presentation == .weekly ? 40 : 32)).accessibilityAddTraits(.isHeader)
         }
 
         switch purchase.access {
@@ -44,44 +53,38 @@ struct AdSettings: View {
           Label("Lifetime ad-free access is active", systemImage: "checkmark.seal.fill")
             .foregroundStyle(Palette.apricot)
         case .free:
-          Text("Every control is free with ads. You can say no to ad tracking.")
-            .foregroundStyle(Palette.faceSecondary)
-          if let continueWithAds {
-            Button(action: continueWithAds) {
-              HStack {
-                Text("Continue free with ads")
-                Spacer()
-                Image(systemName: "arrow.right").accessibilityHidden(true)
-              }
-              .padding(.horizontal, 16).padding(.vertical, 8)
-              .frame(maxWidth: .infinity, minHeight: 48)
+          if presentation == .weekly {
+            Text("Remove banner ads from your remote with a one-time purchase.")
+              .foregroundStyle(Palette.faceSecondary)
+            purchaseButton
+              .buttonStyle(.plain)
               .foregroundStyle(Palette.face)
               .background(Palette.signal, in: RoundedRectangle(cornerRadius: 7))
+            if let continueWithAds {
+              Button(action: continueWithAds) {
+                Text("Continue free with ads")
+                  .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
+              }.disabled(purchase.busy)
             }
-            .buttonStyle(.plain).disabled(purchase.busy)
-          }
-          Button {
-            Task {
-              if purchase.product != nil { await purchase.buy() }
-              else { await loadPrice(requested: true) }
-            }
-          } label: {
-            ViewThatFits(in: .horizontal) {
-              HStack(spacing: 12) {
-                Text("Remove ads for life").fixedSize()
-                Spacer(minLength: 0)
-                price.fixedSize()
+          } else {
+            Text("Every control is free with ads. You can say no to ad tracking.")
+              .foregroundStyle(Palette.faceSecondary)
+            if let continueWithAds {
+              Button(action: continueWithAds) {
+                HStack {
+                  Text("Continue free with ads")
+                  Spacer()
+                  Image(systemName: "arrow.right").accessibilityHidden(true)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .foregroundStyle(Palette.face)
+                .background(Palette.signal, in: RoundedRectangle(cornerRadius: 7))
               }
-              VStack(alignment: .leading, spacing: 4) {
-                Text("Remove ads for life")
-                price
-              }.frame(maxWidth: .infinity, alignment: .leading)
+              .buttonStyle(.plain).disabled(purchase.busy)
             }
-            .padding(.horizontal, 16).padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: 48)
+            purchaseButton.buttonStyle(PanelKeyStyle())
           }
-          .buttonStyle(PanelKeyStyle()).disabled(loading || purchase.busy)
-          .animateChange(of: purchase.product?.displayPrice).animateChange(of: loading)
         }
 
         if !usesSideToolbar {
@@ -122,8 +125,9 @@ struct AdSettings: View {
       .padding(.horizontal, 24).padding(.top, continueWithAds == nil ? 12 : 26).padding(.bottom, 12)
       .frame(maxWidth: 500).frame(maxWidth: .infinity)
       .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { height in
-        if continueWithAds != nil, height > 0 { sheetHeight = height }
+        if presentation == .setup || presentation == .invitation, height > 0 { sheetHeight = height }
       }
+      .frame(minHeight: minHeight)
     }
     .scrollBounceBehavior(.basedOnSize)
     .background(Palette.face.ignoresSafeArea())
@@ -152,6 +156,32 @@ struct AdSettings: View {
     .modifier(Redemption(redeeming: $redeeming, purchase: purchase))
   }
 
+  private var purchaseButton: some View {
+    Button {
+      Task {
+        if purchase.product != nil { await purchase.buy() }
+        else { await loadPrice(requested: true) }
+      }
+    } label: {
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 12) {
+          Text("Remove ads for life").fixedSize()
+          Spacer(minLength: 0)
+          price.fixedSize()
+        }
+        VStack(alignment: .leading, spacing: 4) {
+          Text("Remove ads for life")
+          price
+        }.frame(maxWidth: .infinity, alignment: .leading)
+      }
+      .padding(.horizontal, 16).padding(.vertical, 8)
+      .frame(maxWidth: .infinity, minHeight: 48)
+      .contentShape(Rectangle())
+    }
+    .disabled(loading || purchase.busy)
+    .animateChange(of: purchase.product?.displayPrice).animateChange(of: loading)
+  }
+
   @ViewBuilder private var purchaseOptions: some View {
     if purchase.access == .free {
       Button("Redeem a code") {
@@ -164,7 +194,7 @@ struct AdSettings: View {
 
   @ViewBuilder private var price: some View {
     if let price = purchase.product?.displayPrice {
-      Text("\(price) once").foregroundStyle(Palette.apricot)
+      Text("\(price) once").foregroundStyle(presentation == .weekly ? Palette.face : Palette.apricot)
     } else if loading {
       ProgressView().controlSize(.small).accessibilityLabel("Loading price")
     } else {

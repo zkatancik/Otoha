@@ -4,7 +4,6 @@ struct HarmanControlRows: View {
   let group: HarmanControlGroup
   let receiver: Receiver
   @EnvironmentObject private var remote: Remote
-  @State private var pending: HarmanHandsetControl?
 
   var body: some View {
     Section {
@@ -14,47 +13,18 @@ struct HarmanControlRows: View {
             Text("Frequency keypad").font(.headline)
             Text("Press Direct entry, then enter the station digits. For 101.5 FM, enter 1015.")
               .font(.footnote).foregroundStyle(.secondary)
-            Grid(horizontalSpacing: 6, verticalSpacing: 6) {
-              ForEach(0..<4) { row in
-                GridRow {
-                  ForEach(0..<3) { column in
-                    if row < 3 || column == 1 {
-                      let digit = row == 3 ? 0 : row * 3 + column + 1
-                      Button { send(control, String(digit)) } label: {
-                        Text(String(digit))
-                          .font(.body.monospacedDigit().weight(.medium))
-                          .frame(maxWidth: .infinity, minHeight: 44)
-                          .background(Palette.card, in: RoundedRectangle(cornerRadius: 8))
-                          .contentShape(Rectangle())
-                      }.accessibilityIdentifier("tuner-digit-" + String(digit))
-                    } else { Color.clear.gridCellUnsizedAxes([.horizontal, .vertical]) }
-                  }
-                }
-              }
-            }.buttonStyle(.borderless)
+            FrequencyKeypad(keyBackground: Palette.card) { send(control, String($0)) }
+              .buttonStyle(.borderless)
           }.padding(.vertical, 4)
         } else if let maximum = control.maximum {
           HarmanLevelRow(control: control, maximum: maximum) { send(control, String($0)) }
-        } else if let choices = control.choices {
-          Menu {
-            ForEach(choices, id: \.self) { choice in
-              Button(choice) { send(control, choice) }
-            }
-          } label: {
+        } else {
+          HarmanControlKey(control: control, receiver: receiver) {
             HStack {
               Label(control.title, systemImage: control.symbol)
               Spacer()
-              Image(systemName: "chevron.up.chevron.down").font(.caption)
-            }.frame(minHeight: 44)
-          }.accessibilityIdentifier("hk-" + control.id)
-        } else {
-          Button {
-            if control.confirmation != nil { pending = control }
-            else { send(control) }
-          } label: {
-            Label(control.title, systemImage: control.symbol)
-              .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-              .contentShape(Rectangle())
+              if control.choices != nil { Image(systemName: "chevron.up.chevron.down").font(.caption) }
+            }.frame(minHeight: 44).contentShape(Rectangle())
           }.accessibilityIdentifier("hk-" + control.id)
         }
       }
@@ -66,12 +36,6 @@ struct HarmanControlRows: View {
       }
     }
     .disabled(!receiver.online || remote.busy)
-    .confirmationDialog(pending?.title ?? "", isPresented: Binding(
-      get: { pending != nil }, set: { if !$0 { pending = nil } }
-    ), presenting: pending) { control in
-      Button(control.title) { send(control) }
-      Button("Cancel", role: .cancel) {}
-    } message: { control in Text(control.confirmation ?? "") }
   }
 
   private func send(_ control: HarmanHandsetControl, _ value: String? = nil) {
@@ -80,7 +44,67 @@ struct HarmanControlRows: View {
   }
 }
 
-private struct HarmanLevelRow: View {
+struct HarmanControlKey<Label: View>: View {
+  let control: HarmanHandsetControl
+  let receiver: Receiver
+  @ViewBuilder let label: () -> Label
+  @EnvironmentObject private var remote: Remote
+  @State private var confirming = false
+
+  var body: some View {
+    Group {
+      if let choices = control.choices {
+        Menu {
+          ForEach(choices, id: \.self) { choice in Button(choice) { send(choice) } }
+        } label: { label() }
+      } else {
+        Button {
+          if control.confirmation == nil { send() }
+          else { confirming = true }
+        } label: { label() }
+        .confirmationDialog(control.title, isPresented: $confirming) {
+          Button(control.title) { send() }
+          Button("Cancel", role: .cancel) {}
+        } message: { Text(control.confirmation ?? "") }
+      }
+    }.disabled(!receiver.online || remote.busy)
+  }
+
+  private func send(_ value: String? = nil) {
+    let id = receiver.device.id
+    Task { await remote.send(control.id, value, for: id) }
+  }
+}
+
+struct FrequencyKeypad: View {
+  var keyHeight: CGFloat = 44
+  var keyBackground: Color = .clear
+  let press: (Int) -> Void
+
+  var body: some View {
+    Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+      ForEach(0..<4) { row in
+        GridRow {
+          ForEach(0..<3) { column in
+            if row < 3 || column == 1 {
+              let digit = row == 3 ? 0 : row * 3 + column + 1
+              Button { press(digit) } label: {
+                Text(String(digit)).font(.body.monospacedDigit().weight(.medium))
+                  .frame(maxWidth: .infinity, minHeight: keyHeight)
+                  .background(keyBackground, in: RoundedRectangle(cornerRadius: 8))
+                  .contentShape(Rectangle())
+              }.accessibilityIdentifier("tuner-digit-" + String(digit))
+            } else {
+              Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+struct HarmanLevelRow: View {
   let control: HarmanHandsetControl
   let maximum: Int
   let send: (Int) -> Void
@@ -110,6 +134,7 @@ private struct HarmanLevelRow: View {
           .accessibilityIdentifier("hk-" + control.id)
       }
       Slider(value: $draft, in: 0...Double(maximum), step: 1)
+        .widgetRegion(.handsetLevel(control.id))
         .accessibilityLabel("Requested " + control.title.lowercased()).accessibilityValue(level)
     }
   }

@@ -75,9 +75,7 @@ enum RemoteModule: String, CaseIterable, Identifiable, Codable {
   }
   static func available(for receiver: Receiver) -> [Self] {
     allCases.filter { module in
-      if let group = HarmanControlGroup(rawValue: module.rawValue) {
-        return receiver.handsetControls.contains { $0.group == group }
-      }
+      if let group = module.controlGroup, receiver.handsetControls.contains(where: { $0.group == group }) { return true }
       if module == .inputs { return !Source.available(receiver).isEmpty && !receiver.speaker }
       if module == .volume && receiver.speaker { return true }
       return !Set(module.commands).isDisjoint(with: receiver.actions)
@@ -90,12 +88,15 @@ struct RemoteArrangement: Codable, Equatable {
   var inputs: Set<String>
   var order: [RemoteModule]?
   var fullRows: Set<RemoteModule>?
-  static let quickInputLimit = 3
+  var controls: [String: Set<String>]? = [:]
   func quickInputs(for receiver: Receiver?) -> [Source] {
-    Array(Source.available(receiver).filter { inputs.contains($0.id) }.prefix(Self.quickInputLimit))
+    Source.available(receiver).filter { inputs.contains($0.id) }
   }
-  mutating func limitInputs(for receiver: Receiver) {
-    inputs = Set(quickInputs(for: receiver).map(\.id))
+  private mutating func restoreInputs(for receiver: Receiver, legacy: Bool) {
+    let supported = quickInputs(for: receiver).map(\.id)
+    // Older layouts displayed at most three favorites, even when more IDs were stored.
+    inputs = legacy ? Set(supported.prefix(3)) : Set(supported)
+    if controls == nil { controls = [:] }
   }
   static let defaultOrder: [RemoteModule] = [.volume, .inputs, .harman, .power, .playback, .navigation, .tuner, .sound, .disc]
 
@@ -105,7 +106,8 @@ struct RemoteArrangement: Codable, Equatable {
   }
 
   func bands(_ modules: [RemoteModule], paired: Bool) -> [[RemoteModule]] {
-    RemoteModule.bands(modules, paired: paired, fullRows: fullRows ?? [])
+    let expanded = [RemoteModule.harman, .power].filter { controls?[$0.rawValue]?.isEmpty == false }
+    return RemoteModule.bands(modules, paired: paired, fullRows: (fullRows ?? []).union(expanded))
   }
 
   /// Insert a library widget at a front-page position, or move a placed widget to it.
@@ -131,7 +133,7 @@ struct RemoteArrangement: Codable, Equatable {
     if let data = (defaults.dictionary(forKey: storageKey) ?? [:])[id] as? Data,
       var saved = try? JSONDecoder().decode(Self.self, from: data)
     {
-      saved.limitInputs(for: receiver)
+      saved.restoreInputs(for: receiver, legacy: saved.controls == nil)
       return saved
     }
     guard let old = (defaults.dictionary(forKey: "frontPagesByDevice.v1")?[id]) as? [String] else {
@@ -143,7 +145,7 @@ struct RemoteArrangement: Codable, Equatable {
       RemoteModule.available(for: receiver).filter { !Set($0.commands).isDisjoint(with: old) })
     if !inputs.isEmpty { modules.insert(.inputs) }
     var migrated = modules.isEmpty ? standard : Self(modules: modules, inputs: inputs)
-    migrated.limitInputs(for: receiver)
+    migrated.restoreInputs(for: receiver, legacy: true)
     return migrated
   }
   func save(_ id: String, defaults: UserDefaults = .standard) {
@@ -203,6 +205,8 @@ struct RemoteFace {
   let extra: Bool
   let headerHeight: CGFloat
 
+  var scrollingColumn: Int?
+
   var widgets: [RemoteModule] { side + columns.flatMap { $0 } }
   var name: String { extra ? "More controls" : "Front page" }
 }
@@ -213,6 +217,7 @@ struct FaceGeometry: Equatable {
   let fold: CGRect?
   let wide, accessibility, speaker: Bool
   let footer: CGFloat
+  var panelHeights: [RemoteModule: CGFloat] = [:]
   var alongsideScene = false
   var book = false
   var rightToolbarHeight: CGFloat = 0
@@ -225,6 +230,10 @@ struct FaceGeometry: Equatable {
     return !accessibility && width >= (wide ? 312 : 345)
   }
   var splitX: CGFloat { wide && !tabletop ? leftWidth + gutter : 0 }
+
+  private func panelHeight(for module: RemoteModule) -> CGFloat {
+    panelHeights[module] ?? module.minimumHeight(compact: compact, accessibility: accessibility, speaker: speaker)
+  }
 
   private func headerHeight(extra: Bool) -> CGFloat {
     if alongsideScene { return accessibility ? 76 : 60 }
@@ -270,14 +279,22 @@ struct FaceGeometry: Equatable {
     }
 
     var columns = Array(repeating: [RemoteModule](), count: capacities.count)
+    // An expanded front panel may need more than one screen. Keep the chosen widgets
+    // on the front and let the last column scroll once its visible space is used.
+    let canOverflow = chosen.contains {
+      panelHeight(for: $0) > $0.minimumHeight(compact: compact, accessibility: accessibility, speaker: speaker)
+    }
+    var scrollingColumn: Int?
     var current = 0
     for widget in chosen {
       for index in current..<capacities.count {
         let bands = arrangement.bands(columns[index] + [widget], paired: pairsUtilities)
         let used = bands.reduce(CGFloat(7 * (bands.count - 1))) { sum, band in
-          sum + (band.map { $0.minimumHeight(compact: compact, accessibility: accessibility, speaker: speaker) }.max() ?? 0)
+          sum + (band.map(panelHeight(for:)).max() ?? 0)
         }
-        if used <= capacities[index] {
+        let overflow = used > capacities[index]
+        if !overflow || (canOverflow && index == capacities.count - 1) {
+          if overflow { scrollingColumn = wide ? index - 1 : index }
           columns[index].append(widget)
           current = index
           break
@@ -292,7 +309,7 @@ struct FaceGeometry: Equatable {
       }
     }
     let side = wide ? columns.removeFirst() : []
-    return RemoteFace(side: side, columns: columns, extra: false, headerHeight: header)
+    return RemoteFace(side: side, columns: columns, extra: false, headerHeight: header, scrollingColumn: scrollingColumn)
   }
 }
 
@@ -308,7 +325,7 @@ struct WidgetInsertion {
   let arrangement: RemoteArrangement
   let modules: [RemoteModule]
   let column, index: Int
-  let paired: Bool
+  let paired, scrolling: Bool
 }
 
 extension FaceGeometry {
@@ -316,7 +333,7 @@ extension FaceGeometry {
               scrolling: Bool) -> [RemoteModule: CGRect] {
     let rows = arrangement.bands(modules, paired: pairsUtilities)
     let heights = rows.map { row in
-      row.map { $0.minimumHeight(compact: compact, accessibility: accessibility, speaker: speaker) }.max() ?? 0
+      row.map(panelHeight(for:)).max() ?? 0
     }
     let baseline = max(1, heights.reduce(0, +))
     let budget = max(0, bounds.height - CGFloat(max(0, rows.count - 1)) * 7)
@@ -379,7 +396,8 @@ extension FaceGeometry {
         let sharesRow = candidate.bands(column, paired: pairsUtilities).contains { $0.count == 2 && $0.contains(widget) }
         if sharesRow == paired {
           insertions.append(WidgetInsertion(arrangement: candidate, modules: column, column: offset - 1,
-                                            index: finalIndex, paired: paired))
+                                            index: finalIndex, paired: paired,
+                                            scrolling: extra || alongsideScene || page.scrollingColumn == offset - 1))
         }
       }
     }
@@ -413,7 +431,7 @@ extension FaceGeometry {
     insertions(for: widget, in: original, available: available, extra: extra).compactMap { insertion in
       guard let bounds = columns[insertion.column],
             let frame = frames(for: insertion.modules, arrangement: insertion.arrangement,
-                               bounds: bounds, scrolling: extra || alongsideScene)[widget],
+                               bounds: bounds, scrolling: insertion.scrolling)[widget],
             frame.width > 0, frame.height > 0 else { return nil }
       return WidgetPlacement(arrangement: insertion.arrangement, frame: frame, column: insertion.column, paired: insertion.paired)
     }

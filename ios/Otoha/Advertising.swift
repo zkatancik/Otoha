@@ -161,7 +161,7 @@ struct AdFreeInvitation: View {
       guard scene == .active, focusedAction == nil else { return }
       fading = false
       do {
-        try await Task.sleep(for: .seconds(5))
+        try await Task.sleep(for: .seconds(10))
         if !reduceMotion {
           withAnimation(.easeOut(duration: 0.3)) { fading = true }
           try await Task.sleep(for: .milliseconds(300))

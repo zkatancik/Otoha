@@ -121,11 +121,37 @@ import Foundation
     precondition(pastPair.allSatisfy { $0.arrangement.bands($0.modules, paired: true).contains([.harman, .power]) })
     precondition(pastPair.contains { $0.modules.last == .volume })
 
-    var legacy = draft
-    legacy.inputs = Set(Source.available(receiver).map(\.id) + ["retired-input"])
-    legacy.save("legacy-pins", defaults: defaults)
-    let migrated = RemoteArrangement.load("legacy-pins", receiver: receiver, defaults: defaults)!
-    precondition(migrated.inputs == Set(Source.available(receiver).prefix(3).map(\.id)))
+    let sources = Source.available(receiver).map(\.id)
+    let legacy: [String: Any] = ["inputs": sources + ["retired-input"], "modules": ["inputs", "tuner"]]
+    var records = defaults.dictionary(forKey: RemoteArrangement.storageKey) ?? [:]
+    records["legacy-pins"] = try! JSONSerialization.data(withJSONObject: legacy)
+    defaults.set(records, forKey: RemoteArrangement.storageKey)
+    var favorites = RemoteArrangement.load("legacy-pins", receiver: receiver, defaults: defaults)!
+    precondition(favorites.inputs == Set(sources.prefix(3)))
+    let tuner = RemoteModule.tuner.controlOptions(for: receiver)
+    precondition(favorites.selectedControls(for: .tuner, options: tuner).map(\.id) == ["tuneDown", "tuneUp"])
+    favorites.selectControls(Set(tuner.map(\.id)), for: .tuner)
+    favorites.selectControls(Set(sources), for: .inputs)
+    favorites.selectControls(["play", "stop", "retired-key"], for: .playback)
+    let playback = RemoteModule.playback.controlOptions(for: receiver)
+    precondition(favorites.selectedControls(for: .playback, options: playback).map(\.id) == ["play", "stop"])
+    favorites.selectControls([], for: .sound)
+    precondition(favorites.selectedControls(for: .sound, options: RemoteModule.sound.controlOptions(for: receiver)).isEmpty)
+    favorites.save("expanded-panels", defaults: defaults)
+    precondition(RemoteArrangement.load("expanded-panels", receiver: receiver, defaults: defaults) == favorites)
+    let tunerPanel = WidgetPanel(.tuner, receiver: receiver, arrangement: favorites)
+    precondition(tunerPanel.rows.contains { if case .keypad = $0 { return true }; return false })
+    for geometry in [phone, duo] {
+      let layout = geometry.sized(for: favorites, receiver: receiver, available: available)
+      let front = layout.pages(for: favorites, available: available)[0]
+      precondition(Set(front.widgets) == [.inputs, .tuner])
+      let column = front.columns.first(where: { $0.contains(.tuner) })!
+      let frames = layout.frames(for: column, arrangement: favorites, bounds: CGRect(x: 0, y: 0, width: 355, height: 300),
+                                 scrolling: true)
+      precondition(frames[.tuner]!.height >= 4 * 44 + 5 * 44)
+      if let inputs = frames[.inputs] { precondition(inputs.maxY < frames[.tuner]!.minY) }
+      if !geometry.wide { precondition(front.scrollingColumn == 0) }
+    }
     let first = phone.pages(for: draft, available: available)[0].widgets
     precondition(!first.contains(.tuner) && !first.contains(.sound))
     for module in [RemoteModule.tuner, .sound] {

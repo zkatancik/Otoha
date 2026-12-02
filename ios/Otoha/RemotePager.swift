@@ -48,8 +48,8 @@ struct RemotePager<Content: View>: View {
     .background {
       PagePan(
         available: enabled && !carryingWidget && count > 1 && !settling, previous: index > 0, next: index + 1 < count, scrollableFront: index == 0
-      ) { pan in
-        track(pan, from: index, height: height)
+      ) { pan, distance in
+        track(pan, distance: distance, from: index, height: height)
       }
     }
     .onChange(of: page, initial: true) {
@@ -75,9 +75,8 @@ struct RemotePager<Content: View>: View {
     .onDisappear { reset() }
   }
 
-  private func track(_ pan: UIPanGestureRecognizer, from index: Int, height: CGFloat) {
+  private func track(_ pan: UIPanGestureRecognizer, distance: CGFloat, from index: Int, height: CGFloat) {
     guard enabled, !settling else { return }
-    let distance = pan.translation(in: pan.view).y
     let next = index + (distance < 0 ? 1 : -1)
     let hasPage = (0..<count).contains(next)
     switch pan.state {
@@ -173,7 +172,7 @@ private struct PagePan: UIViewRepresentable {
   let previous: Bool
   let next: Bool
   let scrollableFront: Bool
-  let update: (UIPanGestureRecognizer) -> Void
+  let update: (UIPanGestureRecognizer, CGFloat) -> Void
 
   func makeUIView(context: Context) -> Surface { Surface() }
   func updateUIView(_ view: Surface, context: Context) {
@@ -183,6 +182,7 @@ private struct PagePan: UIViewRepresentable {
 
   final class Surface: UIView, UIGestureRecognizerDelegate {
     var configuration: PagePan?
+    private var touchDownY: CGFloat = 0
     private lazy var pan: UIPanGestureRecognizer = {
       let gesture = UIPanGestureRecognizer(target: self, action: #selector(track(_:)))
       gesture.maximumNumberOfTouches = 1
@@ -223,6 +223,7 @@ private struct PagePan: UIViewRepresentable {
            scroll.contentOffset.y + scroll.adjustedContentInset.top > 1 { return false }
         target = view.superview
       }
+      touchDownY = touch.location(in: gesture.view).y
       return true
     }
 
@@ -236,10 +237,17 @@ private struct PagePan: UIViewRepresentable {
     func gestureRecognizer(
       _ gesture: UIGestureRecognizer,
       shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
-    ) -> Bool { true }
+    ) -> Bool {
+      // The page and its scrolling column share a pan at the scroll boundary.
+      // Controls should cancel their press once that pan begins.
+      guard let scroll = other.view as? UIScrollView else { return false }
+      return other === scroll.panGestureRecognizer
+    }
 
     @objc private func track(_ gesture: UIPanGestureRecognizer) {
-      configuration?.update(gesture)
+      // A quick flick can finish in the same event batch that recognizes the pan.
+      // Include the movement before recognition in the page-turn distance.
+      configuration?.update(gesture, gesture.location(in: gesture.view).y - touchDownY)
     }
   }
 }

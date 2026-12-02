@@ -72,6 +72,13 @@ def tap(name, hold=False):
     time.sleep(0.45)
 
 
+def flick_from(name, distance):
+    x, y = center(locate(name)[0])
+    axe("swipe", "--start-x", x, "--start-y", y, "--end-x", x, "--end-y", y + distance,
+        "--duration", "0.055", *route)
+    time.sleep(0.5)
+
+
 @contextmanager
 def hold(source):
     point = center(locate(source)[0])
@@ -205,6 +212,14 @@ print("Passed empty-space hold and tap, and ordinary remote button taps.", flush
 receiver_id = "panel-controls-" + uuid.uuid4().hex
 receiver["id"] = receiver_id
 launch("play")
+# A quick flick beginning on a panel opener should turn the page in either direction.
+flick_from("All playback options", -52)
+locate("Previous controls")
+flick_from("moreInputs", 52)
+locate("Next controls")
+tap("All playback options")
+locate("Playback options", "Done")
+tap("Done")
 tap("Customize remote")
 tap("edit-options-playback")
 tap("pin-playback-next")

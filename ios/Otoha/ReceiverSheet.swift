@@ -14,7 +14,6 @@ struct ReceiverSheet: View {
   @State private var selectedInputs: Set<String>
   @State private var nameDraft = ""
   @State private var renaming = false
-  @State private var showingPurchases = false
   @State private var modeCycle: HarmanVolume.Cycle
 
   init(
@@ -69,15 +68,8 @@ struct ReceiverSheet: View {
               .accessibilityIdentifier("settings-close")
           }
           if usesSideToolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
+            ToolbarItem(placement: .topBarTrailing) {
               Button("Add device", systemImage: "plus") { addingDevice = true }
-              Menu("Settings", systemImage: "gearshape") {
-                if let equipment {
-                  Button("Rename stereo", systemImage: "pencil") { beginRename(equipment) }
-                  Button("Customize remote", systemImage: "slider.horizontal.3", action: editPage)
-                }
-                Button("Ads & purchases", systemImage: "storefront") { showingPurchases = true }
-              }.accessibilityIdentifier("settings-actions")
             }
           }
         } else if panel == .infraredOffer && usesSideToolbar {
@@ -94,7 +86,6 @@ struct ReceiverSheet: View {
       .navigationDestination(isPresented: $addingDevice) {
         AddDeviceView(onAdded: { dismiss() })
       }
-      .navigationDestination(isPresented: $showingPurchases) { AdSettings() }
       .alert("Rename stereo", isPresented: $renaming) {
         if let equipment {
           TextField(equipment.device.defaultDisplayName, text: $nameDraft)
@@ -273,9 +264,7 @@ struct ReceiverSheet: View {
   @ViewBuilder private var connections: some View {
     if let equipment {
       ConnectionPlate(receiver: equipment, name: remote.displayName(for: equipment.device)).id(equipment.device.id)
-      if !usesSideToolbar {
-        Button("Rename stereo", systemImage: "pencil") { beginRename(equipment) }.frame(minHeight: 44)
-      }
+      Button("Rename stereo", systemImage: "pencil") { beginRename(equipment) }.frame(minHeight: 44)
       NavigationLink {
         SpeakerSettings(device: equipment.device).navigationTitle("Speakers")
       } label: {
@@ -289,16 +278,14 @@ struct ReceiverSheet: View {
             .font(.headline).frame(minHeight: 44)
         }
       }
-      if !usesSideToolbar {
-        Button(action: editPage) {
-          HStack {
-            Label("Customize remote", systemImage: "slider.horizontal.3")
-            Spacer()
-            Image(systemName: "chevron.right")
-          }.font(.headline).padding(15).background(
-            Palette.card, in: RoundedRectangle(cornerRadius: 14))
-        }.buttonStyle(.plain)
-      }
+      Button(action: editPage) {
+        HStack {
+          Label("Customize remote", systemImage: "slider.horizontal.3")
+          Spacer()
+          Image(systemName: "chevron.right")
+        }.font(.headline).padding(15).background(
+          Palette.card, in: RoundedRectangle(cornerRadius: 14))
+      }.buttonStyle(.plain).accessibilityIdentifier("settings-customize-remote")
     }
     VStack(alignment: .leading, spacing: 8) {
       Text("Saved devices").font(.headline).accessibilityAddTraits(.isHeader)
@@ -317,12 +304,10 @@ struct ReceiverSheet: View {
         SetupAction(title: "Add device", symbol: "plus") { addingDevice = true }
       }
     }
-    if !usesSideToolbar {
-      NavigationLink {
-        AdSettings()
-      } label: {
-        Label("Ads & purchases", systemImage: "storefront").font(.headline).frame(minHeight: 44)
-      }
+    NavigationLink {
+      AdSettings()
+    } label: {
+      Label("Ads & purchases", systemImage: "storefront").font(.headline).frame(minHeight: 44)
     }
     DiagnosticSharingSetting()
   }

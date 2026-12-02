@@ -29,7 +29,7 @@ An IR blaster, such as a BroadLink RM mini 3, sends the same infrared signal as 
 
 ## Personalize your remote
 
-Open Otoha full screen on the Duo to see your equipment beside the remote. In Split View, the remote fills its pane. The remote keeps your volume rocker, favorite inputs, widget order and More controls page. In flat portrait and tabletop layouts, the scene sits above the controls. Select TV to light the screen, Phono to spin the record, or CD to move the tray. Volume presses send notes up from the speakers, and mute or pause settles their cones. Commands also flash a small light on the selected stereo. Tap the illustrated equipment for its settings. The free version places its banner below the controls, clear of the hinge.
+Open Otoha full screen on the Duo to see your equipment beside the same remote you use on the cover screen. In Split View, the remote fills its pane. The remote keeps your volume rocker, favorite inputs, widget order and More controls page. In flat portrait and tabletop layouts, the scene sits above the controls. Select TV to light the screen, Phono to spin the record, or CD to move the tray. Volume presses send notes up from the speakers, and mute or pause settles their cones. Commands also flash a small light on the selected stereo. Tap the illustrated equipment for its settings. The free version places its banner below the controls, clear of the hinge.
 
 The folded and unfolded remote share the same saved widget arrangement and favorite inputs.
 
@@ -93,3 +93,11 @@ For larger networks, receivers that only send multicast announcements, and Globa
 See [production diagnostics and patch releases](docs/production-diagnostics.md) for error reporting, incident investigation and App Store updates.
 
 See [receiver protocol notes](docs/receiver.md) for handset framing and known device behavior.
+
+## License
+
+Otoha’s original source code, including its build scripts and tests, is source-available under the [PolyForm Perimeter License 1.0.0](LICENSE). You can build the app for your own stereo, modify it and share fixes under the license. Providing a competing product based on this code requires separate permission. That includes publishing a substitute remote app, whether paid, ad-supported or free.
+
+Otoha reserves rights in its original visual assets, including the app icon, illustrations, 3D models, screenshots and promotional videos. Reuse of those assets requires separate permission unless otherwise permitted by law. The code license grants no trademark rights in the Otoha name or logo.
+
+Third-party materials retain their own licenses. Bundled notices include those for [Instrument Sans](ios/Otoha/Fonts/InstrumentSans-LICENSE.txt), [Barlow Semi Condensed](ios/Otoha/Fonts/BarlowSemiCondensed-LICENSE.txt), [Three.js](ios/Otoha/ModelViewer/Three-LICENSE.txt) and [Draco](ios/Otoha/ModelViewer/Draco-LICENSE.txt).

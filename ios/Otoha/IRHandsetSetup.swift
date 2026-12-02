@@ -33,6 +33,7 @@ struct IRHandsetSetup: View {
             }.disabled(task != nil)
           } else {
             Text("A blaster copies your remote’s buttons. Connect a compatible BroadLink RM, IRKit or Nature Remo to your iPhone’s Wi-Fi. Place it facing the stereo.")
+            Text("IRKit requires offline-capable firmware. Its original service has closed.").font(.footnote)
             Button(searched ? "Search again" : "Find a blaster", action: search).disabled(task != nil)
             ForEach(devices) { device in
               Button {

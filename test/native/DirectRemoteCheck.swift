@@ -2,9 +2,56 @@ import CoreGraphics
 import Foundation
 
 @main struct DirectRemoteCheck {
+  private static func verifyHandset(_ receiver: Receiver) {
+    let profile = HarmanCatalog.shared.profiles[receiver.device.profile]!
+    let controls = Dictionary(uniqueKeysWithValues: receiver.handsetControls.map { ($0.id, $0) })
+    let modules = RemoteModule.available(for: receiver)
+    let inputs = Set(receiver.sources.map(\.id))
+    func checkPacket(_ key: String, _ value: String?, _ name: String, _ parameter: String = "") {
+      let packet = controls[key]!.packet(for: profile, value: value)!
+      precondition(packet == profile.packet(name, value: parameter), receiver.model + " " + key)
+    }
+    precondition(modules.contains(.sound))
+    precondition(modules.contains(.disc) == receiver.device.profile.hasPrefix("bds"))
+    precondition(modules.contains(.tuner) == !receiver.speaker)
+    switch receiver.device.profile {
+    case "stereo":
+      precondition(inputs.contains("bluetooth") == (receiver.model == "HK 3770"))
+      precondition((controls["assignDigitalInput"] != nil) == (receiver.model == "HK 3770"))
+      checkPacket("speakerA", nil, "speaker_switch", "A")
+      precondition(controls["speakerA"]!.packet(for: profile, value: "B") == nil)
+      precondition(controls["autoPreset"]?.confirmation != nil)
+    case "avr":
+      let base = receiver.model.components(separatedBy: "/")[0]
+      let hasExtendedKeys = base != "AVR 161" && base != "AVR 1610"
+      precondition((controls["info"] != nil) == hasExtendedKeys && inputs.contains("sourceD") == hasExtendedKeys)
+    case "bds3":
+      checkPacket("topMenu", nil, "Top_menu")
+      checkPacket("repeatAB", nil, "Repeat_AB")
+      precondition(controls["setBass"] == nil && inputs.contains("component"))
+    case "bds4":
+      checkPacket("topMenu", nil, "top-menu")
+      checkPacket("repeatAB", nil, "repeat AB")
+      checkPacket("setBass", "20", "set_bass_level", "20")
+      precondition(controls["setBass"]!.packet(for: profile, value: "21") == nil)
+      precondition(receiver.sources.first { $0.id == "coaxial" }?.wire == "COXAIL1")
+      precondition(receiver.actions.contains("mute-off") && !receiver.actions.contains("mute"))
+    case "mm" where receiver.model == "Onyx":
+      precondition(Set(controls.keys) == ["stereoWidening"])
+      checkPacket("stereoWidening", nil, "set_EQ_mode", "Stereo Widening")
+    case "mm":
+      checkPacket("setEQ", "Basic", "set_EQ_mode", "Basic")
+      checkPacket("setEQPreset", "Jazz", "set_eq_mode", "Jazz")
+      checkPacket("setBass", "100", "set_bass_level", "100")
+      precondition(controls["setEQ"]!.packet(for: profile, value: "Jazz") == nil)
+      precondition(controls["setBass"]!.packet(for: profile, value: "-1") == nil)
+    default: preconditionFailure(receiver.device.profile)
+    }
+  }
+
   private static func verifyWidgetLayout(_ receiver: Receiver, defaults: UserDefaults) {
     let available = RemoteModule.available(for: receiver)
-    precondition(Set(available) == Set(RemoteModule.allCases))
+    precondition(Set(available) == Set(RemoteModule.allCases).subtracting([.disc]))
     let phone = FaceGeometry(size: CGSize(width: 390, height: 710), fold: nil,
                              wide: false, accessibility: false, speaker: false, footer: 44)
     var draft = RemoteArrangement.standard(receiver)
@@ -80,6 +127,12 @@ import Foundation
     let migrated = RemoteArrangement.load("legacy-pins", receiver: receiver, defaults: defaults)!
     precondition(migrated.inputs == Set(Source.available(receiver).prefix(3).map(\.id)))
     let first = phone.pages(for: draft, available: available)[0].widgets
+    precondition(!first.contains(.tuner) && !first.contains(.sound))
+    for module in [RemoteModule.tuner, .sound] {
+      let pinned = phone.adding(module, to: draft, available: available)!
+      pinned.save("handset-pins", defaults: defaults)
+      precondition(RemoteArrangement.load("handset-pins", receiver: receiver, defaults: defaults) == pinned)
+    }
     let added = phone.adding(.playback, to: draft, available: available)!
     precondition(phone.pages(for: added, available: available)[0].widgets == first + [.playback])
     precondition(phone.adding(.navigation, to: draft, available: [.volume, .power]) == nil)
@@ -149,9 +202,16 @@ import Foundation
     let state = remote.receiver!
     precondition(state.online && state.infrared == nil && !remote.hasPendingInfraredOffer)
     precondition(Set(RemoteModule.available(for: state)) == [.volume, .power, .inputs])
-    precondition(state.sources.map(\.id) == (yamaha ? ["hdmi1", "phono"] : ["sat/cbl"]))
-    if !yamaha { precondition(state.sources[0].name == "TV Box") }
-    let invalid = await remote.send("source", "usb")
+    let expectedInputs: [String]
+    switch state.device.model {
+    case "AVC-A10H": expectedInputs = ["sat/cbl", "game1", "game2"]
+    case "AVR-X4100W": expectedInputs = ["sat/cbl", "favorites", "server", "iradio"]
+    case "DRA-N4": expectedInputs = ["bt", "usb", "digitalin1", "analogin", "iradio", "server", "spotify"]
+    default: expectedInputs = yamaha ? ["hdmi1", "phono"] : ["sat/cbl"]
+    }
+    precondition(state.sources.map(\.id) == expectedInputs)
+    if expectedInputs.first == "sat/cbl" { precondition(state.sources[0].name == "TV Box") }
+    let invalid = await remote.send("source", "unknown-input")
     precondition(!invalid)
     let selected = await remote.send("source", state.sources[0].id)
     precondition(selected && remote.receiver?.lastSource == state.sources[0].id)
@@ -162,6 +222,12 @@ import Foundation
       precondition(!rejected && remote.receiver?.lastSource == "hdmi1")
       precondition(remote.receiver?.listening.inputChanged == inputCue)
       precondition(remote.receiver?.listening.commandChanged == inputCue)
+    }
+    if !yamaha {
+      for id in expectedInputs.dropFirst() {
+        let sent = await remote.send("source", id)
+        precondition(sent)
+      }
     }
     // A reachable main zone can already be in standby before the first tap.
     precondition(state.powerButtonAction == .toggle)
@@ -350,6 +416,15 @@ import Foundation
     precondition(remote.receiver?.powerButtonAction == .standby)
     let unsupported = await remote.send("unknown")
     precondition(!unsupported && sentCommands.isEmpty)
+    let wrongReceiver = await remote.send("speakerB", for: "some other receiver")
+    let invalidDigit = await remote.send("digit", "10")
+    precondition(!wrongReceiver && !invalidDigit && sentCommands.isEmpty)
+    for (key, value) in [("direct", nil), ("digit", "0"), ("speakerB", nil), ("tone", nil)] {
+      let sent = await remote.send(key, value, for: devices[0].id)
+      precondition(sent, key)
+    }
+    precondition(sentCommands == ["direct", "digit", "speakerB", "tone"])
+    sentCommands.removeAll()
     let powerState = URL(fileURLWithPath: CommandLine.arguments[5])
     func setPowerState(_ state: String) throws {
       try Data(state.utf8).write(to: powerState, options: .atomic)
@@ -586,6 +661,7 @@ import Foundation
       for candidate in [fixture, binding] {
         modelPrefs.set(try JSONEncoder().encode(candidate), forKey: "directIR." + storedID)
         let savedRemote = Remote(defaults: modelPrefs, discover: search)
+        verifyHandset(savedRemote.receiver!)
         precondition((savedRemote.receiver?.infrared != nil) == (preset || learning), key)
         let linked = (preset && candidate.learnedOn == nil) || (learning && candidate.learnedForModel == saved.model)
         precondition(savedRemote.receiver?.irWake == linked && !savedRemote.hasPendingInfraredOffer, key)

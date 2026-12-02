@@ -111,6 +111,9 @@ class Receiver(socketserver.StreamRequestHandler):
                     return  # The app may cancel its read during a scene transition.
             else:
                 frames.append((key, body.split("<para>")[1].split("</para>")[0]))
+                if key in ("direct", "Key", "speaker_switch", "tone_control"):
+                    zone = "Zone" if key == "tone_control" else "Main Zone"
+                    assert f"<zone>{zone}</zone>" in body, body
                 if key == "harman_volume":
                     assert request_line == b"POST avr HTTP/1.1\r\n"
                     assert headers["User-Agent"] == "Harman Remote Controller/1.0"
@@ -260,6 +263,7 @@ with tempfile.TemporaryDirectory() as folder, http.server.ThreadingHTTPServer((h
         fixture.verify(binary, host)
     cycle = [("harman_volume", "")]
     assert frames == ([("volume-up", ""), ("volume-down", ""), ("mute-toggle", ""), ("mute-on", ""),
+                       ("direct", ""), ("Key", "0"), ("speaker_switch", "B"), ("tone_control", ""),
                        ("standby", ""), ("standby", ""), ("power-on", ""), ("volume-up", ""), ("source-selection", "USB"), ("source-selection", "iPod")] +
                       cycle * 3 + [("volume-down", ""), ("power-on", ""), ("standby", "")] + cycle * 4), frames
     sys.path.insert(0, str(root / "scripts"))

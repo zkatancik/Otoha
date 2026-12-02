@@ -44,6 +44,17 @@ struct ReceiverDevice: Codable, Identifiable, Equatable {
     return match.lowerBound == label.startIndex ? model : String(label[..<match.upperBound])
   }
 
+  var harmanControlModel: String {
+    // Regional and paired designations can identify the same stock AVR 161 handset.
+    let base = model.components(separatedBy: "/")[0]
+    if profile == "avr" && ["AVR 161", "AVR 1610"].contains(base) { return "AVR 161" }
+    return model
+  }
+
+  func supports(only: [String]?, excluding: [String]?) -> Bool {
+    (only?.contains(harmanControlModel) ?? true) && excluding?.contains(harmanControlModel) != true
+  }
+
   var infraredWake: InfraredWakeMethod? {
     guard let entry = HarmanCatalog.shared.model(model), entry.profile == profile else { return nil }
     return entry.infraredWake
@@ -114,11 +125,62 @@ struct ReceiverInput: Codable, Equatable {
   let id, name, detail: String
   var wire: String?
   var zone: String?
+  var only, exclude: [String]?
+}
+
+enum HarmanControlGroup: String, Decodable, CaseIterable, Identifiable {
+  case tuner, sound, disc, transport, receiverKeys
+  var id: Self { self }
+
+  var title: String {
+    switch self {
+    case .tuner: "Tuner"
+    case .sound: "Sound & speakers"
+    case .disc: "Disc controls"
+    case .transport: "Playback options"
+    case .receiverKeys: "Receiver options"
+    }
+  }
+
+  var symbol: String {
+    switch self {
+    case .tuner: "radio"
+    case .sound: "slider.horizontal.3"
+    case .disc: "opticaldisc"
+    case .transport: "playpause"
+    case .receiverKeys: "menucard"
+    }
+  }
+}
+
+struct HarmanHandsetControl: Decodable, Identifiable {
+  let id, title, symbol, wire: String
+  let group: HarmanControlGroup
+  let zone, fixed, confirmation: String?
+  let choices, only, exclude: [String]?
+  let maximum: Int?
+
+  func packet(for profile: HarmanProfile, value: String?) -> Data? {
+    let parameter: String
+    if let maximum {
+      guard let value, let number = Int(value), (0...maximum).contains(number),
+            String(number) == value else { return nil }
+      parameter = value
+    } else if let choices {
+      guard let value, choices.contains(value) else { return nil }
+      parameter = value
+    } else {
+      guard value == nil else { return nil }
+      parameter = fixed ?? ""
+    }
+    return profile.packet(wire, value: parameter, zone: zone ?? "Main Zone")
+  }
 }
 
 struct HarmanProfile: Decodable {
   let target, tag, agent: String
   let keys: [String: String]
+  let handsetControls: [HarmanHandsetControl]
   let sources: [ReceiverInput]
 
   func packet(_ key: String, value: String = "", zone: String = "Main Zone") -> Data {

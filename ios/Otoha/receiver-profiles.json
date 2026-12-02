@@ -329,7 +329,7 @@
         "down": "down",
         "left": "left",
         "right": "right",
-        "ok": "ok"
+        "ok": "Ok"
       },
       "sources": [
         {
@@ -344,7 +344,10 @@
           "name": "Bluetooth",
           "icon": "bluetooth",
           "detail": "Wireless audio",
-          "wire": "Bluetooth"
+          "wire": "Bluetooth",
+          "only": [
+            "HK 3770"
+          ]
         },
         {
           "id": "phono",
@@ -355,7 +358,7 @@
         },
         {
           "id": "fm",
-          "name": "FM / AM",
+          "name": "FM",
           "icon": "radio",
           "detail": "Radio tuner",
           "wire": "FM"
@@ -394,7 +397,49 @@
           "icon": "radio-tower",
           "detail": "Online radio stations",
           "wire": "vTuner"
-        }
+        },
+        {
+          "id": "am",
+          "name": "AM",
+          "detail": "AM radio tuner",
+          "wire": "AM",
+          "only": [
+            "HK 3770"
+          ]
+        },
+        {
+          "id": "stb",
+          "name": "Set-top box",
+          "detail": "Set-top box input",
+          "wire": "STB",
+          "only": [
+            "HK 3770"
+          ]
+        },
+        {"id": "radio", "name": "Radio", "detail": "Radio tuner", "wire": "Radio", "only": ["HK 3770"]}
+      ],
+      "handsetControls": [
+        {"id": "tuneDown", "group": "tuner", "title": "Seek down", "symbol": "backward.fill", "wire": "tune-down"},
+        {"id": "tuneUp", "group": "tuner", "title": "Seek up", "symbol": "forward.fill", "wire": "tune-up"},
+        {"id": "direct", "group": "tuner", "title": "Direct entry", "symbol": "number", "wire": "direct"},
+        {"id": "digit", "group": "tuner", "title": "Frequency keypad", "symbol": "circle.grid.3x3.fill", "wire": "Key", "maximum": 9},
+        {"id": "clear", "group": "tuner", "title": "Clear entry", "symbol": "delete.left", "wire": "clear"},
+        {"id": "memory", "group": "tuner", "title": "Store preset", "symbol": "bookmark", "wire": "mem"},
+        {"id": "previousChannel", "group": "tuner", "title": "Previous station", "symbol": "arrow.uturn.backward", "wire": "prev-channel"},
+        {"id": "presetScan", "group": "tuner", "title": "Scan presets", "symbol": "dot.radiowaves.left.and.right", "wire": "p-scan"},
+        {"id": "autoPreset", "group": "tuner", "title": "Auto-store FM presets", "symbol": "square.and.arrow.down", "wire": "auto_preset", "confirmation": "Auto-storing FM stations can replace the presets saved on your receiver."},
+        {"id": "rds", "group": "tuner", "title": "RDS information", "symbol": "info.circle", "wire": "rds"},
+        {"id": "speakerA", "group": "sound", "title": "Speakers A", "symbol": "hifispeaker.2", "wire": "speaker_switch", "fixed": "A"},
+        {"id": "speakerB", "group": "sound", "title": "Speakers B", "symbol": "hifispeaker.2", "wire": "speaker_switch", "fixed": "B"},
+        {"id": "tone", "group": "sound", "title": "Tone menu", "symbol": "slider.horizontal.3", "wire": "tone_control", "zone": "Zone"},
+        {"id": "mute-on", "group": "sound", "title": "Mute", "symbol": "speaker.slash", "wire": "mute-on", "only": ["HK 3770"]},
+        {"id": "mute-off", "group": "sound", "title": "Unmute", "symbol": "speaker.wave.2", "wire": "mute-off", "only": ["HK 3770"]},
+        {"id": "reverse", "group": "transport", "title": "Rewind", "symbol": "backward.fill", "wire": "reverse"},
+        {"id": "forward", "group": "transport", "title": "Fast forward", "symbol": "forward.fill", "wire": "forward"},
+        {"id": "stop", "group": "transport", "title": "Stop", "symbol": "stop.fill", "wire": "stop"},
+        {"id": "dim", "group": "receiverKeys", "title": "Display brightness", "symbol": "sun.max", "wire": "dim"},
+        {"id": "assignAnalogInput", "group": "receiverKeys", "title": "Assign analog input", "symbol": "cable.connector", "wire": "source-selection", "zone": "Zone", "fixed": "Analog", "confirmation": "Change the analog connection assigned to the current source?"},
+        {"id": "assignDigitalInput", "group": "receiverKeys", "title": "Assign digital input", "symbol": "cable.connector", "wire": "source-selection", "fixed": "Digital", "only": ["HK 3770"], "confirmation": "Change the digital connection assigned to the current source?"}
       ]
     },
     "avr": {
@@ -466,7 +511,117 @@
           "name": "Aux",
           "detail": "Device connected by audio cable",
           "wire": "AUX"
-        }
+        },
+        {
+          "id": "fm",
+          "name": "FM",
+          "detail": "FM radio tuner",
+          "wire": "FM"
+        },
+        {
+          "id": "am",
+          "name": "AM",
+          "detail": "AM radio tuner",
+          "wire": "AM"
+        },
+        {
+          "id": "game",
+          "name": "Game",
+          "detail": "Game console",
+          "wire": "Game"
+        },
+        {
+          "id": "stb",
+          "name": "Set-top box",
+          "detail": "Set-top box input",
+          "wire": "STB"
+        },
+        {
+          "id": "audio",
+          "name": "Audio",
+          "detail": "Audio input",
+          "wire": "Audio"
+        },
+        {
+          "id": "server",
+          "name": "Media server",
+          "detail": "Music on your home network",
+          "wire": "Media Server"
+        },
+        {
+          "id": "bluetooth",
+          "name": "Bluetooth",
+          "detail": "Wireless audio",
+          "wire": "Bluetooth",
+          "exclude": [
+            "AVR 161"
+          ]
+        },
+        {
+          "id": "dvr",
+          "name": "DVR",
+          "detail": "Video recorder",
+          "wire": "DVR",
+          "exclude": [
+            "AVR 161"
+          ]
+        },
+        {
+          "id": "sourceA",
+          "name": "Source A",
+          "detail": "Assigned input",
+          "wire": "Source A",
+          "exclude": [
+            "AVR 161"
+          ]
+        },
+        {
+          "id": "sourceB",
+          "name": "Source B",
+          "detail": "Assigned input",
+          "wire": "Source B",
+          "exclude": [
+            "AVR 161"
+          ]
+        },
+        {
+          "id": "sourceC",
+          "name": "Source C",
+          "detail": "Assigned input",
+          "wire": "Source C",
+          "exclude": [
+            "AVR 161"
+          ]
+        },
+        {
+          "id": "sourceD",
+          "name": "Source D",
+          "detail": "Assigned input",
+          "wire": "Source D",
+          "exclude": [
+            "AVR 161"
+          ]
+        },
+        {"id": "ipod", "name": "iPod", "detail": "Connected device", "wire": "iPod"},
+        {"id": "internet", "name": "Internet radio", "detail": "Online radio stations", "wire": "Internet Radio"},
+        {"id": "vtuner", "name": "vTuner", "detail": "Internet radio service", "wire": "vTuner"}
+      ],
+      "handsetControls": [
+        {"id": "tuneDown", "group": "tuner", "title": "Seek down", "symbol": "backward.fill", "wire": "tune-down"},
+        {"id": "tuneUp", "group": "tuner", "title": "Seek up", "symbol": "forward.fill", "wire": "tune-up"},
+        {"id": "rds", "group": "tuner", "title": "RDS information", "symbol": "info.circle", "wire": "rds"},
+        {"id": "channelDown", "group": "tuner", "title": "Channel down", "symbol": "minus", "wire": "channel-down"},
+        {"id": "channelUp", "group": "tuner", "title": "Channel up", "symbol": "plus", "wire": "channel-up"},
+        {"id": "tone", "group": "sound", "title": "Tone menu", "symbol": "slider.horizontal.3", "wire": "tone"},
+        {"id": "surroundMode", "group": "sound", "title": "Surround mode", "symbol": "hifispeaker.and.homepodmini", "wire": "surround-mode"},
+        {"id": "delay", "group": "sound", "title": "Audio delay", "symbol": "timer", "wire": "delay"},
+        {"id": "mute-on", "group": "sound", "title": "Mute", "symbol": "speaker.slash", "wire": "mute-on", "exclude": ["AVR 161"]},
+        {"id": "mute-off", "group": "sound", "title": "Unmute", "symbol": "speaker.wave.2", "wire": "mute-off", "exclude": ["AVR 161"]},
+        {"id": "reverse", "group": "transport", "title": "Rewind", "symbol": "backward.fill", "wire": "reverse"},
+        {"id": "forward", "group": "transport", "title": "Fast forward", "symbol": "forward.fill", "wire": "forward"},
+        {"id": "dim", "group": "receiverKeys", "title": "Display brightness", "symbol": "sun.max", "wire": "dim", "exclude": ["AVR 161"]},
+        {"id": "info", "group": "receiverKeys", "title": "Info", "symbol": "info.circle", "wire": "info", "exclude": ["AVR 161"]},
+        {"id": "options", "group": "receiverKeys", "title": "Options", "symbol": "ellipsis.circle", "wire": "options"}
       ]
     },
     "bds3": {
@@ -542,7 +697,44 @@
           "name": "Aux",
           "detail": "Device connected by audio cable",
           "wire": "AUX"
+        },
+        {
+          "id": "arc",
+          "name": "HDMI ARC",
+          "detail": "Audio from your TV",
+          "wire": "HDMI ARC"
+        },
+        {
+          "id": "component",
+          "name": "Component",
+          "detail": "Component video input",
+          "wire": "Component"
         }
+      ],
+      "handsetControls": [
+        {"id": "channelDown", "group": "tuner", "title": "Channel down", "symbol": "minus", "wire": "channel_minus"},
+        {"id": "channelUp", "group": "tuner", "title": "Channel up", "symbol": "plus", "wire": "channel_plus"},
+        {"id": "surround", "group": "sound", "title": "Surround", "symbol": "speaker.wave.3", "wire": "surround"},
+        {"id": "topMenu", "group": "disc", "title": "Disc menu", "symbol": "list.bullet", "wire": "Top_menu"},
+        {"id": "popup", "group": "disc", "title": "Pop-up menu", "symbol": "menucard", "wire": "popup"},
+        {"id": "eject", "group": "disc", "title": "Eject disc", "symbol": "eject.fill", "wire": "eject"},
+        {"id": "replay", "group": "disc", "title": "Replay", "symbol": "gobackward", "wire": "replay"},
+        {"id": "repeat", "group": "disc", "title": "Repeat", "symbol": "repeat", "wire": "repeat"},
+        {"id": "repeatAB", "group": "disc", "title": "Repeat A–B", "symbol": "repeat.1", "wire": "Repeat_AB"},
+        {"id": "bookmark", "group": "disc", "title": "Bookmark", "symbol": "bookmark", "wire": "bookmark"},
+        {"id": "bookmarkMode", "group": "disc", "title": "Bookmark mode", "symbol": "bookmark.circle", "wire": "bookmark_mode"},
+        {"id": "program", "group": "disc", "title": "Program", "symbol": "list.number", "wire": "Program"},
+        {"id": "thumbnail", "group": "disc", "title": "Thumbnails", "symbol": "square.grid.2x2", "wire": "thumbnail"},
+        {"id": "zoom", "group": "disc", "title": "Zoom", "symbol": "plus.magnifyingglass", "wire": "Zoom"},
+        {"id": "mute-on", "group": "sound", "title": "Mute", "symbol": "speaker.slash", "wire": "mute-on"},
+        {"id": "mute-off", "group": "sound", "title": "Unmute", "symbol": "speaker.wave.2", "wire": "mute-off"},
+        {"id": "reverse", "group": "transport", "title": "Rewind", "symbol": "backward.fill", "wire": "Reverse"},
+        {"id": "forward", "group": "transport", "title": "Fast forward", "symbol": "forward.fill", "wire": "Forward"},
+        {"id": "stop", "group": "transport", "title": "Stop", "symbol": "stop.fill", "wire": "Stop"},
+        {"id": "options", "group": "receiverKeys", "title": "Options", "symbol": "ellipsis.circle", "wire": "Options"},
+        {"id": "settings", "group": "receiverKeys", "title": "Receiver settings", "symbol": "gearshape", "wire": "Settings"},
+        {"id": "keyboard", "group": "receiverKeys", "title": "On-screen keyboard", "symbol": "keyboard", "wire": "keyboard"},
+        {"id": "display", "group": "receiverKeys", "title": "Display information", "symbol": "info.circle", "wire": "display"}
       ]
     },
     "bds4": {
@@ -552,7 +744,6 @@
       "keys": {
         "louder": "volume-up",
         "quieter": "volume-down",
-        "mute": "mute-toggle",
         "wake": "power-on",
         "standby": "standby",
         "sleep": "Sleep",
@@ -566,7 +757,9 @@
         "down": "down",
         "left": "left",
         "right": "right",
-        "ok": "Ok"
+        "ok": "Ok",
+        "mute-on": "mute-on",
+        "mute-off": "mute-off"
       },
       "sources": [
         {
@@ -612,7 +805,98 @@
           "name": "Radio",
           "detail": "Radio tuner",
           "wire": "Radio"
-        }
+        },
+        {
+          "id": "arc",
+          "name": "HDMI ARC",
+          "detail": "Audio from your TV",
+          "wire": "HDMI ARC"
+        },
+        {
+          "id": "optical1",
+          "name": "Optical 1",
+          "detail": "Digital audio input",
+          "wire": "OPTICAL1"
+        },
+        {
+          "id": "optical2",
+          "name": "Optical 2",
+          "detail": "Digital audio input",
+          "wire": "OPTICAL2"
+        },
+        {
+          "id": "coaxial",
+          "name": "Coaxial",
+          "detail": "Digital audio input",
+          "wire": "COXAIL1"
+        },
+        {
+          "id": "aux1",
+          "name": "Aux 1",
+          "detail": "Analog audio input",
+          "wire": "AUX1"
+        },
+        {
+          "id": "aux2",
+          "name": "Aux 2",
+          "detail": "Analog audio input",
+          "wire": "AUX2"
+        },
+        {
+          "id": "airplay",
+          "name": "AirPlay",
+          "detail": "Wireless audio",
+          "wire": "Airplay"
+        },
+        {
+          "id": "dlna",
+          "name": "DLNA",
+          "detail": "Music on your home network",
+          "wire": "Dlna"
+        },
+        {
+          "id": "ipod",
+          "name": "iPod",
+          "detail": "Connected device",
+          "wire": "iPod"
+        },
+        {"id": "tv", "name": "TV", "detail": "Television", "wire": "TV"},
+        {"id": "aux", "name": "Aux", "detail": "Analog audio input", "wire": "AUX"},
+        {"id": "wifiDisplay", "name": "Wi-Fi display", "detail": "Wireless display", "wire": "Wifi display"},
+        {"id": "music", "name": "Music", "detail": "Music browser", "wire": "Music"},
+        {"id": "video", "name": "Video", "detail": "Video browser", "wire": "Video"},
+        {"id": "photo", "name": "Photos", "detail": "Photo browser", "wire": "Photo"}
+      ],
+      "handsetControls": [
+        {"id": "channelDown", "group": "tuner", "title": "Channel down", "symbol": "minus", "wire": "channel-down"},
+        {"id": "channelUp", "group": "tuner", "title": "Channel up", "symbol": "plus", "wire": "channel-up"},
+        {"id": "presetScan", "group": "tuner", "title": "Scan presets", "symbol": "dot.radiowaves.left.and.right", "wire": "p-scan"},
+        {"id": "stopScan", "group": "tuner", "title": "Stop scan", "symbol": "stop.fill", "wire": "stop_scan"},
+        {"id": "surroundMode", "group": "sound", "title": "Surround mode", "symbol": "hifispeaker.and.homepodmini", "wire": "surround-mode"},
+        {"id": "surround", "group": "sound", "title": "Surround", "symbol": "speaker.wave.3", "wire": "surround"},
+        {"id": "setBass", "group": "sound", "title": "Bass", "symbol": "speaker.wave.1", "wire": "set_bass_level", "maximum": 20},
+        {"id": "setTreble", "group": "sound", "title": "Treble", "symbol": "waveform", "wire": "set_treble_level", "maximum": 20},
+        {"id": "setVolume", "group": "sound", "title": "Volume level", "symbol": "speaker.wave.2", "wire": "set_system_volume", "maximum": 100},
+        {"id": "topMenu", "group": "disc", "title": "Disc menu", "symbol": "list.bullet", "wire": "top-menu"},
+        {"id": "popup", "group": "disc", "title": "Pop-up menu", "symbol": "menucard", "wire": "popup"},
+        {"id": "eject", "group": "disc", "title": "Eject disc", "symbol": "eject.fill", "wire": "eject"},
+        {"id": "replay", "group": "disc", "title": "Replay", "symbol": "gobackward", "wire": "replay"},
+        {"id": "repeat", "group": "disc", "title": "Repeat", "symbol": "repeat", "wire": "repeat"},
+        {"id": "repeatAB", "group": "disc", "title": "Repeat A–B", "symbol": "repeat.1", "wire": "repeat AB"},
+        {"id": "bookmark", "group": "disc", "title": "Bookmark", "symbol": "bookmark", "wire": "bookmark"},
+        {"id": "bookmarkMode", "group": "disc", "title": "Bookmark mode", "symbol": "bookmark.circle", "wire": "bookmark_mode"},
+        {"id": "program", "group": "disc", "title": "Program", "symbol": "list.number", "wire": "Program"},
+        {"id": "thumbnail", "group": "disc", "title": "Thumbnails", "symbol": "square.grid.2x2", "wire": "thumbnail"},
+        {"id": "zoom", "group": "disc", "title": "Zoom", "symbol": "plus.magnifyingglass", "wire": "Zoom"},
+        {"id": "shuffle", "group": "disc", "title": "Shuffle", "symbol": "shuffle", "wire": "shuffle"},
+        {"id": "quickRecall", "group": "disc", "title": "Quick recall", "symbol": "clock.arrow.circlepath", "wire": "quick_recall"},
+        {"id": "reverse", "group": "transport", "title": "Rewind", "symbol": "backward.fill", "wire": "reverse"},
+        {"id": "forward", "group": "transport", "title": "Fast forward", "symbol": "forward.fill", "wire": "forward"},
+        {"id": "stop", "group": "transport", "title": "Stop", "symbol": "stop.fill", "wire": "stop"},
+        {"id": "options", "group": "receiverKeys", "title": "Options", "symbol": "ellipsis.circle", "wire": "options"},
+        {"id": "settings", "group": "receiverKeys", "title": "Receiver settings", "symbol": "gearshape", "wire": "settings"},
+        {"id": "keyboard", "group": "receiverKeys", "title": "On-screen keyboard", "symbol": "keyboard", "wire": "keyboard"},
+        {"id": "display", "group": "receiverKeys", "title": "Display information", "symbol": "info.circle", "wire": "display"}
       ]
     },
     "mm": {
@@ -624,7 +908,13 @@
         "mute-on": "mute-on",
         "mute-off": "mute-off"
       },
-      "sources": []
+      "sources": [],
+      "handsetControls": [
+        {"id": "setBass", "group": "sound", "title": "Bass", "symbol": "speaker.wave.1", "wire": "set_bass_level", "maximum": 100, "only": ["Aura", "Aura Plus"]},
+        {"id": "setEQ", "group": "sound", "title": "Sound mode", "symbol": "waveform", "wire": "set_EQ_mode", "choices": ["Basic", "Stereo Widening"], "only": ["Aura", "Aura Plus"]},
+        {"id": "setEQPreset", "group": "sound", "title": "EQ preset", "symbol": "slider.horizontal.3", "wire": "set_eq_mode", "choices": ["Basic", "Stereo Widening", "Jazz", "Rock", "Gaming"], "only": ["Aura", "Aura Plus"]},
+        {"id": "stereoWidening", "group": "sound", "title": "Stereo widening", "symbol": "arrow.left.and.right", "wire": "set_EQ_mode", "fixed": "Stereo Widening", "only": ["Onyx"]}
+      ]
     }
   }
 }

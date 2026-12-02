@@ -133,6 +133,10 @@ struct ReceiverSheet: View {
   @ViewBuilder private var controlRows: some View {
     switch panel {
     case .connection, .addDevice, .infraredOffer, .speakers: EmptyView()
+    case .handset(let group):
+      if let state = remote.receiver {
+        HarmanControlRows(group: group, receiver: state).id(state.device.id)
+      }
     case .quickInputs:
       Section {
         ForEach(Source.available(equipment)) { source in
@@ -254,6 +258,7 @@ struct ReceiverSheet: View {
 
   private var title: String {
     switch panel {
+    case .handset(let group): group.title
     case .speakers: "Speakers"
     case .power: "Power"
     case .mode: "Match the sound mode"
@@ -650,6 +655,7 @@ private struct InfraredSettings: View {
           symbol: "power", title: "Have the original remote ready",
           detail: "Your remote needs a separate On button for this step.")
       }
+      Text("Using IRKit? Install offline-capable firmware before searching. Its original service has closed.").font(.footnote)
       DisclosureGroup("Compatible blasters and setup tips") {
         VStack(alignment: .leading, spacing: 8) {
           Text("For a BroadLink RM, turn off Lock device in the BroadLink app.")
@@ -677,21 +683,29 @@ private struct SpeakerSettings: View {
   var body: some View {
     let pair = remote.speakerPair(for: device)
     Form {
-      Toggle("Show a stereo pair", isOn: Binding(
-        get: { pair.enabled },
-        set: { enabled in
-          var changed = remote.speakerPair(for: device)
-          changed.enabled = enabled
-          remote.saveSpeakerPair(changed, for: device)
-        }))
+      Section {
+        Toggle("Show a stereo pair", isOn: Binding(
+          get: { pair.enabled },
+          set: { enabled in
+            var changed = remote.speakerPair(for: device)
+            changed.enabled = enabled
+            remote.saveSpeakerPair(changed, for: device)
+          }))
+      } footer: {
+        Text("Show left and right speakers in this stereo’s illustrated listening room. This only changes the illustration.")
+      }
       if pair.enabled {
-        Section("Speaker model") {
+        Section {
           TextField("Model name", text: $model)
             .onChange(of: model) { _, name in
               var changed = remote.speakerPair(for: device)
               changed.model = name
               remote.saveSpeakerPair(changed, for: device)
             }
+        } header: {
+          Text("Speaker model")
+        } footer: {
+          Text("Enter a model name for VoiceOver to use when you select either speaker. Leave it blank to use “speaker.”")
         }
       }
     }

@@ -75,7 +75,7 @@ enum NetworkAudioAPI: String, CaseIterable {
       else { throw Self.unsupported }
       model = label.trimmingCharacters(in: CharacterSet(charactersIn: "* "))
       identifier = mac.uppercased()
-      controls = Self.denonControls(zone)
+      controls = Self.denonControls(zone, model: model)
     }
     guard !model.isEmpty, model.count <= 96, identifier.count <= 128,
           !controls.actions.isEmpty || !controls.sources.isEmpty else { throw Self.unsupported }
@@ -175,7 +175,7 @@ enum NetworkAudioAPI: String, CaseIterable {
         guard ["ON", "OFF"].contains(muted) else { throw Self.invalidResponse }
         command = muted == "ON" ? "MUOFF" : "MUON"
       case "source":
-        guard let wire = input?.wire, Self.denonInputs.values.contains(wire) else { throw Self.unsupported }
+        guard let wire = input?.wire, Self.denonInputMap(for: device.model).values.contains(wire) else { throw Self.unsupported }
         command = "SI" + wire
       default: throw Self.unsupported
       }
@@ -213,17 +213,36 @@ enum NetworkAudioAPI: String, CaseIterable {
     "AUX5": "AUX5", "AUX6": "AUX6", "AUX7": "AUX7"
   ]
 
-  private static func denonControls(_ zone: AudioXML) -> NetworkAudioControls {
+  private static func denonInputMap(for model: String) -> [String: String] {
+    switch model.uppercased() {
+    case "DRA-N4":
+      return ["BLUETOOTH": "BLUETOOTH", "USB": "USB", "ANALOGIN": "ANALOGIN",
+              "DIGITALIN1": "DIGITALIN1", "INTERNET RADIO": "IRADIO", "MUSIC SERVER": "SERVER",
+              "SPOTIFYCONNECT": "SPOTIFY"]
+    case "AVC-A10H":
+      return denonInputs.merging(["GAME1": "GAME1", "GAME2": "GAME2"]) { _, new in new }
+    case "AVR-X1100W", "AVR-X2000", "AVR-X2100W", "AVR-X4000", "AVR-X4100W":
+      return denonInputs.merging(["FAVORITES": "FAVORITES", "INTERNET RADIO": "IRADIO",
+                                  "MEDIA SERVER": "SERVER"]) { _, new in new }
+    default:
+      return denonInputs
+    }
+  }
+
+  private static func denonControls(_ zone: AudioXML, model: String) -> NetworkAudioControls {
     var result = NetworkAudioControls()
     if zone["Power"]?.value("Control") == "1" { result.actions += ["wake", "standby"] }
     if zone["Volume"]?.value("Control") == "1" { result.actions += ["louder", "quieter"] }
     if zone["Mute"]?.value("Control") == "1" { result.actions.append("mute") }
     if let inputs = zone["InputSource"], inputs.value("Control") == "1" {
+      let mapping = denonInputMap(for: model)
       var seen = Set<String>()
       for source in inputs["List"]?.children ?? [] where source.name == "Source" {
-        guard let name = source.value("FuncName"), let wire = denonInputs[name.uppercased()],
+        guard let name = source.value("FuncName"), let wire = mapping[name.uppercased()],
               seen.insert(wire).inserted else { continue }
-        result.sources.append(ReceiverInput(id: wire.lowercased(), name: source.value("DefaultName") ?? name,
+        // Preserve existing DRA-N4 Bluetooth favorites when correcting its wire command.
+        let id = model.uppercased() == "DRA-N4" && wire == "BLUETOOTH" ? "bt" : wire.lowercased()
+        result.sources.append(ReceiverInput(id: id, name: source.value("DefaultName") ?? name,
                                             detail: "Main room", wire: wire))
       }
     }

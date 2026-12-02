@@ -3,55 +3,55 @@
     {
       "name": "Harman remote",
       "category": "Audio",
-      "controls": "Control your stereo over your home network. Some models can also turn on with an infrared accessory.",
+      "controls": "Control your stereo over your home network. Some models can also turn on with an infrared accessory. If the stereo goes offline in standby, use the handset or front panel. Selected models can also wake through a linked infrared blaster.",
       "displayName": "Harman Kardon"
     },
     {
       "name": "MusicCast",
       "category": "Audio",
-      "controls": "Adjust volume, mute, switch inputs or turn the stereo on and off in the main room. Available buttons depend on the model.",
+      "controls": "Adjust volume, mute, switch inputs or turn the stereo on and off in the main room. Available buttons depend on the model. For network power-on, turn on Network Standby if your model offers it. Eco Standby can disable control from your phone.",
       "displayName": "Yamaha MusicCast"
     },
     {
       "name": "Denon/Marantz AVR",
       "category": "Audio",
-      "controls": "Control volume, mute, power and inputs in the main room. Available buttons depend on the model.",
+      "controls": "Control volume, mute, power and inputs in the main room. Available buttons depend on the model. For power-on from your phone, set Network Control or IP Control to Always On (On on some models).",
       "displayName": "Denon and Marantz receivers"
     },
     {
       "name": "eISCP",
       "category": "Audio",
-      "controls": "Control the stereo in your main room. Otoha shows the buttons and inputs available on your model.",
+      "controls": "Control the stereo in your main room. Otoha shows the buttons and inputs available on your model. To turn it on from your phone, enable Network Standby (NET Stby) on the stereo. After a network outage, you may need to turn it on once with the handset.",
       "displayName": "Onkyo, Pioneer, Integra and TEAC"
     },
     {
       "name": "BluOS",
       "category": "Audio",
-      "controls": "Play or pause music and skip songs in your queue. If your player controls the volume, you can also adjust it or mute it here.",
+      "controls": "Play or pause music and skip songs in your queue. If your player controls the volume, you can also adjust it or mute it here. Otoha has no BluOS power button. Playback can resume from network standby on some players.",
       "displayName": "BluOS music players"
     },
     {
       "name": "SoundTouch",
       "category": "Audio",
-      "controls": "Control power, volume, mute and inputs on your home network. Music services vary by model.",
+      "controls": "Control power, volume, mute and inputs on your home network. Music services vary by model. Power works while the system can report its current source over your home network.",
       "displayName": "Bose SoundTouch"
     },
     {
       "name": "HEOS",
       "category": "Audio",
-      "controls": "Choose your room to adjust the volume or mute it. Playback buttons depend on what’s playing and whether rooms are grouped.",
+      "controls": "Choose your room to adjust the volume or mute it. Playback buttons depend on what’s playing and whether rooms are grouped. Otoha has no HEOS power button. Playback can wake some players from Network Standby. In Deep Standby, use the wake method for your model.",
       "displayName": "HEOS music players"
     },
     {
       "name": "UPnP AV",
       "category": "Audio",
-      "controls": "Adjust volume or control what’s playing. Available buttons depend on your player and what you’re listening to.",
+      "controls": "Adjust volume or control what’s playing. Available buttons depend on your player and what you’re listening to. Otoha offers no separate Power On button for these players.",
       "displayName": "Sonos, Sony and WiiM"
     },
     {
       "name": "OpenHome",
       "category": "Audio",
-      "controls": "Control your player’s playlist. If your player controls the volume, you can also adjust it or mute it here.",
+      "controls": "Control your player’s playlist. If your player controls the volume, you can also adjust it or mute it here. Play can switch to the playlist and wake a player that stays connected in standby.",
       "displayName": "Linn and LUMIN"
     },
     {
@@ -74,7 +74,16 @@
       "evidence": "Listed by the manufacturer",
       "models": [
         "RX-A2A",
-        "RX-V6A",
+        "RX-V6A"
+      ],
+      "source": "https://my.yamaha.com/en/audio/home-audio/explore/musiccast/compatibility.html",
+      "note": "A MusicCast subwoofer needs to be paired with a speaker or stereo. If Ethernet was unplugged with Network Standby set to Auto, reconnect the cable and turn the receiver on locally once."
+    },
+    {
+      "brand": "Yamaha",
+      "family": "MusicCast",
+      "evidence": "Listed by the manufacturer",
+      "models": [
         "TSR-700",
         "RX-V4A",
         "TSR-400",
@@ -136,8 +145,6 @@
         "YSP-2700",
         "YAS-706",
         "YAS-306",
-        "ISX-18/D",
-        "WX-010",
         "R-N402/D",
         "MCR-N570/D",
         "MCR-N470/D",
@@ -168,7 +175,6 @@
         "ISX-80",
         "WX-030",
         "R-N602",
-        "NX-N500",
         "MCR-N870/D",
         "MCR-N670/D",
         "CD-NT670/D"
@@ -181,8 +187,38 @@
       "family": "MusicCast",
       "evidence": "Listed by the manufacturer",
       "models": [
+        "ISX-18/D",
+        "WX-010"
+      ],
+      "source": "https://my.yamaha.com/en/audio/home-audio/explore/musiccast/compatibility.html",
+      "note": "A MusicCast subwoofer needs to be paired with a speaker or stereo. Use Network Standby. Eco Standby disables app wake."
+    },
+    {
+      "brand": "Yamaha",
+      "family": "MusicCast",
+      "evidence": "Listed by the manufacturer",
+      "models": [
+        "NX-N500"
+      ],
+      "source": "https://my.yamaha.com/en/audio/home-audio/explore/musiccast/compatibility.html",
+      "note": "A MusicCast subwoofer needs to be paired with a speaker or stereo. With Network Standby set to Auto, eight hours without a network connection can put the speakers into Eco Standby."
+    },
+    {
+      "brand": "Yamaha",
+      "family": "MusicCast",
+      "evidence": "Listed by the manufacturer",
+      "models": [
         "MusicCast 20",
-        "MusicCast 50",
+        "MusicCast 50"
+      ],
+      "source": "https://usa.yamaha.com/audio/home-audio/products/musiccast/",
+      "note": "Use Network Standby. Eco Standby disables app wake."
+    },
+    {
+      "brand": "Yamaha",
+      "family": "MusicCast",
+      "evidence": "Listed by the manufacturer",
+      "models": [
         "RX-A8A",
         "RX-A6A",
         "RX-A4A"
@@ -286,12 +322,8 @@
       "evidence": "Listed by the manufacturer",
       "models": [
         "C 3030S",
-        "C 658",
-        "C 700",
         "C 700 V2",
         "M10",
-        "M10 V2",
-        "M33",
         "M33 V2",
         "M50",
         "M50.2",
@@ -305,6 +337,37 @@
       ],
       "source": "https://support.bluos.net/hc/en-us/articles/9987422664471-BluOS-4-18-18-and-previous-software-versions",
       "note": "Choose the room you want to control. If the player uses a fixed volume, adjust the volume on your amplifier."
+    },
+    {
+      "brand": "NAD",
+      "family": "BluOS",
+      "evidence": "Listed by the manufacturer",
+      "models": [
+        "C 658"
+      ],
+      "source": "https://support.bluos.net/hc/en-us/articles/9987422664471-BluOS-4-18-18-and-previous-software-versions",
+      "note": "Choose the room you want to control. If the player uses a fixed volume, adjust the volume on your amplifier. Enable Network Standby, Auto Standby and Auto Sense to allow wake from a network app."
+    },
+    {
+      "brand": "NAD",
+      "family": "BluOS",
+      "evidence": "Listed by the manufacturer",
+      "models": [
+        "C 700",
+        "M10 V2"
+      ],
+      "source": "https://support.bluos.net/hc/en-us/articles/9987422664471-BluOS-4-18-18-and-previous-software-versions",
+      "note": "Choose the room you want to control. If the player uses a fixed volume, adjust the volume on your amplifier. Amplifier Standby keeps the network available. In Vacation mode, use the rear standby button."
+    },
+    {
+      "brand": "NAD",
+      "family": "BluOS",
+      "evidence": "Listed by the manufacturer",
+      "models": [
+        "M33"
+      ],
+      "source": "https://support.bluos.net/hc/en-us/articles/9987422664471-BluOS-4-18-18-and-previous-software-versions",
+      "note": "Choose the room you want to control. If the player uses a fixed volume, adjust the volume on your amplifier. Enable LAN/BluOS in Standby to keep the player reachable."
     },
     {
       "brand": "NAD",
@@ -337,11 +400,20 @@
         "B160S",
         "B170S",
         "B400S",
-        "BCS300",
         "BSP125",
         "BSP200",
         "BSP500",
         "BSP1000"
+      ],
+      "source": "https://support.bluos.net/hc/en-us/articles/9987422664471-BluOS-4-18-18-and-previous-software-versions",
+      "note": "Choose the room you want to control. If standby was selected with the rear RESET button, briefly press that button to wake the unit."
+    },
+    {
+      "brand": "Bluesound Professional",
+      "family": "BluOS",
+      "evidence": "Listed by the manufacturer",
+      "models": [
+        "BCS300"
       ],
       "source": "https://support.bluos.net/hc/en-us/articles/9987422664471-BluOS-4-18-18-and-previous-software-versions",
       "note": "Choose the room you want to control."
@@ -386,7 +458,7 @@
         "Attessa Streaming Amplifier"
       ],
       "source": "https://www.roksan.com/en/us/product-ranges/attessa-series-1g/attessa-streaming-amplifier/",
-      "note": ""
+      "note": "Enable Standby Plus to keep BluOS available in standby."
     },
     {
       "brand": "Roksan",
@@ -416,7 +488,7 @@
         "40 ST"
       ],
       "source": "https://cyrusaudio.com/products/40-st/",
-      "note": ""
+      "note": "Choose Network standby for network access. Full standby requires manual power-on."
     },
     {
       "brand": "Cyrus",
@@ -436,7 +508,7 @@
         "Stream-XR"
       ],
       "source": "https://cyrusaudio.com/products/stream-xr/",
-      "note": ""
+      "note": "Choose Network standby for network access. Full standby requires manual power-on."
     },
     {
       "brand": "Sonos",
@@ -448,8 +520,6 @@
         "One (S18)",
         "Beam (S14)",
         "Amp (S16)",
-        "Move (S17)",
-        "Roam (S27)",
         "Play:3 (S3)",
         "Ray (S36)",
         "One SL (S38)",
@@ -459,6 +529,17 @@
       ],
       "source": "https://sonos.svrooij.io/services/rendering-control",
       "note": "Use Sonos S2 and turn on UPnP in Sonos settings. Choose the room for paired surround speakers."
+    },
+    {
+      "brand": "Sonos",
+      "family": "UPnP AV",
+      "evidence": "Based on published details for this model",
+      "models": [
+        "Move (S17)",
+        "Roam (S27)"
+      ],
+      "source": "https://sonos.svrooij.io/services/rendering-control",
+      "note": "Use Sonos S2 and turn on UPnP in Sonos settings. Choose the room for paired surround speakers. On battery, Battery Saver can shut the speaker down after 30 minutes idle. Use the speaker’s power button to wake it."
     },
     {
       "brand": "IKEA / Sonos",
@@ -476,14 +557,32 @@
       "family": "UPnP AV",
       "evidence": "Tried by an owner with another remote app",
       "models": [
-        "STR-DN2010",
+        "STR-DN2010"
+      ],
+      "source": "https://community.symcon.de/t/upnp-dlna-for-ips-basics-and-first-how-to/32033",
+      "note": "Volume changes apply to the music player. You may need to adjust the amplifier separately. Enable External Control and allow the controller. Network Standby determines whether the receiver stays available."
+    },
+    {
+      "brand": "Sony",
+      "family": "UPnP AV",
+      "evidence": "Tried by an owner with another remote app",
+      "models": [
         "SA-NS400",
-        "SA-NS410",
-        "SA-NS300",
-        "SA-NS310"
+        "SA-NS300"
       ],
       "source": "https://community.symcon.de/t/upnp-dlna-for-ips-basics-and-first-how-to/32033",
       "note": "Volume changes apply to the music player. You may need to adjust the amplifier separately."
+    },
+    {
+      "brand": "Sony",
+      "family": "UPnP AV",
+      "evidence": "Tried by an owner with another remote app",
+      "models": [
+        "SA-NS410",
+        "SA-NS310"
+      ],
+      "source": "https://community.symcon.de/t/upnp-dlna-for-ips-basics-and-first-how-to/32033",
+      "note": "Volume changes apply to the music player. You may need to adjust the amplifier separately. Select Network Standby to keep the speaker reachable from a controller."
     },
     {
       "brand": "Bose",
@@ -509,8 +608,6 @@
         "SoundTouch 300 Soundbar",
         "SoundTouch 520",
         "SoundTouch Acoustimass 3 II",
-        "SoundTouch Portable",
-        "SoundTouch Portable Series II",
         "SoundTouch SA-4",
         "SoundTouch SA-5",
         "SoundTouch Soundbar System",
@@ -523,6 +620,17 @@
       "source": "https://support.bose.com/article/lsst135-soundbar-download-the-bose-soundtouch-app-for-compatible-products---ka08c000000hgwkaau?language=en_US",
       "evidence": "Listed by the manufacturer",
       "note": "Set up SoundTouch on your home network first."
+    },
+    {
+      "brand": "Bose",
+      "family": "SoundTouch",
+      "models": [
+        "SoundTouch Portable",
+        "SoundTouch Portable Series II"
+      ],
+      "source": "https://support.bose.com/article/lsst135-soundbar-download-the-bose-soundtouch-app-for-compatible-products---ka08c000000hgwkaau?language=en_US",
+      "evidence": "Listed by the manufacturer",
+      "note": "Set up SoundTouch on your home network first. After 20 minutes idle on battery, hold the physical Power button to wake the speaker."
     },
     {
       "brand": "Bose",
@@ -557,7 +665,6 @@
         "CR-N775D",
         "HT-R693",
         "HT-R695",
-        "NCP-302",
         "NS-6130",
         "NS-6170",
         "R-N855",
@@ -590,6 +697,16 @@
       "evidence": "Checked using saved information from this model",
       "source": "https://github.com/mkulesh/onpc/tree/81b55c2dd24b6f288ceb61a9777796e8a233cf7e/doc/ISCP/ReceiverInformation",
       "note": "For the NS-6130 and NS-6170, adjust the volume on your amplifier."
+    },
+    {
+      "brand": "Onkyo",
+      "family": "eISCP",
+      "models": [
+        "NCP-302"
+      ],
+      "evidence": "Checked using saved information from this model",
+      "source": "https://github.com/mkulesh/onpc/tree/81b55c2dd24b6f288ceb61a9777796e8a233cf7e/doc/ISCP/ReceiverInformation",
+      "note": "For the NS-6130 and NS-6170, adjust the volume on your amplifier. Use ordinary standby for app wake. Holding the rear power button for three seconds selects low-power standby and requires a physical button press to wake."
     },
     {
       "brand": "Integra",
@@ -639,7 +756,7 @@
       ],
       "evidence": "Checked using saved information from this model",
       "source": "https://github.com/mkulesh/onpc/tree/81b55c2dd24b6f288ceb61a9777796e8a233cf7e/doc/ISCP/ReceiverInformation",
-      "note": "For the NT-503, adjust the volume on your amplifier."
+      "note": "For the NT-503, adjust the volume on your amplifier. NET STANDBY defaults to Off. After local power-on, allow about a minute for the network connection."
     },
     {
       "brand": "Denon",
@@ -655,20 +772,27 @@
         "AVR-X2100W",
         "AVR-X4000",
         "AVR-X4100W",
-        "AVR-X4500H",
-        "DRA-N4"
+        "AVR-X4500H"
       ],
       "evidence": "Checked using saved information from this model",
       "source": "https://github.com/ol-iver/denonavr/tree/a8209c44f036661b2ec3e908510464f7904263a2/tests/xml",
       "note": ""
     },
     {
+      "brand": "Denon",
+      "family": "Denon/Marantz AVR",
+      "models": [
+        "DRA-N4"
+      ],
+      "evidence": "Checked using saved information from this model",
+      "source": "https://github.com/ol-iver/denonavr/tree/a8209c44f036661b2ec3e908510464f7904263a2/tests/xml",
+      "note": "Set Network Control to On to keep this stereo available in standby."
+    },
+    {
       "brand": "Marantz",
       "family": "Denon/Marantz AVR",
       "models": [
         "AV7703",
-        "M-CR510",
-        "M-CR610",
         "NR1604",
         "NR1609",
         "SR5008",
@@ -678,6 +802,17 @@
       "evidence": "Checked using saved information from this model",
       "source": "https://github.com/ol-iver/denonavr/tree/a8209c44f036661b2ec3e908510464f7904263a2/tests/xml",
       "note": ""
+    },
+    {
+      "brand": "Marantz",
+      "family": "Denon/Marantz AVR",
+      "models": [
+        "M-CR510",
+        "M-CR610"
+      ],
+      "evidence": "Checked using saved information from this model",
+      "source": "https://github.com/ol-iver/denonavr/tree/a8209c44f036661b2ec3e908510464f7904263a2/tests/xml",
+      "note": "Set Network Control to On to keep this stereo available in standby."
     },
     {
       "brand": "Harman Kardon",
@@ -826,8 +961,8 @@
         "IRKit"
       ],
       "evidence": "Based on compatibility checks without a physical blaster",
-      "source": "https://getirkit.com/en/",
-      "note": "Connect IRKit to your Wi-Fi first. It can copy remote buttons or turn on a compatible Harman Kardon stereo."
+      "source": "https://maaash.jp/2022/04/deprecating-irkit/",
+      "note": "Requires offline-capable IRKit firmware built with useCloudControl=false. Factory firmware disables local control after the IRKit service shutdown."
     },
     {
       "brand": "Nature",
@@ -904,7 +1039,7 @@
       ],
       "evidence": "Depends on the buttons on your original remote",
       "source": "docs/infrared-wake.md",
-      "note": "Use a compatible BroadLink RM, IRKit or Nature Remo. Keep the original remote handy and place the blaster facing your stereo."
+      "note": "Use a compatible BroadLink RM, IRKit with offline-capable firmware, or Nature Remo. Keep the original remote handy and place the blaster facing your stereo."
     },
     {
       "brand": "WiiM",
@@ -1013,14 +1148,32 @@
         "Denon Home 250",
         "Denon Home 350",
         "Denon Home 400",
-        "Denon Home 600",
+        "Denon Home 600"
+      ],
+      "evidence": "Listed by the manufacturer",
+      "source": "docs/heos.md",
+      "note": "Set up the player in the HEOS app first. Quick Start prevents Deep Standby. If the speaker is already in Deep Standby, press a button on the unit."
+    },
+    {
+      "brand": "Denon",
+      "family": "HEOS",
+      "models": [
         "Denon Home Amp",
-        "Denon Home Sound Bar 550",
-        "PMA-900HNE"
+        "Denon Home Sound Bar 550"
       ],
       "evidence": "Listed by the manufacturer",
       "source": "docs/heos.md",
       "note": "Set up the player in the HEOS app first."
+    },
+    {
+      "brand": "Denon",
+      "family": "HEOS",
+      "models": [
+        "PMA-900HNE"
+      ],
+      "evidence": "Listed by the manufacturer",
+      "source": "docs/heos.md",
+      "note": "Set up the player in the HEOS app first. Check the Network Control setting on the amplifier if it disappears in standby."
     },
     {
       "brand": "Denon",
@@ -1048,14 +1201,32 @@
       "brand": "Marantz",
       "family": "HEOS",
       "models": [
-        "MODEL M1",
-        "MODEL M4",
+        "MODEL M1"
+      ],
+      "evidence": "Listed by the manufacturer",
+      "source": "https://www.marantz.com/en/category/amplifiers/",
+      "note": "Set up the player in the HEOS app first, then choose the room you want to control."
+    },
+    {
+      "brand": "Marantz",
+      "family": "HEOS",
+      "models": [
+        "MODEL M4"
+      ],
+      "evidence": "Listed by the manufacturer",
+      "source": "https://www.marantz.com/en/category/amplifiers/",
+      "note": "Set up the player in the HEOS app first, then choose the room you want to control. Choose Quick Start to keep wired network control available when idle. European and North American units have different default standby settings."
+    },
+    {
+      "brand": "Marantz",
+      "family": "HEOS",
+      "models": [
         "MODEL 40n",
         "MODEL 60n"
       ],
       "evidence": "Listed by the manufacturer",
       "source": "https://www.marantz.com/en/category/amplifiers/",
-      "note": "Set up the player in the HEOS app first, then choose the room you want to control."
+      "note": "Set up the player in the HEOS app first, then choose the room you want to control. Check the Network Control setting on the amplifier if it disappears in standby."
     }
   ]
 }

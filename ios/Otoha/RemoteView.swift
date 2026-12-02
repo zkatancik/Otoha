@@ -43,9 +43,14 @@ enum RemoteType {
   }
 }
 
-enum Panel: String, Identifiable {
+enum Panel: Hashable, Identifiable {
   case power, inputs, quickInputs, mode, connection, addDevice, infraredOffer, speakers
+  case handset(HarmanControlGroup)
   var id: Self { self }
+  var needsLargeSheet: Bool {
+    if case .handset = self { return true }
+    return [.connection, .addDevice, .inputs, .quickInputs, .infraredOffer].contains(self)
+  }
 }
 
 extension EnvironmentValues {
@@ -196,7 +201,7 @@ struct RemoteView: View {
         }
       ).environmentObject(remote)
         .presentationDetents(
-          [.connection, .addDevice, .inputs, .quickInputs, .infraredOffer].contains(item) ? [.large] : [.medium, .large]
+          item.needsLargeSheet ? [.large] : [.medium, .large]
         )
         .presentationDragIndicator(.visible)
         .sheetAtToolbarEdge(sideToolbarEdge)
@@ -350,6 +355,9 @@ struct RemoteView: View {
   @ViewBuilder private func receiverCommands(_ device: Receiver) -> some View {
     if device.actions.contains("standby") || remote.canWake {
       Button("Power", systemImage: "power") { panel = .power }
+    }
+    ForEach(HarmanControlGroup.allCases.filter { group in device.handsetControls.contains { $0.group == group } }) { group in
+      Button(group.title, systemImage: group.symbol) { panel = .handset(group) }
     }
     let pinned = arrangement.quickInputs(for: device)
     if !pinned.isEmpty {
@@ -796,6 +804,9 @@ struct RemoteView: View {
     case .inputs: quickInputs
     case .power: powerRow(device)
     case .harman: soundMode
+    case .tuner: handsetWidget(.tuner, device: device)
+    case .sound: handsetWidget(.sound, device: device)
+    case .disc: handsetWidget(.disc, device: device)
     case .playback: playback
     case .navigation: navigationPad
     }
@@ -816,7 +827,7 @@ struct RemoteView: View {
       }
       return await remote.send(louder ? "louder" : "quieter")
     } keys: {
-      if device.speaker {
+      if device.actions.contains("mute-on") && device.actions.contains("mute-off") {
         Menu {
           Button("Mute") { Task { await remote.send("mute-on") } }
           Button("Unmute") { Task { await remote.send("mute-off") } }
@@ -975,9 +986,49 @@ struct RemoteView: View {
     }.font(RemoteType.label(16, relativeTo: .subheadline).weight(.medium)).padding(.horizontal, 6)
   }
 
+  private func handsetHeading(_ title: String, group: HarmanControlGroup) -> some View {
+    Button { panel = .handset(group) } label: {
+      HStack {
+        rowTitle(title).lineLimit(1).minimumScaleFactor(0.75)
+        Spacer()
+        Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+          .foregroundStyle(Palette.faceSecondary)
+      }.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+    }.buttonStyle(.plain).accessibilityLabel("All " + group.title.lowercased())
+      .accessibilityIdentifier("open-" + group.rawValue)
+  }
+
+  private func handsetWidget(_ group: HarmanControlGroup, device: Receiver) -> some View {
+    let controls = device.handsetControls.filter { $0.group == group }
+    let quick = controls.filter { $0.maximum == nil && $0.confirmation == nil }.prefix(2)
+    return VStack(alignment: .leading, spacing: 2) {
+      handsetHeading(group.title, group: group)
+      HStack(spacing: 3) {
+        ForEach(quick) { control in
+          let label = keyLegend(control.title, symbol: control.symbol).frame(maxWidth: .infinity, maxHeight: .infinity)
+          Group {
+            if let choices = control.choices {
+              Menu {
+                ForEach(choices, id: \.self) { choice in
+                  Button(choice) { Task { await remote.send(control.id, choice, for: device.device.id) } }
+                }
+              } label: { label }
+            } else {
+              Button { Task { await remote.send(control.id, for: device.device.id) } } label: { label }
+            }
+          }.buttonStyle(PanelKeyStyle()).disabled(!canControl)
+            .accessibilityIdentifier("quick-" + control.id)
+        }
+      }.padding(3).frame(height: 52).background(Palette.panelFar, in: RoundedRectangle(cornerRadius: 9))
+    }
+  }
+
   private var playback: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      rowTitle("Playback")
+    let hasOptions = equipment?.handsetControls.contains(where: { $0.group == .transport }) == true
+    return VStack(alignment: .leading, spacing: hasOptions ? 1 : 6) {
+      if hasOptions {
+        handsetHeading("Playback", group: .transport)
+      } else { rowTitle("Playback") }
       HStack(spacing: 3) {
         extraKey("previous", "backward.end.fill", "Previous")
         extraKey("play", "play.fill", "Play")
@@ -989,7 +1040,9 @@ struct RemoteView: View {
   }
   private var navigationPad: some View {
     VStack(alignment: .leading, spacing: 8) {
-      rowTitle("Receiver menu").lineLimit(1).minimumScaleFactor(0.75)
+      if equipment?.handsetControls.contains(where: { $0.group == .receiverKeys }) == true {
+        handsetHeading("Receiver menu", group: .receiverKeys)
+      } else { rowTitle("Receiver menu").lineLimit(1).minimumScaleFactor(0.75) }
       ViewThatFits(in: .horizontal) {
         HStack(spacing: 14) {
           VStack(spacing: 8) {

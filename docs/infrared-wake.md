@@ -4,6 +4,8 @@
 
 A BroadLink RM, IRKit, or local-API Nature Remo can learn your stereo’s Volume Up, Volume Down and Mute buttons. This works with an amplifier, receiver, powered speaker or soundbar that accepts those infrared commands. The stereo can stay off your network. Your iPhone and blaster must share a home network.
 
+IRKit requires offline-capable firmware built with `useCloudControl=false`. Factory firmware disables the LAN API when it cannot reach the retired IRKit service. [IRKit service notice](https://maaash.jp/2022/04/deprecating-irkit/) · [Firmware change](https://github.com/irkit/device/pull/6)
+
 1. Set up the blaster on your home Wi-Fi and place its emitter within sight of the stereo. For BroadLink, turn off **Lock device** in its app.
 2. Open the stereo search screen and choose **Teach an infrared remote**. Enter a name, tap **Find a blaster**, and select yours.
 3. For each volume and mute button, tap **Learn**. When prompted, aim the original handset at the blaster and press the matching button once. You can relearn an individual button.
@@ -25,7 +27,7 @@ When an eligible receiver goes offline in standby, Otoha can send Power On throu
 | Blaster | Standalone learned remote | Learned network-receiver wake | Built-in HK 3700/3770 wake |
 | --- | --- | --- | --- |
 | BroadLink RM infrared families | Yes | Yes | Yes |
-| IRKit | Yes | Yes | Yes |
+| IRKit with offline-capable firmware | Yes | Yes | Yes |
 | Nature Remo with the local messages API | Yes | Yes | Yes |
 | Global Caché iTach IP2IR / WF2IR, Flex with IR, Global Connect IR | — | Yes, multicast build | Yes, multicast build |
 | Global Caché GC-100-06 / 12 / 18 / 18R | — | — | Yes, multicast build |

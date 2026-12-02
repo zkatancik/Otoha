@@ -36,14 +36,14 @@ struct ListeningActivity {
     case "previous": track = (track + 5) % 6
     case "wake": standby = false
     case "standby": standby = true
-    case "pause": paused = true
+    case "pause", "stop": paused = true
     case "play": paused = false
     case "mute": muted.toggle()
     case "mute-on": muted = true
     case "mute-off": muted = false
     case "louder", "quieter":
       note(louder: action == "louder", at: time)
-    case "speaker-volume":
+    case "speaker-volume", "setVolume":
       if let value, let level = Int(value) {
         note(louder: level >= (requestedLevel ?? 0), at: time)
         requestedLevel = level
@@ -126,6 +126,7 @@ struct Receiver {
   let device: ReceiverDevice
   let sources: [ReceiverInput]
   let actions: [String]
+  var handsetControls: [HarmanHandsetControl] = []
   var connection: Connection = .connecting
   var online: Bool { connection == .connected }
   var infrared: InfraredStatus?
@@ -354,9 +355,11 @@ struct Receiver {
       return Receiver(device: device, sources: controls.sources, actions: controls.actions)
     }
     guard let profile = HarmanCatalog.shared.profiles[device.profile] else { return nil }
-    var result = Receiver(device: device, sources: profile.sources.filter { device.model != "HK 3700" || $0.id != "bluetooth" },
+    let sources = profile.sources.filter { device.supports(only: $0.only, excluding: $0.exclude) }
+    let buttons = profile.handsetControls.filter { device.supports(only: $0.only, excluding: $0.exclude) }
+    var result = Receiver(device: device, sources: sources,
                           actions: profile.keys.keys.filter { device.model == "HK 3770" || $0 != "harman" },
-                          lastPowerRequest: device.usesReachabilityForPower ? nil : lastPower)
+                          handsetControls: buttons, lastPowerRequest: device.usesReachabilityForPower ? nil : lastPower)
     if result.actions.contains("harman") { result.harmanVolume = .saved(for: device.id, in: defaults) }
     if device.infraredWake != nil {
       let ir = blaster(for: device)
@@ -596,8 +599,9 @@ struct Receiver {
     return await send(state.device.usesReachabilityForPower ? "toggle" : action.rawValue)
   }
 
-  @discardableResult func send(_ action: String, _ value: String? = nil) async -> Bool {
-    guard backgroundedAt == nil, !busy, let state = receiver else { return false }
+  @discardableResult func send(_ action: String, _ value: String? = nil, for deviceID: String? = nil) async -> Bool {
+    guard backgroundedAt == nil, !busy, let state = receiver,
+          deviceID == nil || deviceID == state.device.id else { return false }
     let canToggleOffline = state.device.usesReachabilityForPower && state.connection == .offline
     guard state.online || (state.canWake && (action == "wake" || (action == "toggle" && canToggleOffline))) else { return false }
     if action == "louder" || action == "quieter" {
@@ -719,6 +723,10 @@ struct Receiver {
         } else if action == "speaker-volume", state.speaker, let level = value.flatMap(Int.init), (0...100).contains(level) {
           packets = [profile.packet("set_system_volume", value: String(level))]
           message = "Requested \(level)%."
+        } else if let control = state.handsetControls.first(where: { $0.id == action }) {
+          guard let packet = control.packet(for: profile, value: value) else { return false }
+          packets = [packet]
+          message = control.title + " requested."
         } else if state.actions.contains(action), let key = profile.keys[action] {
           packets = [profile.packet(key)]
           let name = ["mute-on": "Mute", "mute-off": "Unmute", "ok": "OK"][action] ?? action.capitalized

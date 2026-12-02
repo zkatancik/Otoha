@@ -29,7 +29,16 @@ enum SoundTouchCheck {
     precondition(!disabled)
     let rejected = await remote.send("source", "BLUETOOTH:")
     precondition(!rejected && remote.receiver?.lastSource == "AUX:AUX")
-    _ = try await LocalHTTP.fetch(URLRequest(url: url.deletingLastPathComponent().appendingPathComponent("fixture/replaced")))
+    let base = url.deletingLastPathComponent()
+    _ = try await LocalHTTP.fetch(URLRequest(url: base.appendingPathComponent("fixture/wrong-state-id")))
+    let limited = try await SoundTouchPlayer.identify(url)
+    precondition(limited.networkControls?.actions.contains("wake") == false)
+    precondition(limited.networkControls?.actions.contains("louder") == true)
+    do {
+      try await SoundTouchPlayer.send("standby", value: nil, to: player)
+      fatalError("Accepted another player’s power state")
+    } catch is RemoteError {}
+    _ = try await LocalHTTP.fetch(URLRequest(url: base.appendingPathComponent("fixture/replaced")))
     do {
       try await StereoVolumeCommand.up.send(using: shared, discover: { [] })
       fatalError("Accepted a reassigned address")

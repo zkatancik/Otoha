@@ -26,7 +26,12 @@ class SoundTouch(http.server.BaseHTTPRequestHandler):
                        '<sourceItem source="BLUETOOTH" status="READY">Bluetooth</sourceItem>'
                        '<sourceItem source="PRODUCT" sourceAccount="TV" status="UNAVAILABLE">TV</sourceItem>'
                        '<sourceItem source="SPOTIFY" status="READY">Account</sourceItem></sources>')
-        elif self.path == "/now_playing":
+        elif self.path == "/fixture/wrong-state-id":
+            s.wrong_state_id = True
+            self.reply("<status>OK</status>")
+        elif self.path == s.state_path:
+            if s.wrong_state_id:
+                identifier = 'deviceID="001122AABBCC"'
             self.reply(f'<nowPlaying {identifier} source="{s.source}"/>')
         elif self.path == "/fixture/replaced":
             s.mac = "001122AABBCC"
@@ -60,8 +65,16 @@ class SoundTouch(http.server.BaseHTTPRequestHandler):
 
 
 def verify(binary, host):
+    for state_path in ("/now_playing", "/nowPlaying"):
+        verify_state_path(binary, host, state_path)
+    print("Verified SoundTouch power checks with both firmware endpoint spellings.")
+
+
+def verify_state_path(binary, host, state_path):
     with http.server.ThreadingHTTPServer((host, 0), SoundTouch) as server:
         server.mac, server.source, server.level = "001122334455", "AUX", 12
+        server.state_path = state_path
+        server.wrong_state_id = False
         server.events = []
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:

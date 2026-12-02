@@ -35,7 +35,7 @@ struct Source: Identifiable {
 }
 
 enum RemoteModule: String, CaseIterable, Identifiable, Codable {
-  case volume, power, inputs, harman, playback, navigation
+  case volume, power, inputs, harman, playback, navigation, tuner, sound, disc
   var id: Self { self }
   var name: String {
     switch self {
@@ -44,6 +44,9 @@ enum RemoteModule: String, CaseIterable, Identifiable, Codable {
     case .inputs: "Inputs"
     case .harman: "Sound mode"
     case .playback: "Playback"
+    case .tuner: HarmanControlGroup.tuner.title
+    case .sound: HarmanControlGroup.sound.title
+    case .disc: HarmanControlGroup.disc.title
     case .navigation: "Receiver menu"
     }
   }
@@ -54,6 +57,9 @@ enum RemoteModule: String, CaseIterable, Identifiable, Codable {
     case .inputs: "cable.connector"
     case .harman: "waveform"
     case .playback: "playpause.fill"
+    case .tuner: HarmanControlGroup.tuner.symbol
+    case .sound: HarmanControlGroup.sound.symbol
+    case .disc: HarmanControlGroup.disc.symbol
     case .navigation: "arrow.up.and.down.and.arrow.left.and.right"
     }
   }
@@ -61,7 +67,7 @@ enum RemoteModule: String, CaseIterable, Identifiable, Codable {
     switch self {
     case .volume: ["quieter", "louder", "mute", "mute-on", "mute-off", "speaker-volume"]
     case .power: ["wake", "standby", "sleep"]
-    case .inputs: []
+    case .inputs, .tuner, .sound, .disc: []
     case .harman: ["harman"]
     case .playback: ["previous", "play", "pause", "next"]
     case .navigation: ["menu", "up", "left", "ok", "right", "down", "back"]
@@ -69,6 +75,9 @@ enum RemoteModule: String, CaseIterable, Identifiable, Codable {
   }
   static func available(for receiver: Receiver) -> [Self] {
     allCases.filter { module in
+      if let group = HarmanControlGroup(rawValue: module.rawValue) {
+        return receiver.handsetControls.contains { $0.group == group }
+      }
       if module == .inputs { return !Source.available(receiver).isEmpty && !receiver.speaker }
       if module == .volume && receiver.speaker { return true }
       return !Set(module.commands).isDisjoint(with: receiver.actions)
@@ -88,7 +97,7 @@ struct RemoteArrangement: Codable, Equatable {
   mutating func limitInputs(for receiver: Receiver) {
     inputs = Set(quickInputs(for: receiver).map(\.id))
   }
-  static let defaultOrder: [RemoteModule] = [.volume, .inputs, .harman, .power, .playback, .navigation]
+  static let defaultOrder: [RemoteModule] = [.volume, .inputs, .harman, .power, .playback, .navigation, .tuner, .sound, .disc]
 
   func ordered(_ available: [RemoteModule]) -> [RemoteModule] {
     var remaining = Set(available)
@@ -182,7 +191,7 @@ extension RemoteModule {
       return rockerHeight + (speaker ? 48 : 0)
     case .power, .harman: return accessibility ? 109 : 74
     case .inputs: return accessibility ? 119 : 97
-    case .playback: return accessibility ? 121 : 102
+    case .playback, .tuner, .sound, .disc: return accessibility ? 121 : 102
     case .navigation: return accessibility ? 276 : 254
     }
   }

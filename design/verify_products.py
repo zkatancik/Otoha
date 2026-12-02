@@ -9,7 +9,7 @@ from urllib.parse import quote
 
 from build_products import packs
 from hardware_catalog import catalog as legacy_catalog
-from product_catalog import DESIGN, PORTRAITS, directory, load, normalized, qualified
+from product_catalog import DESIGN, PORTRAITS, directory, emitter_assets, load, normalized, qualified
 
 
 def model_index(groups, aliases, libraries):
@@ -88,8 +88,20 @@ def glb(path):
         raise ValueError(f"Missing or non-local geometry in {path}")
 
 
-def check_files(keys, asset_root, model_root):
-    for folder, ext in ((asset_root, "webp"), (model_root, "glb")):
+def contains(outer, inner):
+    x, y, w, h = inner
+    left, top, width, height = outer
+    tolerance = 1e-6  # Camera coordinates are exported to seven decimal places.
+    return (w > 0 and h > 0 and x >= left-tolerance and y >= top-tolerance
+            and x+w <= left+width+tolerance and y+h <= top+height+tolerance)
+
+
+def check_files(keys, asset_root, model_root, room_root, emitters):
+    stage = json.loads((room_root.parent / "stage.json").read_text())
+    frames = json.loads((room_root / "frames.json").read_text())
+    if set(frames) != keys:
+        raise ValueError("The listening room is missing device placements or has stale entries")
+    for folder, ext in ((asset_root, "webp"), (model_root, "glb"), (room_root, "webp")):
         found = {path.stem for path in folder.glob(f"*.{ext}")}
         if keys != found:
             raise ValueError(
@@ -97,13 +109,16 @@ def check_files(keys, asset_root, model_root):
             )
     for key in keys:
         glb(model_root / f"{key}.glb")
-        portrait = (asset_root / f"{key}.webp").read_bytes()
-        if (
-            portrait[:4] != b"RIFF"
-            or portrait[8:12] != b"WEBP"
-            or int.from_bytes(portrait[4:8], "little") + 8 != len(portrait)
-        ):
-            raise ValueError(f"Invalid equipment portrait for {key}")
+        frame = frames[key]
+        slot = stage["emitterFrame" if key in emitters else "equipmentFrame"]
+        if not (contains(slot, frame["body"]) and contains(frame["image"], frame["body"])):
+            raise ValueError(f"Device {key} extends outside its shelf slot or render")
+        for folder in (asset_root, room_root):
+            path = folder / f"{key}.webp"
+            portrait = path.read_bytes()
+            if (portrait[:4] != b"RIFF" or portrait[8:12] != b"WEBP"
+                    or int.from_bytes(portrait[4:8], "little") + 8 != len(portrait)):
+                raise ValueError(f"Invalid equipment artwork: {path}")
 
 
 def main():
@@ -144,11 +159,13 @@ def main():
         if (DESIGN / library).stat().st_size < 1024:
             raise ValueError(f"Empty Blender library {library}")
     model_root = DESIGN / "models"
-    check_files(keys, PORTRAITS, model_root)
+    room_root = PORTRAITS.parent / "Studio/devices"
+    check_files(keys, PORTRAITS, model_root, room_root, emitter_assets(groups, aliases))
     if args.bundle:
         for folder, source_dir, pattern in (
             ("hardware", PORTRAITS, "*.webp"),
             ("models", model_root, "*.glb"),
+            ("Studio/devices", room_root, "*.webp"),
         ):
             bundled_dir = args.bundle / folder
             if {p.stem for p in bundled_dir.glob(pattern)} != keys:
@@ -156,6 +173,8 @@ def main():
             for path in source_dir.glob(pattern):
                 if (bundled_dir / path.name).read_bytes() != path.read_bytes():
                     raise ValueError(f"Outdated packaged asset {path.name}")
+        if (args.bundle / "Studio/devices/frames.json").read_bytes() != (room_root / "frames.json").read_bytes():
+            raise ValueError("The packaged listening room placements are out of date")
         packaged = json.loads((args.bundle / "hardware/catalog.json").read_text())
         if packaged != aliases:
             raise ValueError("The packaged model aliases are out of date")

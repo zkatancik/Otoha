@@ -380,23 +380,9 @@ private struct AddDeviceView: View {
         }
       }
       if sideToolbarEdge != nil {
-        ToolbarItemGroup(placement: .topBarTrailing) {
-          if selectedDeviceID != nil {
-            Button("Connect to stereo", systemImage: "link", action: connect)
-              .disabled(findingReceiver || working || remote.busy)
-          }
+        ToolbarItem(placement: .topBarTrailing) {
           Button("Search again", systemImage: "arrow.clockwise") { Task { await locate() } }
             .disabled(findingReceiver || working || remote.busy)
-        }
-      }
-    }
-    .safeAreaInset(edge: .bottom) {
-      if selectedDeviceID != nil && sideToolbarEdge == nil {
-        SetupFooter {
-          SetupAction(
-            title: working ? "Connecting…" : "Connect to stereo", busy: working, action: connect
-          )
-          .disabled(findingReceiver || working || remote.busy)
         }
       }
     }
@@ -432,14 +418,16 @@ private struct AddDeviceView: View {
       ForEach(devices) { device in
         let selected = selectedDeviceID == device.id
         Button {
-          selectedDeviceID = device.id
-          receiverMessage = ""
+          connect(device.id)
         } label: {
           HStack(spacing: 12) {
             StereoLabel(device: device, devices: devices)
             Spacer(minLength: 2)
-            Image(systemName: selected ? "checkmark.circle.fill" : "circle").foregroundStyle(
-              Palette.ember)
+            if selected && working {
+              ProgressView().accessibilityLabel("Connecting")
+            } else {
+              Image(systemName: "chevron.forward").foregroundStyle(Palette.ember)
+            }
           }.padding(12).background(Palette.card, in: RoundedRectangle(cornerRadius: 14))
             .overlay(
               RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? Palette.ember : .clear))
@@ -489,14 +477,15 @@ private struct AddDeviceView: View {
     }
   }
 
-  private func connect() {
-    guard let selectedDeviceID, !working else { return }
+  private func connect(_ deviceID: String) {
+    guard !working else { return }
+    selectedDeviceID = deviceID
     working = true
     receiverMessage = ""
     Task {
       defer { working = false }
       do {
-        try await remote.linkDevice(selectedDeviceID)
+        try await remote.linkDevice(deviceID)
         onAdded()
       } catch {
         Diagnostics.report(error, during: .linking)

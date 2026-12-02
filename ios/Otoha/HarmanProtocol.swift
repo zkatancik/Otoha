@@ -28,6 +28,9 @@ struct ReceiverDevice: Codable, Identifiable, Equatable {
   var artworkManufacturer: String?
   var artworkModelNumber: String?
 
+  // The HK 3700/3770 control service drops offline in full standby.
+  var usesReachabilityForPower: Bool { profile == "stereo" }
+
   var defaultDisplayName: String {
     let label = name.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !label.isEmpty else { return model }

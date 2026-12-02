@@ -104,7 +104,7 @@ struct RemoteArrangement: Codable, Equatable {
     guard widget != target else { return }
     let previous = ordered(RemoteModule.allCases)
     var placed = front.filter { $0 != widget }
-    let index = target.flatMap { front.firstIndex(of: $0) } ?? placed.count
+    let index = target.flatMap { placed.firstIndex(of: $0) } ?? placed.count
     placed.insert(widget, at: min(index, placed.count))
     order = placed + previous.filter { !placed.contains($0) }
     modules.insert(widget)
@@ -183,7 +183,7 @@ extension RemoteModule {
     case .power, .harman: return accessibility ? 109 : 74
     case .inputs: return accessibility ? 119 : 97
     case .playback: return accessibility ? 121 : 102
-    case .navigation: return accessibility ? 236 : 219
+    case .navigation: return accessibility ? 276 : 254
     }
   }
 }
@@ -222,11 +222,11 @@ struct FaceGeometry: Equatable {
     if compact { return accessibility ? 96 : 76 }
     return extra ? 86 : min(142, max(104, size.height * 0.163))
   }
-  func pages(for arrangement: RemoteArrangement, available: [RemoteModule]) -> [RemoteFace] {
+  func pages(for arrangement: RemoteArrangement, available: [RemoteModule], keepLibrary: Bool = false) -> [RemoteFace] {
     let supported = arrangement.ordered(available)
     let chosen = supported.filter(arrangement.modules.contains)
     // When everything fits, the remote can reclaim the page switcher's height.
-    if chosen.count == supported.count {
+    if !keepLibrary && chosen.count == supported.count {
       let only = frontPage(chosen, arrangement: arrangement, pageFooter: 0)
       if only.widgets.count == supported.count { return [only] }
     }
@@ -236,31 +236,15 @@ struct FaceGeometry: Equatable {
   }
 
   /// Add at the last position that actually fits on this screen.
-  func adding(_ widget: RemoteModule, to arrangement: RemoteArrangement, available: [RemoteModule]) -> RemoteArrangement? {
+  func adding(_ widget: RemoteModule, to arrangement: RemoteArrangement, available: [RemoteModule], keepLibrary: Bool = false) -> RemoteArrangement? {
     guard available.contains(widget) else { return nil }
-    let front = pages(for: arrangement, available: available)[0].widgets
+    let front = pages(for: arrangement, available: available, keepLibrary: keepLibrary)[0].widgets
     for index in (0...front.count).reversed() {
       var next = arrangement
       next.place(widget, at: index < front.count ? front[index] : nil, front: front)
-      if pages(for: next, available: available)[0].widgets.contains(widget) { return next }
+      if pages(for: next, available: available, keepLibrary: keepLibrary)[0].widgets.contains(widget) { return next }
     }
     return nil
-  }
-
-  /// Only offer a half-width slot if both controls will occupy this row after the drop.
-  func pairing(beside anchor: RemoteModule, in arrangement: RemoteArrangement,
-               available: [RemoteModule]) -> RemoteArrangement? {
-    guard pairsUtilities, let partner = anchor.halfRowPartner, available.contains(partner) else { return nil }
-    let front = pages(for: arrangement, available: available)[0].widgets.filter { $0 != partner }
-    guard let index = front.firstIndex(of: anchor) else { return nil }
-    var next = arrangement
-    next.fullRows?.subtract([anchor, partner])
-    next.place(partner, at: front.dropFirst(index + 1).first, front: front)
-    let page = pages(for: next, available: available)[0]
-    let paired = ([page.side] + page.columns).contains { column in
-      next.bands(column, paired: true).contains([anchor, partner])
-    }
-    return paired ? next : nil
   }
 
   private func frontPage(_ chosen: [RemoteModule], arrangement: RemoteArrangement, pageFooter: CGFloat) -> RemoteFace {
@@ -303,71 +287,142 @@ struct FaceGeometry: Equatable {
   }
 }
 
-enum WidgetDestination: Hashable {
-  case row(RemoteModule?), half(beside: RemoteModule, leading: Bool)
-}
-
-struct WidgetLanding: Identifiable {
-  let id: WidgetDestination
-  let frame: CGRect
+/// A drop uses the same frame and arrangement as the live remote.
+struct WidgetPlacement {
   let arrangement: RemoteArrangement
+  let frame: CGRect
+  let column: Int
+  let paired: Bool
 }
 
-extension RemoteArrangement {
-  /// The outline, hit target and saved arrangement all come from the same candidate.
-  func landings(for widget: RemoteModule, rows: [[RemoteModule]], frames: [RemoteModule: CGRect],
-                empty: CGRect?, available: [RemoteModule], layout: FaceGeometry?, paired: Bool) -> [WidgetLanding] {
+struct WidgetInsertion {
+  let arrangement: RemoteArrangement
+  let modules: [RemoteModule]
+  let column, index: Int
+  let paired: Bool
+}
+
+extension FaceGeometry {
+  func frames(for modules: [RemoteModule], arrangement: RemoteArrangement, bounds: CGRect,
+              scrolling: Bool) -> [RemoteModule: CGRect] {
+    let rows = arrangement.bands(modules, paired: pairsUtilities)
+    let heights = rows.map { row in
+      row.map { $0.minimumHeight(compact: compact, accessibility: accessibility, speaker: speaker) }.max() ?? 0
+    }
+    let baseline = max(1, heights.reduce(0, +))
+    let budget = max(0, bounds.height - CGFloat(max(0, rows.count - 1)) * 7)
+    let surplus = min(26, max(0, budget - baseline) / CGFloat(max(1, rows.count)))
+    var frames: [RemoteModule: CGRect] = [:]
+    // Give a standalone receiver menu equal clearance from the header and footer.
+    let centerMenu = scrolling && modules == [.navigation]
+    var y = bounds.minY + (centerMenu ? max(0, (bounds.height - baseline) / 2) : 0)
+    for (row, minimum) in zip(rows, heights) {
+      let height = scrolling ? minimum : minimum * min(1, budget / baseline) + (row.contains(.volume) ? 0 : surplus)
+      let width = row.count == 2 ? max(0, (bounds.width - 7) / 2) : bounds.width
+      for (index, widget) in row.enumerated() {
+        frames[widget] = CGRect(x: bounds.minX + CGFloat(index) * (width + 7), y: y, width: width, height: height)
+      }
+      y += height + 7
+    }
+    return frames
+  }
+
+  /// Evaluate insertions against the saved layout. Moving neighbors can never change the order
+  /// being used to interpret the next finger position.
+  func insertions(for widget: RemoteModule, in original: RemoteArrangement, available: [RemoteModule],
+                  extra: Bool) -> [WidgetInsertion] {
     guard available.contains(widget) else { return [] }
-    let front = rows.flatMap { $0 }
-    func candidate(_ id: WidgetDestination, _ frame: CGRect) -> WidgetLanding? {
-      guard frame.width > 0, frame.height > 0 else { return nil }
-      var next = self
-      switch id {
-      case .row(let anchor):
-        if let anchor, let start = front.firstIndex(of: widget), let end = front.firstIndex(of: anchor),
-           start < end, let band = rows.first(where: { $0.first == anchor }) {
-          // Move past the whole row so a full-width drop preserves an existing pair.
-          next.place(widget, at: front.dropFirst(end + band.count).first, front: front.filter { $0 != widget })
-        } else {
-          next.place(widget, at: anchor, front: front)
-        }
-        if widget.halfRowPartner != nil {
-          next.fullRows = (next.fullRows ?? []).union([widget])
-        }
-      case .half(let partner, let leading):
-        let others = front.filter { $0 != widget }
-        guard widget.halfRowPartner == partner, let index = others.firstIndex(of: partner) else { return nil }
-        next.fullRows?.subtract([widget, partner])
-        next.place(widget, at: leading ? partner : others.dropFirst(index + 1).first, front: others)
+    var base = original
+    if extra { base.modules.remove(widget) }
+    let pageIndex = extra ? 1 : 0
+    let face = pages(for: base, available: available, keepLibrary: true)[pageIndex]
+    let rows = ([face.side] + face.columns).flatMap { base.bands($0, paired: pairsUtilities) }
+    let others = face.widgets.filter { $0 != widget }
+    let order = original.ordered(RemoteModule.allCases)
+    var insertions: [WidgetInsertion] = []
+
+    for index in 0...others.count {
+      let previous = others.prefix(index).last
+      let next = others.dropFirst(index).first
+      // Leave an existing two-control row intact when another widget moves past it.
+      if let previous, let next, rows.contains([previous, next]) { continue }
+      var lineup = others
+      lineup.insert(widget, at: index)
+      var candidate = base
+      if extra {
+        candidate.order = order.filter { !lineup.contains($0) } + lineup
+      } else {
+        candidate.modules.insert(widget)
+        candidate.order = lineup + order.filter { !lineup.contains($0) }
       }
-      if let layout {
-        let page = layout.pages(for: next, available: available)[0]
-        guard page.widgets.contains(widget) else { return nil }
-        if case .half(let partner, let leading) = id {
-          let pair = leading ? [widget, partner] : [partner, widget]
-          guard ([page.side] + page.columns).contains(where: { next.bands($0, paired: layout.pairsUtilities).contains(pair) }) else { return nil }
+      let partner = widget.halfRowPartner
+      let mayPair = pairsUtilities && partner.map { $0 == previous || $0 == next } == true
+      for paired in mayPair ? [false, true] : [false] {
+        if let partner {
+          if paired { candidate.fullRows?.subtract([widget, partner]) }
+          else { candidate.fullRows = (candidate.fullRows ?? []).union([widget]) }
+        }
+        let page = pages(for: candidate, available: available, keepLibrary: true)[pageIndex]
+        let columns = [page.side] + page.columns
+        guard let offset = columns.firstIndex(where: { $0.contains(widget) }),
+              let finalIndex = page.widgets.firstIndex(of: widget) else { continue }
+        let column = columns[offset]
+        let sharesRow = candidate.bands(column, paired: pairsUtilities).contains { $0.count == 2 && $0.contains(widget) }
+        if sharesRow == paired {
+          insertions.append(WidgetInsertion(arrangement: candidate, modules: column, column: offset - 1,
+                                            index: finalIndex, paired: paired))
         }
       }
-      return WidgetLanding(id: id, frame: frame, arrangement: next)
     }
-    let targets = rows.flatMap { row -> [WidgetLanding] in
-      guard let anchor = row.first, let rect = frames[anchor] else { return [] }
-      let full = WidgetDestination.row(anchor)
-      guard paired, let partner = widget.halfRowPartner, row.contains(partner) else {
-        return [candidate(full, rect)].compactMap { $0 }
-      }
-      let gap: CGFloat = 4
-      let top = rect.height * 0.42
-      let width = (rect.width - gap) / 2
-      let half = CGRect(x: rect.minX, y: rect.minY + top + gap, width: width, height: rect.height - top - gap)
-      let halves = [candidate(.half(beside: partner, leading: true), half),
-                    candidate(.half(beside: partner, leading: false), half.offsetBy(dx: width + gap, dy: 0))].compactMap { $0 }
-      guard !halves.isEmpty else { return [candidate(full, rect)].compactMap { $0 } }
-      return [candidate(full, CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: top))].compactMap { $0 } + halves
+    return insertions
+  }
+
+  /// Keep the tapped control in place and bring its partner beside it. Only the leading
+  /// control in a shared row needs a button to separate the pair.
+  func rowEdit(for widget: RemoteModule, in arrangement: RemoteArrangement, available: [RemoteModule],
+               extra: Bool) -> (partner: RemoteModule, join: Bool, arrangement: RemoteArrangement)? {
+    guard pairsUtilities, let partner = widget.halfRowPartner, available.contains(partner) else { return nil }
+    let page = pages(for: arrangement, available: available, keepLibrary: true)[extra ? 1 : 0]
+    let rows = ([page.side] + page.columns).flatMap { arrangement.bands($0, paired: true) }
+    guard let row = rows.first(where: { $0.contains(widget) }), row.first == widget else { return nil }
+    if row.contains(partner) {
+      var next = arrangement
+      next.fullRows = (next.fullRows ?? []).union([widget])
+      return (partner, false, next)
     }
-    if !front.contains(widget), let empty, let append = candidate(.row(nil), empty) {
-      return targets + [append]
+    guard !extra || page.widgets.contains(partner) else { return nil }
+    let partnerComesFirst = page.widgets.prefix(while: { $0 != widget }).contains(partner)
+    let preferredRow = partnerComesFirst ? [partner, widget] : [widget, partner]
+    let options = insertions(for: partner, in: arrangement, available: available, extra: extra).filter(\.paired)
+    let preferred = options.first { $0.arrangement.bands($0.modules, paired: true).contains(preferredRow) }
+    guard let match = preferred ?? options.first else { return nil }
+    return (partner, true, match.arrangement)
+  }
+
+  func placements(for widget: RemoteModule, in original: RemoteArrangement, available: [RemoteModule],
+                  extra: Bool, columns: [Int: CGRect]) -> [WidgetPlacement] {
+    insertions(for: widget, in: original, available: available, extra: extra).compactMap { insertion in
+      guard let bounds = columns[insertion.column],
+            let frame = frames(for: insertion.modules, arrangement: insertion.arrangement,
+                               bounds: bounds, scrolling: extra || alongsideScene)[widget],
+            frame.width > 0, frame.height > 0 else { return nil }
+      return WidgetPlacement(arrangement: insertion.arrangement, frame: frame, column: insertion.column, paired: insertion.paired)
     }
-    return targets
+  }
+}
+
+extension WidgetPlacement {
+  static func nearest(to point: CGPoint, in placements: [Self], columns: [Int: CGRect], partnerRows: [CGRect]) -> Self? {
+    // Aim at the partner where it is on screen, even when joining the two moves the
+    // finished row elsewhere. A small strip above and below still allows full-width drops.
+    for row in partnerRows where row.insetBy(dx: 0, dy: min(8, row.height * 0.1)).contains(point) {
+      let leading = point.x < row.midX
+      if let half = placements.first(where: {
+        guard $0.paired, let column = columns[$0.column] else { return false }
+        return ($0.frame.midX < column.midX) == leading
+      }) { return half }
+    }
+    let eligible = placements.filter { !$0.paired && columns[$0.column]?.insetBy(dx: -3.5, dy: 0).contains(point) == true }
+    return eligible.min { abs($0.frame.midY - point.y) < abs($1.frame.midY - point.y) }
   }
 }

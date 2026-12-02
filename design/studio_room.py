@@ -113,7 +113,7 @@ record=mat('Pressed vinyl',(.012,.014,.014),.21,.32)
 # A physical floor, skirting and heavy timber plinth anchor the system.
 box('Plaster wall',(0,1.17,3.4),(17,.15,7.0),wall)
 box('Skirting',(0,1.05,.079),(16,.075,.16),ivory)
-for i in range(40):
+for i in range(58):
     box('Oak floorboard',(0,1.06-i*.224,-.04),(17,.221,.075),floor,.0015)
 box('Wool rug',(.12,-1.36,.012),(4.18,1.58,.024),sage,.035)
 for x in [-1.84,-1.80,2.04,2.08]:
@@ -158,13 +158,15 @@ random.seed(12)
 for i in range(19):
     x=.61+i*.036
     h=random.uniform(.32,.42)
-    sleeve=box('Record sleeve',(x,-.025,.286+h/2),(.026,.34,h),random.choice([linen,blue,rust,teal,ivory,graphite]),.002)
-    sleeve.rotation_euler.y=-.035 if i<13 else .09
+    tilt = -.035
+    z = .2825 + (h*math.cos(tilt) + .026*abs(math.sin(tilt)))/2
+    sleeve=box('Record sleeve',(x,-.025,z),(.026,.34,h),random.choice([linen,blue,rust,teal,ivory,graphite]),.002)
+    sleeve.rotation_euler.y=tilt
 for i,m in enumerate([linen,rust,teal]):
-    box('Art book',(-.20+i*.028,-.025,.313+i*.047),(.49-i*.035,.28,.043),m,.004)
+    box('Art book',(-.20+i*.028,-.025,.304+i*.043),(.49-i*.035,.28,.043),m,.004)
 
 # Side chair, lamp and broad-leaved plant give the equipment a domestic scale.
-cx,cy=2.49,-.43
+cx,cy=2.76,-.43
 for x in [-.27,.27]:
     for y in [-.25,.24]: rod('Chair foot',(cx+x*1.12,cy+y,.02),(cx+x,cy+y,.39),.028,end)
 box('Chair seat',(cx,cy,.425),(.78,.73,.20),sage,.085)
@@ -172,14 +174,15 @@ chair=box('Upholstered back',(cx,cy+.285,.69),(.81,.21,.66),sage,.087); chair.ro
 for x in [-.42,.42]:
     box('Chair arm',(cx+x,cy,.596),(.095,.68,.087),oak,.037)
     rod('Chair upright',(cx+x,cy-.24,.34),(cx+x,cy-.24,.57),.024,oak)
-cyl('Lamp foot',(1.72,.52,.038),.178,.067,gold)
-rod('Brass standard',(1.72,.52,.05),(1.72,.52,1.63),.019,gold)
-cyl('Pleated linen shade',(1.72,.52,1.68),.304,.38,linen,top=.185)
+lx,ly=2.21,.58
+cyl('Lamp foot',(lx,ly,.038),.178,.067,gold)
+rod('Brass standard',(lx,ly,.05),(lx,ly,1.63),.019,gold)
+cyl('Pleated linen shade',(lx,ly,1.68),.304,.38,linen,top=.185)
 for i in range(52):
     a=2*math.pi*i/52
-    rod('Pleat',(1.72+.304*math.cos(a),.52+.304*math.sin(a),1.49),
-        (1.72+.185*math.cos(a),.52+.185*math.sin(a),1.87),.0038,ivory)
-px,py=-1.92,-.12
+    rod('Pleat',(lx+.304*math.cos(a),ly+.304*math.sin(a),1.49),
+        (lx+.185*math.cos(a),ly+.185*math.sin(a),1.87),.0038,ivory)
+px,py=-2.48,-.16
 cyl('Plant pot',(px,py,.20),.14,.36,clay,top=.19)
 cyl('Pot lip',(px,py,.388),.198,.049,clay)
 cyl('Soil',(px,py,.413),.178,.005,end)
@@ -194,18 +197,20 @@ for i in range(17):
     ob.rotation_euler=vec.to_track_quat('Z','Y').to_euler()
 
 # Small framed print covers the wall even on music-only systems.
-box('Print frame',(1.92,1.045,2.15),(.53,.055,.68),oak)
-box('Print mount',(1.92,1.012,2.15),(.49,.009,.64),ivory)
-box('Ink field',(1.92,1.003,2.15),(.36,.006,.46),rust)
+box('Print frame',(1.92,1.045,2.28),(.53,.055,.68),oak)
+box('Print mount',(1.92,1.012,2.28),(.49,.009,.64),ivory)
+box('Ink field',(1.92,1.003,2.28),(.36,.006,.46),rust)
 for i in range(5):
-    box('Printed bar',(1.81+i*.054,.994,2.14+math.sin(i)*.032),(.024,.004,.26-i*.015),linen,.008)
+    box('Printed bar',(1.81+i*.054,.994,2.27+math.sin(i)*.032),(.024,.004,.26-i*.015),linen,.008)
 
 group='television'
 box('TV housing',(.30,.854,1.82),(1.78,.073,1.035),graphite,.029)
 box('Glass',(.30,.813,1.82),(1.731,.010,.976),black,.012)
 box('TV lower edge',(.30,.804,1.321),(1.73,.012,.009),alum,.002)
 group='phono'
-tx,ty=-.98,-.004
+tx,ty=-1.07,.055
+for x in [-.26,.26]:
+    for y in [-.15,.15]: cyl('Turntable foot',(tx+x,ty+y,.876),.026,.012,graphite)
 box('Turntable plinth',(tx,ty,.936),(.66,.43,.109),oak,.022)
 box('Anodised deck',(tx,ty,.994),(.64,.412,.018),alum,.009)
 cyl('Platter',(tx-.053,ty,1.018),.186,.034,graphite)
@@ -220,7 +225,9 @@ rod('Tonearm',(tx+.225,ty+.091,1.052),(tx+.145,ty-.064,1.052),.007,alum)
 rod('Headshell',(tx+.145,ty-.064,1.051),(tx+.117,ty-.079,1.046),.012,graphite)
 cyl('Speed selector',(tx+.253,ty-.129,1.012),.020,.015,graphite)
 group='disc'
-dx,dy=.92,-.01
+dx,dy=1.085,.045
+for x in [-.26,.26]:
+    for y in [-.12,.12]: cyl('Transport foot',(dx+x,dy+y,.875),.026,.010,graphite)
 box('CD transport',(dx,dy,.959),(.66,.355,.158),alum,.014)
 box('Drive slot',(dx-.065,dy-.182,.968),(.375,.009,.037),black,.003)
 box('Display',(dx+.205,dy-.182,.965),(.075,.008,.026),black,.002)
@@ -263,8 +270,8 @@ def driver_surface(profile, material):
                 faces.append((n-count, k-count, k, n))
     return speaker_mesh('Concentric diaphragm', vertices, faces, material)
 
-for group, x, toe in [('speakerLeft', -1.68, .16), ('speakerRight', 1.76, -.16)]:
-    y = -.33
+for group, x, toe in [('speakerLeft', -1.81, .16), ('speakerRight', 2.02, -.16)]:
+    y = -.235
     h, depth, width = .52, .482, .345
     z = .98
     pedestal = box('Stand base', (0,0,.038), (.38,.44,.055), stand, .023)
@@ -317,7 +324,7 @@ def light(name,pos,energy,color,size):
     ob.rotation_euler=(Vector((0,0,.8))-ob.location).to_track_quat('-Z','Y').to_euler()
 light('Window daylight',(-3.8,-2.3,5.0),425,(1,.86,.68),2.4)
 light('Soft bounce',(3,-3.3,3.2),165,(.76,.85,1),4.0)
-light('Warm lamp',(1.6,.12,2.15),14,(1,.63,.32),.38)
+light('Warm lamp',(lx-.12,ly-.40,2.15),14,(1,.63,.32),.38)
 bpy.context.view_layer.update()
 
 def point(x,y,z):
@@ -330,7 +337,6 @@ metadata={
     'vinyl':plane((tx-.053,ty,1.043),(tx+.130,ty,1.043),(tx-.053,ty-.183,1.043)),
     'slot':plane((dx-.256,dy-.198,.981),(dx+.126,dy-.198,.981),(dx-.256,dy-.198,.945)),
     'trayTravel':[point(dx,dy-.456,.961),point(dx,dy-.195,.961)],
-    'equipment':point(-.035,-.132,.873), 'emitter':point(.522,-.153,.873),
     'playerLED':point(dx+.203,dy-.188,.965)
 }
 
@@ -352,7 +358,12 @@ def region(objects):
     scene.render.border_min_y=1-y1/h; scene.render.border_max_y=1-y0/h
     return [x0/w,y0/h,(x1-x0)/w,(y1-y0)/h]
 
-requested = set(sys.argv[sys.argv.index('--')+1:]) if '--' in sys.argv else set(layers)
+full_build = '--' not in sys.argv
+args = [] if full_build else sys.argv[sys.argv.index('--')+1:]
+device_batch = args[:1] == ['devices']
+requested = set(layers) if full_build else set(args)
+if device_batch:
+    requested.clear()
 for side, projections in driver_points.items():
     metadata[side+'Cone'] = plane(*projections)
 
@@ -369,4 +380,25 @@ for part in ('television','phono','disc','tray','speakerLeft','speakerRight'):
     metadata[part+'Frame']=region(layers[part])
     if part in requested:
         render(part,set(layers)-{part},True)
+# Reserve two unobstructed portrait slots between the rendered players, including the open tray.
+phono = metadata['phonoFrame']
+gap = .012
+left = phono[0] + phono[2] + gap
+right = min(metadata['discFrame'][0], metadata['trayFrame'][0]) - gap
+hub_width = .048
+shelf_left, shelf_right = point(-1.49,-.15,.87), point(1.49,-.15,.87)
+tv = metadata['televisionFrame']
+for name, x0, x1, max_height in [('equipmentFrame', left, right-hub_width-gap, .245),
+                                 ('emitterFrame', right-hub_width, right, .067)]:
+    center = (x0+x1)/2
+    t = (center-shelf_left[0])/(shelf_right[0]-shelf_left[0])
+    base = shelf_left[1] + t*(shelf_right[1]-shelf_left[1])
+    top = max(base-max_height, tv[1]+tv[3]+gap)
+    assert x1 > x0 and base > top, f'No clear shelf space for {name}'
+    metadata[name] = [round(v,7) for v in (x0, top, x1-x0, base-top)]
 (OUT/'stage.json').write_text(json.dumps(metadata,indent=2)+'\n')
+
+if full_build or device_batch:
+    sys.path.insert(0, str(ROOT/'design'))
+    from studio_devices import render_devices
+    render_devices(scene, layers, metadata, point, OUT, ROOT/'design/models', args[1:])

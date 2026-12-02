@@ -29,41 +29,50 @@ import Foundation
     precondition(openWithSideToolbar.columns == open.columns && openWithSideToolbar.side == open.side)
     var solo = draft
     solo.modules = [.power]
-    let paired = phone.pairing(beside: .power, in: solo, available: available)!
-    precondition(phone.pages(for: paired, available: available)[0].widgets == [.power, .harman])
-    precondition(phone.pairing(beside: .power, in: solo, available: [.power, .volume]) == nil)
-    let rowFrame = CGRect(x: 8, y: 16, width: 350, height: 92)
-    let placements = solo.landings(for: .harman, rows: [[.power]], frames: [.power: rowFrame], empty: nil,
-                                   available: available, layout: phone, paired: true)
-    precondition(placements.count == 3)
+    let column = CGRect(x: 8, y: 80, width: 350, height: 500)
+    let columns = [0: column]
+    let placements = phone.placements(for: .harman, in: solo, available: available, extra: false, columns: columns)
+    precondition(placements.count == 4) // Before, after, and either half of Power.
+    let powerRow = phone.frames(for: [.power], arrangement: solo, bounds: column, scrolling: false)[.power]!
     for placement in placements {
-      let displayed = phone.pages(for: placement.arrangement, available: available)[0].widgets
-      let bands = placement.arrangement.bands(displayed, paired: true)
-      switch placement.id {
-      case .row: precondition(bands == [[.harman], [.power]])
-      case .half(_, true): precondition(bands == [[.harman, .power]])
-      case .half(_, false): precondition(bands == [[.power, .harman]])
-      }
-      precondition(rowFrame.contains(placement.frame))
-      precondition(placements.filter { $0.frame.intersects(placement.frame) }.count == 1)
+      let page = phone.pages(for: placement.arrangement, available: available, keepLibrary: true)[0]
+      let frame = phone.frames(for: page.widgets, arrangement: placement.arrangement, bounds: column, scrolling: false)[.harman]
+      precondition(placement.frame == frame)
+      let y = placement.paired ? placement.frame.midY : placement.frame.minY + 4
+      let hovered = WidgetPlacement.nearest(to: CGPoint(x: placement.frame.midX, y: y), in: placements, columns: columns, partnerRows: [powerRow])
+      precondition(hovered?.arrangement == placement.arrangement)
       placement.arrangement.save("dropped-layout", defaults: defaults)
       precondition(RemoteArrangement.load("dropped-layout", receiver: receiver, defaults: defaults) == placement.arrangement)
     }
-    let pairedRows = [[RemoteModule.volume], [.harman, .power]]
-    let pairFrame = rowFrame.offsetBy(dx: 0, dy: 100)
-    let rowTargets = original.landings(for: .volume, rows: pairedRows, frames: [.volume: rowFrame, .harman: pairFrame],
-                                       empty: nil, available: available, layout: phone, paired: true)
-    let pastPair = rowTargets.first { $0.id == .row(.harman) }!.arrangement
-    precondition(pastPair.bands(pastPair.ordered([.volume, .power, .harman]), paired: true) == [[.harman, .power], [.volume]])
-    let libraryTargets = solo.landings(for: .inputs, rows: [[.power]], frames: [.power: rowFrame], empty: pairFrame,
-                                       available: available, layout: phone, paired: true)
-    let atEnd = libraryTargets.first { $0.id == .row(nil) }!.arrangement
-    precondition(phone.pages(for: atEnd, available: available)[0].widgets == [.power, .inputs])
-    let emptyBoard = solo.landings(for: .volume, rows: [], frames: [:], empty: rowFrame,
-                                   available: available, layout: phone, paired: true)
-    precondition(emptyBoard.map(\.id) == [.row(nil)])
-    precondition(solo.landings(for: .volume, rows: [[.power]], frames: [.power: rowFrame], empty: nil,
-                               available: available, layout: phone, paired: true).map(\.id) == [.row(.power)])
+    precondition(WidgetPlacement.nearest(to: .zero, in: placements, columns: columns, partnerRows: [powerRow]) == nil)
+    precondition(phone.placements(for: .harman, in: solo, available: [.power, .volume], extra: false, columns: columns).isEmpty)
+    let separate = RemoteArrangement(modules: [.power, .volume, .harman], inputs: ["phono"],
+                                     order: [.power, .volume, .harman], fullRows: [.power, .harman])
+    let separateFace = phone.pages(for: separate, available: available, keepLibrary: true)[0]
+    let visiblePartner = phone.frames(for: separateFace.widgets, arrangement: separate, bounds: column, scrolling: false)[.harman]!
+    let drops = phone.placements(for: .power, in: separate, available: available, extra: false, columns: columns)
+    for leading in [true, false] {
+      let point = CGPoint(x: visiblePartner.midX + (leading ? -1 : 1), y: visiblePartner.maxY - 12)
+      let drop = WidgetPlacement.nearest(to: point, in: drops, columns: columns, partnerRows: [visiblePartner])!
+      precondition(drop.paired && (drop.frame.midX < column.midX) == leading)
+    }
+    let paired = phone.rowEdit(for: .harman, in: separate, available: available, extra: false)!
+    precondition(paired.join && paired.arrangement.inputs == separate.inputs)
+    let pairedFace = phone.pages(for: paired.arrangement, available: available, keepLibrary: true)[0]
+    precondition(paired.arrangement.bands(pairedFace.widgets, paired: true) == [[.volume], [.power, .harman]])
+    let split = phone.rowEdit(for: .power, in: paired.arrangement, available: available, extra: false)!
+    precondition(!split.join && split.arrangement.bands(pairedFace.widgets, paired: true) == [[.volume], [.power], [.harman]])
+    precondition(phone.rowEdit(for: .power, in: solo, available: available, extra: false)?.arrangement.modules == [.power, .harman])
+    precondition(phone.rowEdit(for: .power, in: solo, available: [.power, .volume], extra: false) == nil)
+    precondition(phone.rowEdit(for: .harman, in: solo, available: available, extra: true) == nil)
+    let emptyFront = RemoteArrangement(modules: [], inputs: [])
+    let firstDrop = phone.placements(for: .volume, in: emptyFront, available: available, extra: false, columns: columns)
+    precondition(firstDrop.count == 1 && firstDrop[0].arrangement.modules == [.volume])
+    let toLibrary = phone.placements(for: .power, in: solo, available: available, extra: true, columns: columns)
+    precondition(!toLibrary.isEmpty && toLibrary.allSatisfy { !$0.arrangement.modules.contains(.power) })
+    let pastPair = phone.insertions(for: .volume, in: original, available: available, extra: false)
+    precondition(pastPair.allSatisfy { $0.arrangement.bands($0.modules, paired: true).contains([.harman, .power]) })
+    precondition(pastPair.contains { $0.modules.last == .volume })
 
     var legacy = draft
     legacy.inputs = Set(Source.available(receiver).map(\.id) + ["retired-input"])
@@ -157,7 +166,7 @@ import Foundation
     // A reachable main zone can already be in standby before the first tap.
     precondition(state.powerButtonAction == .toggle)
     for _ in 0..<2 {
-      let sent = await remote.send(state.powerButtonAction!.rawValue)
+      let sent = await remote.pressPower(for: device.id)
       precondition(sent)
     }
     let louder = await remote.send("louder")
@@ -201,6 +210,10 @@ import Foundation
   }
 
   @MainActor static func main() async throws {
+    if CommandLine.arguments[1] == "--connection" {
+      try await checkConnection(url: URL(string: CommandLine.arguments[2])!, power: URL(fileURLWithPath: CommandLine.arguments[3]))
+      return
+    }
     if CommandLine.arguments[1] == "--ir-expansion" {
       try await InfraredExpansionCheck.run(CommandLine.arguments.dropFirst(2))
       return
@@ -326,10 +339,32 @@ import Foundation
     precondition(remote.receiver?.powerButtonAction == .standby)
     let unsupported = await remote.send("unknown")
     precondition(!unsupported && sentCommands.isEmpty)
+    let powerState = URL(fileURLWithPath: CommandLine.arguments[5])
+    func setPowerState(_ state: String) throws {
+      try Data(state.utf8).write(to: powerState, options: .atomic)
+    }
     let standby = await remote.send("standby")
     precondition(standby && remote.receiver?.powerButtonAction == .wake)
-    let wake = await remote.send(remote.receiver!.powerButtonAction!.rawValue)
-    precondition(wake && remote.receiver?.powerButtonAction == .standby)
+    // The owner wakes the HK 3770 with its handset while Otoha is closed.
+    try setPowerState("off")
+    prefs.set("standby", forKey: "lastPowerRequest." + devices[0].id)
+    let afterExternalWake = Remote(defaults: prefs, discover: search)
+    try setPowerState("on")
+    await afterExternalWake.refresh()
+    precondition(afterExternalWake.receiver?.powerButtonAction == .standby,
+                 "The HK 3770 is awake, but the reopened power button still says Turn on")
+    // The original screen has not polled since standby. Tap before it can refresh.
+    let tappedWhileStale = await remote.pressPower(for: devices[0].id)
+    precondition(tappedWhileStale && sentCommands.last == "standby", "Sent Power on to an awake HK 3770")
+    await remote.refresh()
+    precondition(remote.receiver?.powerButtonAction == .standby && remote.receiver?.listening.standby == false)
+    // A matching descriptor alone can accept Wi-Fi wake while the heartbeat is unavailable.
+    try setPowerState("booting")
+    let wake = await remote.pressPower(for: devices[0].id)
+    precondition(wake && sentCommands.last == "wake")
+    try setPowerState("on")
+    await remote.refresh()
+    precondition(remote.receiver?.powerButtonAction == .standby)
     precondition(remote.syncHarmanVolume(.off, cycle: .highFirst, for: devices[0].id))
     let steps = [("louder", nil), ("source", "usb"), ("set-mode", "Off"), ("set-mode", "Low")]
     for (action, value) in steps {
@@ -337,15 +372,18 @@ import Foundation
       precondition(sent, "Failed to send " + action)
     }
     precondition(remote.receiver?.harmanVolume.mode == .low && remote.receiver?.lastSource == "usb")
+    remote.enteredBackground()
+    remote.becameActive()
+    await remote.refresh()
+    precondition(remote.receiver?.online == true && remote.receiver?.lastSource == "usb")
     precondition(remote.receiver!.listening.commandChanged > remote.receiver!.listening.inputChanged,
                  "Each transmitted sound-mode key also lights the equipment in the scene")
     precondition(remote.receiver?.listening.notes.last?.louder == true)
     precondition(remote.receiver?.listening.standby == false)
     let tappedAgain = await remote.send("set-mode", "Off")
     precondition(tappedAgain)
-    precondition(sentCommands == ["standby", "wake", "louder", "source", "harman", "harman", "harman"],
+    precondition(sentCommands == ["standby", "standby", "wake", "louder", "source", "harman", "harman", "harman"],
                  "Give feedback once per remote press, including each press used to reach a mode")
-    let powerState = URL(fileURLWithPath: CommandLine.arguments[5])
     func waitForDisplay(_ mode: String, at name: String = "display") async throws {
       let display = powerState.deletingLastPathComponent().appendingPathComponent(name)
       let deadline = ContinuousClock.now.advanced(by: .seconds(1))
@@ -357,9 +395,6 @@ import Foundation
     try await waitForDisplay("Off")
     precondition(Remote(defaults: prefs, discover: search).receiver?.harmanVolume.mode == .off,
                  "Reopening the app lost the synced Harman Volume mode")
-    func setPowerState(_ state: String) throws {
-      try Data(state.utf8).write(to: powerState, options: .atomic)
-    }
     try setPowerState("off")
     await remote.refresh()
     precondition(remote.receiver?.connection == .offline)
@@ -367,7 +402,7 @@ import Foundation
     remote.becameActive()
     precondition(remote.receiver?.connection == .connecting)
     interruptNextSearch = {
-      remote.disconnected()
+      remote.enteredBackground()
       remote.becameActive()
     }
     await remote.refresh()
@@ -409,7 +444,18 @@ import Foundation
                               host: host, port: UInt16(CommandLine.arguments[3])!, type: 0x2737,
                               mac: [0,17,34,51,68,85], locked: false)
     try await BroadLink.operate(fixture, send: false)
-    try await BroadLink.operate(fixture, send: true)
+    let bindingKey = "directIR." + devices[0].id
+    prefs.set(try JSONEncoder().encode(fixture), forKey: bindingKey)
+    let withBlaster = Remote(defaults: prefs, discover: search)
+    try setPowerState("off")
+    await withBlaster.refresh()
+    let infraredWake = await withBlaster.pressPower(for: devices[0].id)
+    precondition(infraredWake && withBlaster.receiver?.connection == .offline)
+    try setPowerState("on")
+    let poweredOff = await withBlaster.pressPower(for: devices[0].id)
+    precondition(poweredOff && withBlaster.receiver?.listening.standby == true,
+                 "Sent infrared On again after the HK 3770 came online")
+    prefs.removeObject(forKey: bindingKey)
 
     restarted.finishInfraredOffer(for: devices[0].id)
     _ = try await restarted.locateDevices()
@@ -451,7 +497,7 @@ import Foundation
     for _ in 0..<200 where restarted.receiver?.harmanVolume.mode != .high {
       try await Task.sleep(for: .milliseconds(10))
     }
-    restarted.disconnected()
+    restarted.enteredBackground()
     let completed = await changing.value
     precondition(!completed && restarted.receiver?.harmanVolume.mode == .high)
     try await waitForDisplay("High")
@@ -461,6 +507,7 @@ import Foundation
     try freshProcess.run()
     freshProcess.waitUntilExit()
     precondition(freshProcess.terminationStatus == 0, "A fresh process lost the completed press")
+    restarted.becameActive()
     await restarted.refresh()
     precondition(restarted.receiver?.online == true && restarted.receiver?.harmanVolume.mode == .high)
 

@@ -47,6 +47,10 @@ class Descriptor(http.server.BaseHTTPRequestHandler):
             self.send_error(503)
             return
         body = b"<root><device><manufacturer>Harman Kardon</manufacturer><modelName>HK 3770</modelName><friendlyName>Test &amp; Stereo</friendlyName><UDN>uuid:otoha-test</UDN></device></root>"
+        if self.path == "/renderer.xml":
+            body = body.replace(b"</device>", b"<serviceList><service>"
+                                b"<serviceType>urn:schemas-upnp-org:service:RenderingControl:1</serviceType>"
+                                b"<controlURL>/renderer</controlURL></service></serviceList></device>")
         if self.path == "/avr.xml":
             body = body.replace(b"HK 3770", b"AVR 170").replace(b"otoha-test", b"otoha-avr")
         elif self.path == "/speaker.xml":
@@ -59,6 +63,15 @@ class Descriptor(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
+        if self.path == "/renderer":
+            if self.server.power_state.read_text() != "silent":
+                self.send_error(503)
+                return
+            assert self.headers["SOAPAction"].endswith('#GetVolume"')
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"<GetVolumeResponse><CurrentVolume>42</CurrentVolume></GetVolumeResponse>")
+            return
         assert self.path == "/messages" and self.headers.get_content_type() == "application/json"
         assert self.headers["X-Requested-With"]
         self.server.ir_messages.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
@@ -82,10 +95,20 @@ class Receiver(socketserver.StreamRequestHandler):
             assert body.endswith(f"</control></common></{tag}></harman>")
             key = body.split("<name>")[1].split("</name>")[0]
             if key == "heart-alive":
-                if self.server.power_state.read_text() in ("off", "booting"):
+                state = self.server.power_state.read_text()
+                if state == "miss-once":
+                    self.server.power_state.write_text("on")
                     return
-                self.wfile.write(f"<harman><{tag}><common><status><name>heart-".encode())
-                self.wfile.write(f"alive</name></status></common></{tag}></harman>".encode())
+                if state in ("late", "silent"):
+                    self.server.power_state.with_suffix(".probe").touch()
+                    time.sleep(0.9 if state == "late" else 2)
+                if state in ("off", "booting", "silent"):
+                    return
+                try:
+                    self.wfile.write(f"<harman><{tag}><common><status><name>heart-".encode())
+                    self.wfile.write(f"alive</name></status></common></{tag}></harman>".encode())
+                except (BrokenPipeError, ConnectionResetError):
+                    return  # The app may cancel its read during a scene transition.
             else:
                 frames.append((key, body.split("<para>")[1].split("</para>")[0]))
                 if key == "harman_volume":
@@ -219,9 +242,13 @@ with tempfile.TemporaryDirectory() as folder, http.server.ThreadingHTTPServer((h
     shutil.copy(root / "ios/Otoha/receiver-profiles.json", folder)
     subprocess.run(["xcrun", "swiftc", "-DOTOHA_TEST_FIXTURES", "-o", str(binary), *[str(root / f"ios/Otoha/{name}.swift") for name in files],
                     str(root / "ios/OtohaControls/StereoVolumeCommand.swift"),
-                    *[str(Path(__file__).with_name(f)) for f in ["ISCPReceiverCheck.swift", "SoundTouchCheck.swift", "PlayerCheck.swift", "HEOSPlayerCheck.swift"]],
+                    *[str(Path(__file__).with_name(f)) for f in ["ConnectionCheck.swift", "ISCPReceiverCheck.swift", "SoundTouchCheck.swift", "PlayerCheck.swift", "HEOSPlayerCheck.swift"]],
                     str(Path(__file__).with_name("DirectRemoteCheck.swift")),
                     str(Path(__file__).with_name("InfraredExpansionCheck.swift"))], check=True)
+    subprocess.run([str(binary), "--connection", f"http://{host}:{web.server_port}/device.xml", str(power_state)],
+                   check=True, timeout=45)
+    if "--connection-only" in sys.argv:
+        sys.exit(0)
     subprocess.run([str(binary), host, str(web.server_port), str(mini.server_address[1]), str(rm4.server_address[1]),
                     str(power_state), str(itach.server_address[1])], check=True, timeout=45)
     import infrared_expansion
@@ -233,8 +260,8 @@ with tempfile.TemporaryDirectory() as folder, http.server.ThreadingHTTPServer((h
         fixture.verify(binary, host)
     cycle = [("harman_volume", "")]
     assert frames == ([("volume-up", ""), ("volume-down", ""), ("mute-toggle", ""), ("mute-on", ""),
-                       ("standby", ""), ("power-on", ""), ("volume-up", ""), ("source-selection", "USB"), ("source-selection", "iPod")] +
-                      cycle * 3 + [("volume-down", ""), ("power-on", "")] + cycle * 4), frames
+                       ("standby", ""), ("standby", ""), ("power-on", ""), ("volume-up", ""), ("source-selection", "USB"), ("source-selection", "iPod")] +
+                      cycle * 3 + [("volume-down", ""), ("power-on", ""), ("standby", "")] + cycle * 4), frames
     sys.path.insert(0, str(root / "scripts"))
     from ir_preset import power_on_nec_hex, power_on_pulses
     expected = power_on_pulses()

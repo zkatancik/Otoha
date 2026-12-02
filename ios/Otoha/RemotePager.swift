@@ -6,7 +6,7 @@ struct RemotePager<Content: View>: View {
   let titles: [String]
   private var count: Int { titles.count }
   let enabled: Bool
-  let swipeEnabled: Bool
+  let carryingWidget: Bool
   let layout: FaceGeometry
   @ViewBuilder let content: (Int) -> Content
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -47,7 +47,7 @@ struct RemotePager<Content: View>: View {
     }
     .background {
       PagePan(
-        available: enabled && swipeEnabled && count > 1 && !settling, previous: index > 0, next: index + 1 < count, scrollableFront: layout.alongsideScene && index == 0
+        available: enabled && !carryingWidget && count > 1 && !settling, previous: index > 0, next: index + 1 < count, scrollableFront: layout.alongsideScene && index == 0
       ) { pan in
         track(pan, from: index, height: height)
       }
@@ -55,7 +55,7 @@ struct RemotePager<Content: View>: View {
     .onChange(of: page, initial: true) {
       guard let displayedPage else { self.displayedPage = page; return }
       guard displayedPage != page || settling else { return }
-      guard enabled, (0..<count).contains(page), abs(displayedPage - page) <= 1 else {
+      guard !carryingWidget, enabled, (0..<count).contains(page), abs(displayedPage - page) <= 1 else {
         reset()
         return
       }
@@ -71,7 +71,7 @@ struct RemotePager<Content: View>: View {
       displayedPage = page
     }
     .onChange(of: enabled) { if !enabled { reset() } }
-    .onChange(of: swipeEnabled) { if !swipeEnabled && !settling && offset != 0 { reset() } }
+    .onChange(of: carryingWidget) { if carryingWidget && !settling && offset != 0 { reset() } }
     .onDisappear { reset() }
   }
 

@@ -152,6 +152,9 @@ final class LocalSocket {
     guard written == bytes.count else { throw RemoteError("The device disconnected. Try again.") }
   }
 
+  // Wake a pending poll/recv when another readiness check finishes first.
+  func interruptRead() { shutdown(fd, SHUT_RD) }
+
   func read(until end: TimeInterval, complete: (Data) -> Bool) -> Data {
     var data = Data()
     var buffer = [UInt8](repeating: 0, count: 4096)

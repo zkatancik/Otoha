@@ -3,6 +3,7 @@
 Usage: python3 test/ui/check_widget_drag.py SIMULATOR_UDID [--axe /path/to/axe]
 The test uses an offline receiver with its own layout, without contacting hardware.
 """
+from contextlib import contextmanager
 import argparse
 import json
 import subprocess
@@ -48,6 +49,10 @@ def locate(*names):
             continue
         by_name = {name: node["frame"] for node in nodes for name in
                    (node.get("AXUniqueId"), node.get("AXLabel")) if name}
+        if "Ask App Not to Track" in by_name:
+            x, y = center(by_name["Ask App Not to Track"])
+            axe("tap", "-x", x, "-y", y, *route)
+            continue
         if all(name in by_name for name in names):
             return [by_name[name] for name in names]
         time.sleep(0.25)
@@ -60,24 +65,32 @@ def center(rect):
 
 def tap(name, hold=False):
     x, y = center(locate(name)[0])
-    axe("tap", "-x", x, "-y", y, *(["--hold", "0.8"] if hold else []), *route)
+    if hold:
+        axe("touch", "--down", "--up", "--delay", "0.8", "-x", x, "-y", y, *route)
+    else:
+        axe("tap", "-x", x, "-y", y, *route)
+    time.sleep(0.45)
 
 
-def drag(source, target):
-    start = center(locate(source)[0])
-    result = json.loads(axe("--output", "json", "touch", "--down", "-x", start[0], "-y", start[1], *route))
+@contextmanager
+def hold(source):
+    point = center(locate(source)[0])
+    result = json.loads(axe("--output", "json", "touch", "--verbose", "--down", "-x", point[0], "-y", point[1], *route))
     receipt = result["data"]["result"]
-    token = receipt["contactToken"]
-    end = start
+    token = receipt.get("contactToken") or receipt["token"]
+
+    def move(x, y):
+        nonlocal point
+        point = round(x), round(y)
+        axe("touch", "--down", "-x", point[0], "-y", point[1], "--contact-token", token, *route)
+        time.sleep(0.32)
+
     try:
-        time.sleep(0.6)
-        end = (start[0], start[1] - 12)
-        axe("touch", "--down", "-x", end[0], "-y", end[1], "--contact-token", token, *route)
-        end = center(locate(target)[0])
-        axe("touch", "--down", "-x", end[0], "-y", end[1], "--contact-token", token, *route)
+        time.sleep(0.65)
+        yield move
     finally:
-        axe("touch", "--up", "-x", end[0], "-y", end[1], "--contact-token", token, *route)
-    time.sleep(0.35)
+        axe("touch", "--up", "-x", point[0], "-y", point[1], "--contact-token", token, *route)
+        time.sleep(0.35)
 
 
 def above(first, second):
@@ -89,39 +102,101 @@ launch()
 display = json.loads(axe("--output", "json", "displays"))["data"]["result"]["activeScreen"]
 route = ["--input-mode", "selected", "--screen-id", display["id"], "--screen-uuid", display["uuid"]]
 above("Volume", "moreInputs")
-# Begin on a working button inside Inputs. This must stay one touch through entry into editing.
-drag("moreInputs", "drop-row-volume")
-locate("finish-editing")
+# Keep one contact on a working Inputs button from normal use through live reflow and release.
+with hold("moreInputs") as move:
+    locate("finish-editing")
+    volume, inputs = locate("placed-volume", "placed-inputs")
+    move(*center(volume))
+    above("placed-inputs", "placed-volume")
+    move(*center(inputs))
+    above("placed-volume", "placed-inputs")
+    move(*center(volume))
+    above("placed-inputs", "placed-volume")
 above("placed-inputs", "placed-volume")
 tap("finish-editing")
 launch()
 above("moreInputs", "Volume")
+print("Passed continuous hold, live reflow, reversing direction, drop, and relaunch.", flush=True)
 
-tap("Customize remote")
-drag("placed-volume", "drop-row-inputs")
-above("placed-volume", "placed-inputs")
-tap("placed-inputs", hold=True)
-locate("quick-input-phono")
-tap("Done")
-tap("finish-editing")
-
+# A stationary hold enters editing. An invalid release discards the live preview.
 tap("moreInputs", hold=True)
+above("placed-inputs", "placed-volume")
+with hold("placed-volume") as move:
+    move(*center(locate("placed-inputs")[0]))
+    above("placed-volume", "placed-inputs")
+    move(*center(locate("finish-editing")[0]))
+above("placed-inputs", "placed-volume")
+tap("Layout options")
+tap("Choose favorite inputs")
 locate("quick-input-phono")
 tap("Done")
-locate("Customize remote")
-# A utility pair can split into separate rows and join again without using a grip.
+print("Passed stationary entry, cancellation, and favorite inputs.", flush=True)
+
+# Carry Volume across the footer, then bring it back with the add badge.
+with hold("placed-volume") as move:
+    move(*center(locate("Next controls")[0]))
+    locate("Previous controls")
+    move(*center(locate("library-harman")[0]))
+    locate("library-volume")
+locate("add-volume")
+tap("add-volume")
+locate("placed-volume")
+tap("remove-volume")
+tap("Next controls")
+locate("add-volume")
+with hold("library-volume") as move:
+    move(*center(locate("Previous controls")[0]))
+    locate("Next controls")
+    move(*center(locate("placed-inputs")[0]))
+    locate("placed-volume")
+tap("finish-editing")
+locate("Volume")
+print("Passed page-edge drag in both directions, removal, and addition.", flush=True)
+
 receiver_id = "widget-drag-" + uuid.uuid4().hex
 receiver["id"] = receiver_id
 launch("standby, harman")
 tap("Customize remote")
 power, mode = locate("placed-power", "placed-harman")
 if abs(center(power)[1] - center(mode)[1]) < 5:
-    drag("placed-power", "drop-row-harman")
-    power, mode = locate("placed-power", "placed-harman")
-    assert abs(center(power)[1] - center(mode)[1]) > 20
-    drag("placed-power", "drop-right-harman")
+    with hold("placed-power") as move:
+        move(center(mode)[0], mode["y"] + mode["height"] + 30)
+        above("placed-harman", "placed-power")
+    with hold("placed-power") as move:
+        mode = locate("placed-harman")[0]
+        move(mode["x"] + mode["width"] * 0.76, center(mode)[1])
+        power, mode = locate("placed-power", "placed-harman")
+        assert abs(center(power)[1] - center(mode)[1]) < 5 and center(mode)[0] < center(power)[0]
+    tap("Split row")
+    above("placed-harman", "placed-power")
+    tap("Pair with Sound mode")
     power, mode = locate("placed-power", "placed-harman")
     assert abs(center(power)[1] - center(mode)[1]) < 5 and center(mode)[0] < center(power)[0]
-    print("Passed full-row and right-half drops.")
+    tap("Split row")
+    above("placed-harman", "placed-power")
+    # Approach the lower card slowly. Its eventual paired frame is above this target.
+    with hold("placed-harman") as move:
+        power = locate("placed-power")[0]
+        x = power["x"] + power["width"] * 0.72
+        for y in (power["y"] - 3, power["y"] + 12, center(power)[1]):
+            move(x, y)
+        power, mode = locate("placed-power", "placed-harman")
+        assert abs(center(power)[1] - center(mode)[1]) < 5 and center(power)[0] < center(mode)[0]
+    print("Passed one-tap pairing and splitting, and drag pairing from both directions.", flush=True)
 tap("finish-editing")
-print("Passed continuous drag from normal use, edit-mode drag, saved placement, and stationary Inputs holds.")
+# Empty space supports entering and leaving edit mode, and a short press still opens Inputs.
+footer = locate("Next controls")[0]
+empty_x, empty_y = center(footer)[0], round(footer["y"] - 32)
+axe("touch", "--down", "--up", "--delay", "0.75", "-x", empty_x, "-y", empty_y, *route)
+locate("finish-editing")
+footer = locate("Next controls")[0]
+axe("tap", "-x", center(footer)[0], "-y", round(footer["y"] - 32), *route)
+locate("Customize remote")
+receiver_id = "widget-drag-" + uuid.uuid4().hex
+receiver["id"] = receiver_id
+launch()
+tap("moreInputs")
+locate("More inputs", "Done")
+tap("Done")
+locate("Customize remote")
+print("Passed empty-space hold and tap, and ordinary remote button taps.", flush=True)

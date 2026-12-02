@@ -248,8 +248,8 @@ enum ReceiverNetwork {
     }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
   }
 
-  static func transmit(_ device: ReceiverDevice, packets: [Data], heartbeat: Bool = false) async throws -> Data {
-    guard let profile = HarmanCatalog.shared.profiles[device.profile] else { throw RemoteError("Unsupported stereo.", diagnosticCode: "catalog.profileMissing") }
+  private static func write(_ packets: [Data], to device: ReceiverDevice) async throws -> (LocalSocket, TimeInterval) {
+    guard HarmanCatalog.shared.profiles[device.profile] != nil else { throw RemoteError("Unsupported stereo.", diagnosticCode: "catalog.profileMissing") }
     return try await Task.detached {
       let end = LocalSocket.now + 1.7
       #if OTOHA_TEST_FIXTURES
@@ -262,20 +262,53 @@ enum ReceiverNetwork {
         if index > 0 { try await Task.sleep(for: .milliseconds(50)) }
         try socket.write(data, until: end)
       }
-      return heartbeat ? socket.read(until: end, complete: profile.heartbeatReceived) : Data()
+      return (socket, end)
     }.value
+  }
+
+  static func transmit(_ device: ReceiverDevice, packets: [Data]) async throws {
+    _ = try await write(packets, to: device)
   }
 
   static func online(_ device: ReceiverDevice) async -> Bool {
     if let api = NetworkAudioAPI(rawValue: device.profile) { return await api.online(device) }
     guard let profile = HarmanCatalog.shared.profiles[device.profile],
-          let reply = try? await transmit(device, packets: [profile.packet("heart-alive", zone: "")], heartbeat: true) else { return false }
+          let (socket, end) = try? await write([profile.packet("heart-alive", zone: "")], to: device),
+          !Task.isCancelled else { return false }
+    @Sendable func heartbeat() async -> Data {
+      await withTaskCancellationHandler {
+        await Task.detached { socket.read(until: end, complete: profile.heartbeatReceived) }.value
+      } onCancel: { socket.interruptRead() }
+    }
+    if ["stereo", "mm"].contains(device.profile), let renderer = device.renderer {
+      // Normal replies get the socket to themselves. After brief silence, the HK 3770
+      // can prove readiness through RenderingControl while a late heartbeat is still valid.
+      let readable = await Task.detached { socket.ready(POLLIN, until: min(end, LocalSocket.now + 0.4)) }.value
+      guard !Task.isCancelled else { return false }
+      if readable {
+        let reply = await heartbeat()
+        if !reply.isEmpty { return profile.heartbeatReceived(reply) }
+        return await rendererOnline(renderer)
+      }
+      return await withTaskGroup(of: Bool.self) { group in
+        group.addTask { profile.heartbeatReceived(await heartbeat()) }
+        group.addTask { await rendererOnline(renderer) }
+        for await online in group where online {
+          group.cancelAll()
+          return true
+        }
+        return false
+      }
+    }
+    let reply = await heartbeat()
     if profile.heartbeatReceived(reply) { return true }
-    guard reply.isEmpty else { return false }
-    if ["AVR 170", "AVR 1700", "AVR 170/1700", "AVR 170/230C"].contains(device.model) { return true }
-    guard ["stereo", "mm"].contains(device.profile), let url = device.renderer else { return false }
+    return reply.isEmpty && ["AVR 170", "AVR 1700", "AVR 170/1700", "AVR 170/230C"].contains(device.model)
+  }
+
+  private static func rendererOnline(_ url: URL) async -> Bool {
     let type = "urn:schemas-upnp-org:service:RenderingControl:1"
     for (action, field) in [("GetVolume", "CurrentVolume"), ("GetMute", "CurrentMute")] {
+      guard !Task.isCancelled else { return false }
       var request = URLRequest(url: url)
       request.httpMethod = "POST"
       request.setValue("text/xml; charset=utf-8", forHTTPHeaderField: "Content-Type")

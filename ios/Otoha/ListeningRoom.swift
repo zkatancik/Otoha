@@ -39,13 +39,15 @@ private struct StageMap: Decodable {
   let speakerLeftFrame, speakerRightFrame: StageRect
   let speakerLeftCone, speakerRightCone: StagePlane
   let tv, vinyl, slot: StagePlane
-  let equipment, emitter, playerLED: CGPoint
+  let equipmentFrame, emitterFrame: StageRect
+  let playerLED: CGPoint
   let trayTravel: [CGPoint]
 }
 
 private struct StageArt {
   let map: StageMap
-  let interior, upperEdge, lowerEdge, television, phono, disc, tray: Image
+  let interior, upperEdge, lowerEdge, leftEdge, rightEdge: Image
+  let television, phono, disc, tray: Image
 
   struct Monitor: Identifiable {
     let id: String
@@ -55,8 +57,6 @@ private struct StageArt {
   }
   let monitors: [Monitor]
 
-  // The bottom of the overscan extends beyond the modeled floor at the far left.
-  static let floorEdge: CGFloat = 0.89
   static let shared = StageArt()
 
   private init?() {
@@ -70,7 +70,9 @@ private struct StageArt {
           let geometry = try? JSONDecoder().decode(StageMap.self, from: Data(contentsOf: url)),
           geometry.trayTravel.count == 2, let interior = bitmap("interior"), let cg = interior.cgImage,
           let upper = cg.cropping(to: CGRect(x: 0, y: 0, width: cg.width, height: 1)),
-          let lower = cg.cropping(to: CGRect(x: 0, y: Int(CGFloat(cg.height) * Self.floorEdge), width: cg.width, height: 1)),
+          let lower = cg.cropping(to: CGRect(x: 0, y: cg.height-1, width: cg.width, height: 1)),
+          let leftWall = cg.cropping(to: CGRect(x: 0, y: 0, width: 1, height: cg.height)),
+          let rightWall = cg.cropping(to: CGRect(x: cg.width-1, y: 0, width: 1, height: cg.height)),
           let television = image("television"),
           let phono = image("phono"), let disc = image("disc"), let tray = image("tray"),
           let left = image("speakerLeft"), let right = image("speakerRight") else { return nil }
@@ -82,6 +84,8 @@ private struct StageArt {
     self.interior = Image(uiImage: interior)
     upperEdge = Image(decorative: upper, scale: 1)
     lowerEdge = Image(decorative: lower, scale: 1)
+    leftEdge = Image(decorative: leftWall, scale: 1)
+    rightEdge = Image(decorative: rightWall, scale: 1)
     self.television = television
     self.phono = phono
     self.disc = disc
@@ -92,14 +96,16 @@ private struct StageArt {
 private struct StageCamera {
   let frame: CGRect
 
-  init(size: CGSize, hasTV: Bool, hasPlayers: Bool, hasPair: Bool) {
-    let subjectWidth: CGFloat = hasPair ? 0.84 : hasPlayers ? 0.73 : 0.52
-    let subjectHeight: CGFloat = hasTV || hasPair ? 0.79 : 0.55
-    let ideal = max(size.width, size.height * 1.6) * (hasPlayers || hasPair ? 1 : 1.3)
-    let width = max(size.width / 1.64,
-                    min(ideal, size.width / subjectWidth, size.height * 1.6 / subjectHeight))
-    let height = width / 1.6
+  init(size: CGSize, map: StageMap, hasTV: Bool, hasPlayers: Bool, hasPair: Bool) {
+    let subjectWidth: CGFloat = hasPair ? 1.08 : hasPlayers ? 0.73 : 0.52
     let cy: CGFloat = hasPair ? (hasTV ? 0.53 : 0.62) : (hasTV ? 0.48 : 0.57)
+    // Retain the intended composition and fit the TV bezel and speaker feet in shallow tabletop poses.
+    let subjectHeight = max(hasTV || hasPair ? 0.79 : 0.55,
+                            hasTV ? 2 * (cy - map.televisionFrame.rect.minY + 0.02) : 0,
+                            hasPair ? 2 * (max(map.speakerLeftFrame.rect.maxY, map.speakerRightFrame.rect.maxY) - cy + 0.02) : 0)
+    let ideal = max(size.width, size.height * 1.6) * (hasPlayers || hasPair ? 1 : 1.3)
+    let width = min(ideal, size.width / subjectWidth, size.height * 1.6 / subjectHeight)
+    let height = width / 1.6
     frame = CGRect(x: (size.width - width) / 2, y: size.height / 2 - height * cy, width: width, height: height)
   }
 
@@ -115,36 +121,27 @@ private struct StageCamera {
   }
 }
 
-/// Ground the visible silhouette on the shelf, regardless of the padding used in its catalog portrait.
-private enum ProductCutout {
-  static let cache = NSCache<NSString, UIImage>()
+/// Blender exports separate bounds for the solid device and its shadow on the cabinet.
+private struct ShelfDevice {
+  struct Frames: Decodable {
+    let body, image: StageRect
+  }
+  let frames: Frames
+  let image: Image
 
-  static func image(for label: String) -> UIImage? {
-    guard let key = HardwareArt.asset(label) else { return nil }
-    if let cached = cache.object(forKey: key as NSString) { return cached }
-    guard let original = HardwareArt.portrait(label), let cg = original.cgImage else { return nil }
-    let w = 96, h = max(1, Int((96 * Double(cg.height) / Double(cg.width)).rounded()))
-    var pixels = [UInt8](repeating: 0, count: w*h*4)
-    let cropped: UIImage = pixels.withUnsafeMutableBytes { buffer in
-      guard let ctx = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8,
-                                bytesPerRow: w*4, space: CGColorSpaceCreateDeviceRGB(),
-                                bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue) else { return original }
-      ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
-      var left = w, right = -1, top = h, bottom = -1
-      for y in 0..<h {
-        for x in 0..<w where buffer[(y*w+x)*4+3] > 15 {
-          left = min(left,x); right = max(right,x); top = min(top,y); bottom = max(bottom,y)
-        }
-      }
-      guard right >= left else { return original }
-      let sx = CGFloat(cg.width)/CGFloat(w), sy = CGFloat(cg.height)/CGFloat(h)
-      let bounds = CGRect(x: CGFloat(left-1)*sx, y: CGFloat(top-1)*sy,
-                          width: CGFloat(right-left+3)*sx, height: CGFloat(bottom-top+3)*sy)
-        .intersection(CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
-      return cg.cropping(to: bounds.integral).map { UIImage(cgImage: $0) } ?? original
-    }
-    cache.setObject(cropped, forKey: key as NSString)
-    return cropped
+  private static let catalog: [String: Frames] = {
+    guard let url = Bundle.main.url(forResource: "frames", withExtension: "json", subdirectory: "Studio/devices"),
+          let data = try? Data(contentsOf: url),
+          let frames = try? JSONDecoder().decode([String: Frames].self, from: data) else { return [:] }
+    return frames
+  }()
+
+  init?(_ label: String?, in slot: StageRect) {
+    guard let label, let key = HardwareArt.asset(label), let frames = Self.catalog[key],
+          slot.rect.contains(CGPoint(x: frames.body.rect.midX, y: frames.body.rect.midY)),
+          let sprite = UIImage(named: "Studio/devices/" + key + ".webp") else { return nil }
+    self.frames = frames
+    image = Image(uiImage: sprite)
   }
 }
 
@@ -189,14 +186,16 @@ struct ListeningRoom: View {
   var body: some View {
     GeometryReader { area in
       if let art = StageArt.shared {
-        let camera = StageCamera(size: area.size, hasTV: input(.television) != nil,
+        let camera = StageCamera(size: area.size, map: art.map, hasTV: input(.television) != nil,
                                  hasPlayers: [.television,.turntable,.disc].contains { input($0) != nil }, hasPair: speakers.enabled)
-        let cutout = receiver.device.handset == nil ? ProductCutout.image(for: HardwareArt.label(for: receiver.device)) : nil
-        let product = productFrame(cutout, at: camera.point(art.map.equipment), width: camera.frame.width * 0.18,
-                                   height: camera.frame.height * 0.245)
-        let blaster = blasterName.flatMap(ProductCutout.image)
-        let emitter = productFrame(blaster, at: camera.point(art.map.emitter), width: camera.frame.width * 0.052,
-                                   height: camera.frame.height * 0.067)
+        let label = receiver.device.handset == nil ? HardwareArt.label(for: receiver.device) : nil
+        let cutout = ShelfDevice(label, in: art.map.equipmentFrame)
+        let blaster = ShelfDevice(blasterName, in: art.map.emitterFrame)
+        let product = bodyFrame(cutout, slot: art.map.equipmentFrame, camera: camera)
+        let emitter = bodyFrame(blaster, slot: art.map.emitterFrame, camera: camera)
+        let shelfItems = [input(.turntable) == nil ? nil : camera.rect(art.map.phonoFrame),
+                          product, blasterName == nil ? nil : emitter,
+                          input(.disc) == nil ? nil : camera.rect(art.map.discFrame)].compactMap { $0 }
         ZStack(alignment: .topLeading) {
           Canvas { ctx, size in
             let interior = camera.rect(art.map.interiorFrame)
@@ -204,25 +203,29 @@ struct ListeningRoom: View {
             if interior.minY > 0 {
               ctx.draw(art.upperEdge, in: CGRect(x: interior.minX, y: 0, width: interior.width, height: interior.minY+1))
             }
+            if interior.minX > 0 {
+              ctx.draw(art.leftEdge, in: CGRect(x: 0, y: interior.minY, width: interior.minX+1, height: interior.height))
+              ctx.draw(art.rightEdge, in: CGRect(x: interior.maxX-1, y: interior.minY, width: size.width-interior.maxX+1, height: interior.height))
+            }
             ctx.draw(art.interior, in: interior)
-            let floorY = interior.minY + interior.height * StageArt.floorEdge
+            let floorY = interior.maxY
             if floorY < size.height {
               ctx.draw(art.lowerEdge, in: CGRect(x: interior.minX, y: floorY, width: interior.width, height: size.height-floorY))
             }
+            if let cutout { ctx.draw(cutout.image, in: camera.rect(cutout.frames.image)) }
+            if let blaster { ctx.draw(blaster.image, in: camera.rect(blaster.frames.image)) }
             if input(.television) != nil { layer(art.television, rect: camera.rect(art.map.televisionFrame), in: ctx) }
             if input(.turntable) != nil { layer(art.phono, rect: camera.rect(art.map.phonoFrame), in: ctx) }
             if input(.disc) != nil { layer(art.disc, rect: camera.rect(art.map.discFrame), in: ctx) }
-            if let cutout { layer(Image(uiImage: cutout), rect: product, in: ctx) }
-            if let blaster { layer(Image(uiImage: blaster), rect: emitter, in: ctx) }
             if speakers.enabled {
               for monitor in art.monitors { drawMonitor(monitor, camera: camera, in: ctx) }
             }
           }.accessibilityHidden(true)
           if cutout == nil {
-            nameplate(equipmentName, at: product, width: max(70, product.width))
+            nameplate(equipmentName, symbol: "hifispeaker", in: product)
           }
           if let blasterName, blaster == nil {
-            nameplate(blasterName, at: emitter, width: max(64, camera.frame.width * 0.12))
+            nameplate(blasterName, symbol: "dot.radiowaves.left.and.right", in: emitter)
           }
           TimelineView(.animation(minimumInterval: 1/30.0,
                                   paused: scene != .active || reduceMotion || (!sounding && !spinning && !(activeSource == .television && playing) && !recent))) { tick in
@@ -269,10 +272,10 @@ struct ListeningRoom: View {
               }
             }
           }.accessibilityHidden(true).allowsHitTesting(false)
-          hotspot(product, viewport: area.size, label: equipmentName + ", equipment settings",
+          hotspot(product, viewport: area.size, neighbors: shelfItems, label: equipmentName + ", equipment settings",
                   id: "room-equipment", active: true, action: equipmentAction)
           if let blasterName {
-            hotspot(emitter, viewport: area.size, label: blasterName + ", connection settings",
+            hotspot(emitter, viewport: area.size, neighbors: shelfItems, label: blasterName + ", connection settings",
                     id: "room-emitter", active: true, action: equipmentAction)
           }
           if speakers.enabled {
@@ -287,7 +290,8 @@ struct ListeningRoom: View {
           ForEach([RoomSource.television, .turntable, .disc], id: \.self) { part in
             if let item = input(part) {
               let rect = part == .television ? art.map.televisionFrame : part == .disc ? art.map.discFrame : art.map.phonoFrame
-              hotspot(camera.rect(rect), viewport: area.size, label: "Switch to " + item.name, id: "room-input-" + item.id,
+              hotspot(camera.rect(rect), viewport: area.size, neighbors: part == .television ? [] : shelfItems,
+                      label: "Switch to " + item.name, id: "room-input-" + item.id,
                       active: enabled, action: { select(item) })
             }
           }
@@ -307,17 +311,21 @@ struct ListeningRoom: View {
     }
   }
 
-  private func nameplate(_ name: String, at rect: CGRect, width: CGFloat) -> some View {
-    Text(name).font(RemoteType.label(12).weight(.semibold))
-      .multilineTextAlignment(.center).lineLimit(2)
-      .padding(5).background(Palette.panel, in: RoundedRectangle(cornerRadius: 4))
-      .frame(width: width).position(x: rect.midX, y: rect.maxY-12).accessibilityHidden(true)
+  private func nameplate(_ name: String, symbol: String, in rect: CGRect) -> some View {
+    ViewThatFits {
+      Text(name).font(RemoteType.label(12).weight(.semibold)).fixedSize()
+      Image(systemName: symbol).resizable().scaledToFit().frame(maxWidth: 18, maxHeight: 16)
+    }
+    .padding(2).frame(width: rect.width, height: rect.height)
+    .background(Palette.panel, in: RoundedRectangle(cornerRadius: 4))
+    .position(x: rect.midX, y: rect.midY).accessibilityHidden(true)
   }
 
-  private func productFrame(_ image: UIImage?, at point: CGPoint, width: CGFloat, height: CGFloat) -> CGRect {
-    let aspect = image.map { $0.size.width / max(1, $0.size.height) } ?? 2.5
-    let w = min(width, height * aspect), h = w / aspect
-    return CGRect(x: point.x-w/2, y: point.y-h, width: w, height: h)
+  private func bodyFrame(_ device: ShelfDevice?, slot: StageRect, camera: StageCamera) -> CGRect {
+    if let device { return camera.rect(device.frames.body) }
+    let bounds = camera.rect(slot)
+    let height = min(28, bounds.height)
+    return CGRect(x: bounds.minX, y: bounds.maxY-height, width: bounds.width, height: height)
   }
 
   private func layer(_ image: Image, rect: CGRect, in context: GraphicsContext) {
@@ -326,9 +334,13 @@ struct ListeningRoom: View {
     ctx.draw(image, in: rect)
   }
 
-  @ViewBuilder private func hotspot(_ rect: CGRect, viewport: CGSize, label: String, id: String,
+  @ViewBuilder private func hotspot(_ rect: CGRect, viewport: CGSize, neighbors: [CGRect] = [],
+                                     label: String, id: String,
                                      active: Bool, action: @escaping () -> Void) -> some View {
-    let bounds = CGRect(origin: .zero, size: viewport)
+    // Share the gap between neighbors when expanding small pieces of equipment for touch.
+    let left = neighbors.filter { $0.maxX <= rect.minX }.map { ($0.maxX + rect.minX)/2 }.max() ?? 0
+    let right = neighbors.filter { $0.minX >= rect.maxX }.map { ($0.minX + rect.maxX)/2 }.min() ?? viewport.width
+    let bounds = CGRect(x: max(0, left), y: 0, width: max(0, min(right, viewport.width) - max(0, left)), height: viewport.height)
     let safe = rect.insetBy(dx: min(0,(rect.width-44)/2), dy: min(0,(rect.height-44)/2)).intersection(bounds)
     if !safe.isNull && safe.width > 0 && safe.height > 0 {
       Button(action: action) { Color.clear.frame(width: safe.width, height: safe.height).contentShape(Rectangle()) }

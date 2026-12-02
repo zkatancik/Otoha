@@ -12,10 +12,12 @@ Otoha Remote controls network stereos, receivers, powered speakers and streamers
 
 1. Turn on your stereo and connect it to your home router. Use a network cable if the stereo requires one. Join the same home Wi-Fi on your iPhone.
 2. Open Otoha. The setup guide marks the front display of an example HK 3770. Choose **Network** to locate its Ethernet jack. Tap **Find my stereo** and allow local network access when prompted.
-3. Select your stereo by name and tap **Connect to stereo**. Otoha checks that it answers. On eligible models, choose **Connect an IR blaster** for optional standby wake or **Continue without a blaster**.
+3. Tap your stereo’s name to connect. Otoha checks that it answers. On eligible models, choose **Connect an IR blaster** for optional standby wake or **Continue without a blaster**.
 4. Your remote opens with the recommended controls ready to arrange. Tap **Done** to start using it.
 
 With one saved stereo, Otoha opens its remote directly. With two or more, **Your stereos** opens first. Tap a stereo to use its remote, or tap **Devices** on the remote to return. Open **Settings → Add device** to connect another stereo. Use the minus button beside a saved device to remove its remote from this iPhone. If discovery misses a stereo, choose **Enter a stereo address** and enter the IPv4 address from the stereo’s network settings. Check that it’s on, join the same home Wi-Fi, and allow Otoha Remote under **Settings → Privacy & Security → Local Network** on your iPhone.
+
+A short lock or app switch keeps the selected remote ready. Otoha pauses polling in the background and checks the stereo’s identity before sending another network control. After 15 minutes in the background, it checks the saved connection again when you return.
 
 ## Stereos with an infrared remote
 
@@ -31,11 +33,13 @@ Open the Duo to see your equipment beside the same remote you use on the cover s
 
 The folded and unfolded remote share the same saved widget arrangement and favorite inputs.
 
-Touch and hold a front-page widget until it lifts, then drag it into place and release. Available positions appear as outlines. Release over a full row, or on either side of Power or Sound mode to share a row. Release outside the outlines to cancel. For Volume, start on its label to keep the rocker free for volume adjustments. You can also tap **Edit** or hold an empty area, then tap a widget and its destination. Widgets jiggle unless Reduce Motion is on. Choose a control with **+**, then tap an outline to place it. Tap **−** on a control to send it to **More controls**. Hold a control on that second page and start dragging to choose its position on the front. You can also add it with a tap while editing.
+Touch and hold a control or an empty area until the controls jiggle. Keep your finger down and drag a control. Its neighbors slide aside, and a space opens where it will land. Lift to drop it there. To put Power and Sound mode side by side, tap **Pair with Sound mode** or **Pair with Power** on either control. Tap **Split row** to separate them. You can also drag onto the left or right half of the other control to choose which side it takes. Start on the Volume label or mute key when moving Volume. The rocker keeps its hold-to-adjust gesture.
+
+Hold a dragged control over the page switcher to carry it between **Front page** and **More controls**. You can also tap **+** to add a control or its **−** badge to move it to **More controls**. With VoiceOver, use **Edit** and adjust a control up or down to move it. Reduce Motion keeps the controls steady while editing.
 
 When iPhone Duo shows its side toolbar, tap the pencil to edit or the gear to open Settings. In Settings, **×** closes the panel, **+** adds a stereo, and the gear opens actions such as **Rename stereo** and **Customize remote**. Setup, infrared learning, and purchase options also use the side toolbar. While editing the remote, **+** adds a control and the checkmark finishes editing.
 
-Changes save as you go. Tap **Done** to use the remote. While editing, **•••** lets you undo this editing session, restore the recommended layout, or open **Select quick inputs**. To choose up to three sources directly from Inputs, hold the widget and release in place. Drag during the same hold to move it.
+A drop saves the layout for this stereo. Release outside the controls to cancel a drag. Tap **Done** or an empty space below the controls to use the remote. While editing, **•••** lets you undo this session, restore the recommended layout, or **Choose favorite inputs** to pin up to three sources.
 
 The front page fits the current screen and text size. All remaining widgets share one vertically scrollable **More controls** page. Use the footer to switch pages, or swipe up from the front page outside the rocker. At the top of **More controls**, swipe down to return. With VoiceOver, adjust **Remote page**. Tap the receiver portrait and choose **Rename stereo** to name it in Otoha, or **Use default name** to restore its advertised name with the serial suffix trimmed. You can also check the connection, manage saved devices or configure infrared wake on supported models. For an HK 3700 or HK 3770, **Locate the network jack** highlights the Ethernet connection on its rear panel.
 
@@ -46,7 +50,7 @@ On iOS 18 or later, open Otoha once with your stereo linked. In Control Center, 
 The following controls describe the HK 3770. Other models use their own source list and supported controls. Wi-Fi Aura and Onyx offer a requested absolute speaker level, discrete mute and unmute, and standby.
 
 - **Volume** moves one step when you tap **−** or **+**. Move the orange grip up for louder or down for quieter, and hold it there to keep adjusting. Push it farther for faster repeats. Return to center or lift your thumb to stop. With VoiceOver, swipe up or down on **Volume rocker** for a single step. On Aura and Onyx, choose a percentage with the rocker or the level slider, then tap **Set** to send it.
-- **Harman Volume** defaults to the observed HK 3770 cycle **High → Off → Low → High**. Open **Sound mode → Sync with receiver** and tap the mode shown on the receiver’s display. If your receiver follows a different order, adjust **Mode after Off** before tapping the displayed mode. Otoha remembers the cycle order and last tracked mode for each receiver across app launches and reconnections. Choosing a named mode sends the required number of spaced presses. Sync again if another remote changes the mode or Otoha reports an interrupted press.
+- **Harman Volume** defaults to the observed HK 3770 cycle **High → Off → Low → High**. Tap **Sound mode** to cycle once. Use its arrow to select a named mode after syncing. To sync, open **Sound mode options → Match stereo display** and tap the mode shown on the receiver’s display. If your receiver follows a different order, adjust **Mode after Off** before tapping the displayed mode. Otoha remembers the cycle order and last tracked mode for each receiver across app launches and reconnections. Choosing a named mode sends the required number of spaced presses. Sync again if another remote changes the mode or Otoha reports an interrupted press.
 - **Phono and TV** are the default quick inputs. Press **More** in the input bank to see the remaining inputs, including CD, Bluetooth, radio, USB/iPod and network sources. An orange light marks the last quick input requested through Otoha. The receiver has no confirmed source readback.
 - **Power** offers network wake, standby, and the receiver’s sleep timer. A closed network control port prevents an IP wake. A BroadLink RM mini can wake the receiver from standby with its discrete infrared On command.
 

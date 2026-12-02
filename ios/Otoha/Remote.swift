@@ -11,7 +11,7 @@ struct InfraredStatus {
   var devices: [LocalBlaster]?
 }
 
-/// Transient cues for the illustrated room. Only successful remote commands reach this state.
+/// Transient cues for the illustrated room.
 struct ListeningActivity {
   var muted = false
   var paused = false
@@ -158,8 +158,13 @@ struct Receiver {
     var operation = 0
     var path = 0
   }
-  private var epoch = ConnectionEpoch()
-  private var refreshingEpoch: ConnectionEpoch?
+  @Published private(set) var networkRevision = 0
+  private var operation = 0
+  private var epoch: ConnectionEpoch { ConnectionEpoch(operation: operation, path: networkRevision) }
+  private var backgroundedAt: ContinuousClock.Instant?
+  private var needsIdentityCheck = false
+  private var nextPoll: ContinuousClock.Instant = .now
+  private static let resumeWindow: Duration = .seconds(15 * 60)
   private var nextRediscovery = ContinuousClock.Instant.now
   private var hasStartedSetupDiscovery = false
   private var found: [ReceiverDevice] = []
@@ -198,7 +203,9 @@ struct Receiver {
     monitor.pathUpdateHandler = { [weak self] path in
       Task { @MainActor in
         guard let self else { return }
-        if let lastPath = self.lastPath, lastPath != path { self.networkPathChanged() }
+        if let lastPath = self.lastPath, lastPath != path {
+          self.networkPathChanged(available: path.status == .satisfied)
+        }
         self.lastPath = path
       }
     }
@@ -261,8 +268,10 @@ struct Receiver {
   }
 
   private func changeReceiver(to state: Receiver?) {
-    epoch.operation += 1
+    operation += 1
     nextRediscovery = .now
+    nextPoll = .now
+    needsIdentityCheck = false
     found = []
     feedbackTask?.cancel()
     feedback = nil
@@ -313,7 +322,7 @@ struct Receiver {
     guard let profile = HarmanCatalog.shared.profiles[device.profile] else { return nil }
     var result = Receiver(device: device, sources: profile.sources.filter { device.model != "HK 3700" || $0.id != "bluetooth" },
                           actions: profile.keys.keys.filter { device.model == "HK 3770" || $0 != "harman" },
-                          lastPowerRequest: lastPower)
+                          lastPowerRequest: device.usesReachabilityForPower ? nil : lastPower)
     if result.actions.contains("harman") { result.harmanVolume = .saved(for: device.id, in: defaults) }
     if device.infraredWake != nil {
       let ir = blaster(for: device)
@@ -323,28 +332,51 @@ struct Receiver {
     return result
   }
 
-  func networkPathChanged() {
-    epoch.path += 1
-    resetConnection()
-  }
-
-  func disconnected() {
-    epoch.operation += 1
-    resetConnection()
-  }
-
-  func becameActive() {
-    guard receiver?.online == false else { return }
-    receiver?.connection = .connecting
+  func networkPathChanged(available: Bool = true) {
+    networkRevision += 1
     nextRediscovery = .now
+    if receiver?.online == true, available || backgroundedAt != nil {
+      // iOS may update a usable route during a display or foreground transition.
+      // Revalidate it immediately and gate writes on identity while that check runs.
+      needsIdentityCheck = true
+      clearDiscovery()
+      nextPoll = .now
+    } else { resetConnection() }
+  }
+
+  func enteredBackground(at now: ContinuousClock.Instant = .now) {
+    guard backgroundedAt == nil else { return }
+    backgroundedAt = now
+    operation += 1 // Stop in-flight work, including any remaining presses in a multi-key command.
+    needsIdentityCheck = receiver?.online == true
+    clearDiscovery()
+  }
+
+  func becameActive(at now: ContinuousClock.Instant = .now) {
+    if let backgroundedAt, backgroundedAt.duration(to: now) >= Self.resumeWindow || lastPath?.status == .unsatisfied {
+      resetConnection()
+      nextRediscovery = .now
+    }
+    backgroundedAt = nil
+    if receiver?.online == false {
+      receiver?.connection = .connecting
+      nextPoll = .now
+    }
   }
 
   private func resetConnection() {
-    nextRediscovery = .now
-    found = []
+    needsIdentityCheck = false
+    nextPoll = .now
     if receiver?.online == true { receiver?.connection = .offline }
     receiver?.lastSource = nil
-    if let device = receiver?.device { receiver?.infrared = snapshot(device)?.infrared }
+    clearDiscovery()
+  }
+
+  private func clearDiscovery() {
+    found = []
+    if let device = receiver?.device, receiver?.infrared != nil {
+      receiver?.infrared = snapshot(device)?.infrared
+    }
   }
 
   private func accept(_ device: ReceiverDevice) throws {
@@ -363,6 +395,7 @@ struct Receiver {
     }
     setControlTarget(device)
     state.connection = .connected
+    needsIdentityCheck = false
     receiver = state
   }
 
@@ -371,7 +404,7 @@ struct Receiver {
       throw RemoteError("Finish the current action, then choose the infrared remote.")
     }
     busy = true
-    epoch.operation += 1
+    operation += 1
     let version = epoch
     defer { busy = false }
     let blaster = try await handset.resolve()
@@ -385,7 +418,7 @@ struct Receiver {
   func locateDevices(at address: String? = nil) async throws -> [ReceiverDevice] {
     guard !busy, volumeStep == nil else { throw RemoteError("Finish the current action and search again.") }
     busy = true
-    epoch.operation += 1
+    operation += 1
     let version = epoch
     defer { busy = false }
     found = []
@@ -431,7 +464,7 @@ struct Receiver {
       throw RemoteError("Search again and choose your stereo.")
     }
     busy = true
-    epoch.operation += 1
+    operation += 1
     let version = epoch
     defer { busy = false }
     let device: ReceiverDevice?
@@ -450,12 +483,22 @@ struct Receiver {
     }
   }
 
+  func pollWhileActive() async {
+    while !Task.isCancelled {
+      do { try await Task.sleep(until: nextPoll, clock: .continuous) } catch { return }
+      let revision = networkRevision
+      await refresh()
+      guard !Task.isCancelled else { return }
+      if networkRevision != revision { continue }
+      let interval = receiver?.online == true ? (receiver?.device.profile == "bluos" ? 30 : 5) : 2
+      nextPoll = .now.advanced(by: .seconds(interval))
+    }
+  }
+
   func refresh() async {
     let version = epoch
-    guard !busy, volumeStep == nil, refreshingEpoch != version, let state = receiver else { return }
-    refreshingEpoch = version
+    guard backgroundedAt == nil, !Task.isCancelled, !busy, volumeStep == nil, let state = receiver else { return }
     defer {
-      if refreshingEpoch == version { refreshingEpoch = nil }
       if version == epoch, !Task.isCancelled, receiver?.connection == .connecting {
         receiver?.connection = .offline
       }
@@ -471,22 +514,35 @@ struct Receiver {
       } else { receiver?.connection = .offline }
       return
     }
-    if state.online {
-      let online = await ReceiverNetwork.online(state.device)
+    let target = state.online && !needsIdentityCheck ? state.device : await identify(state.device, throttleDiscovery: !state.online)
+    guard version == epoch, !Task.isCancelled else { return }
+    let retry = state.online && state.lastPowerRequest != .standby
+    if let target, await probe(target, retry: retry, version: version) {
       guard version == epoch, !Task.isCancelled else { return }
-      if !online {
-        // A Harman receiver that drops off the network in standby may be woken by another remote.
-        if HarmanCatalog.shared.profiles[state.device.profile] != nil {
-          defaults.removeObject(forKey: "lastPowerRequest." + state.device.id)
+      if !state.online || target != state.device { try? accept(target) }
+      else {
+        needsIdentityCheck = false
+        if state.device.usesReachabilityForPower, state.lastPowerRequest == .standby {
           receiver?.lastPowerRequest = nil
+          receiver?.listening.standby = false
         }
-        disconnected()
       }
       return
     }
-    guard let match = await identify(state.device, throttleDiscovery: true), version == epoch, !Task.isCancelled,
-          await ReceiverNetwork.online(match), version == epoch, !Task.isCancelled else { return }
-    try? accept(match)
+    guard version == epoch, !Task.isCancelled, state.online else { return }
+    if HarmanCatalog.shared.profiles[state.device.profile] != nil {
+      defaults.removeObject(forKey: "lastPowerRequest." + state.device.id)
+      receiver?.lastPowerRequest = nil
+    }
+    resetConnection()
+  }
+
+  private func probe(_ device: ReceiverDevice, retry: Bool, version: ConnectionEpoch) async -> Bool {
+    if await ReceiverNetwork.online(device) { return true }
+    guard retry, version == epoch, !Task.isCancelled else { return false }
+    do { try await Task.sleep(for: .milliseconds(300)) } catch { return false }
+    guard version == epoch else { return false }
+    return await ReceiverNetwork.online(device)
   }
 
   private func identify(_ saved: ReceiverDevice, throttleDiscovery: Bool = false) async -> ReceiverDevice? {
@@ -494,19 +550,29 @@ struct Receiver {
     if let device = await ReceiverNetwork.identifyAtSavedAddress(saved) { return device }
     guard epoch == version, !Task.isCancelled else { return nil }
     // Check the saved address on every refresh. Only a search across the LAN needs a cooldown.
-    if throttleDiscovery {
-      let now = ContinuousClock.Instant.now
-      guard now >= nextRediscovery else { return nil }
-      nextRediscovery = now.advanced(by: .seconds(30))
-    }
-    return try? await discover().first { $0.id == saved.id && $0.model == saved.model }
+    if throttleDiscovery, ContinuousClock.now < nextRediscovery { return nil }
+    let match = try? await discover().first { $0.id == saved.id && $0.model == saved.model && $0.profile == saved.profile }
+    guard epoch == version, !Task.isCancelled else { return nil }
+    nextRediscovery = .now.advanced(by: .seconds(30))
+    return match
+  }
+
+  @discardableResult func pressPower(for id: String) async -> Bool {
+    guard let state = receiver, state.device.id == id, let action = state.powerButtonAction else { return false }
+    return await send(state.device.usesReachabilityForPower ? "toggle" : action.rawValue)
   }
 
   @discardableResult func send(_ action: String, _ value: String? = nil) async -> Bool {
-    guard !busy, let state = receiver, state.online || (action == "wake" && canWake) else { return false }
+    guard backgroundedAt == nil, !busy, let state = receiver else { return false }
+    let canToggleOffline = state.device.usesReachabilityForPower && state.connection == .offline
+    guard state.online || (state.canWake && (action == "wake" || (action == "toggle" && canToggleOffline))) else { return false }
     if action == "louder" || action == "quieter" {
       guard volumeStep == nil else { return false }
-      let step = Task { await perform(action, value, state: state) }
+      let version = epoch
+      let step = Task {
+        guard epoch == version else { return false }
+        return await perform(action, value, for: state.device.id)
+      }
       volumeStep = step
       defer { volumeStep = nil }
       return await step.value
@@ -516,18 +582,59 @@ struct Receiver {
     if let step = volumeStep {
       guard await step.value, !Task.isCancelled, receiver?.device.id == state.device.id, receiver?.online == true else { return false }
     }
-    return await perform(action, value, state: state)
+    return await perform(action, value, for: state.device.id)
   }
 
-  private func perform(_ requestedAction: String, _ value: String?, state: Receiver) async -> Bool {
-    guard receiver?.device.id == state.device.id, !Task.isCancelled else { return false }
+  private func resolveHarmanPowerPress(_ state: Receiver, version: ConnectionEpoch) async throws -> (ReceiverDevice, Receiver.PowerAction) {
+    let match = await identify(state.device, throttleDiscovery: state.irWake)
+    try check(version)
+    if let match, await probe(match, retry: state.online && state.lastPowerRequest != .standby, version: version) {
+      try check(version)
+      if !state.online || match != state.device { try accept(match) }
+      needsIdentityCheck = false
+      return (match, .standby)
+    }
+    try check(version)
+    receiver?.connection = .offline
+    if let match { return (match, .wake) }
+    guard state.irWake else { throw RemoteError("Couldn’t find this receiver on Wi-Fi to send Power on.") }
+    return (state.device, .wake)
+  }
+
+  private func perform(_ requestedAction: String, _ value: String?, for id: String) async -> Bool {
+    guard backgroundedAt == nil, var state = receiver, state.device.id == id, !Task.isCancelled else { return false }
     var action = requestedAction
-    let device = state.device
+    var device = state.device
     let profile = HarmanCatalog.shared.profiles[device.profile]
-    epoch.operation += 1
+    operation += 1
     let version = epoch
     var message = "Command sent."
     do {
+      let checksHarmanPower = action == "toggle" && device.usesReachabilityForPower
+      // Controls remain usable on a short return. Verify the identity before the first
+      // write even if the user beats the next poll and DHCP has reassigned the IP.
+      let infraredWake = action == "wake" && state.irWake
+      if needsIdentityCheck, state.online, device.handset == nil, !infraredWake, !checksHarmanPower {
+        let match = await identify(device)
+        try check(version)
+        guard let match else {
+          resetConnection()
+          throw RemoteError("Couldn’t find this stereo on Wi-Fi.")
+        }
+        if match != device {
+          try accept(match)
+          guard let updated = receiver else { return false }
+          state = updated
+        }
+        needsIdentityCheck = false
+        device = match
+      }
+      if checksHarmanPower {
+        let (target, powerAction) = try await resolveHarmanPowerPress(state, version: version)
+        try check(version)
+        device = target
+        action = powerAction.rawValue
+      }
       if device.profile == IRHandset.profile, let handset = device.handset {
         guard handset.actions.contains(action) else { return false }
         let blaster = try await handset.resolve()
@@ -554,7 +661,7 @@ struct Receiver {
       } else if action == "wake", let profile, let key = profile.keys["wake"] {
         // A sleeping receiver may answer its descriptor before it answers a heartbeat.
         // Reidentify an offline target before sending to a potentially reassigned address.
-        let target = state.online ? device : await identify(device)
+        let target = state.online || checksHarmanPower ? device : await identify(device)
         try check(version)
         guard let target else { throw RemoteError("Couldn’t find this receiver on Wi-Fi to send Power on.") }
         _ = try await ReceiverNetwork.transmit(target, packets: [profile.packet(key)])
@@ -590,7 +697,7 @@ struct Receiver {
       try check(version)
       if action == "standby" || action == "wake" {
         if NetworkAudioAPI(rawValue: device.profile) == nil {
-          defaults.set(action, forKey: "lastPowerRequest." + device.id)
+          if !device.usesReachabilityForPower { defaults.set(action, forKey: "lastPowerRequest." + device.id) }
           receiver?.lastPowerRequest = Receiver.PowerAction(rawValue: action)
         }
         receiver?.lastSource = nil
@@ -660,7 +767,7 @@ struct Receiver {
     }
     busy = true
     defer { busy = false }
-    epoch.operation += 1
+    operation += 1
     let version = epoch
     let key = "directIR." + device.id
     if action == "forget" {

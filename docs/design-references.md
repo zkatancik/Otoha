@@ -49,3 +49,9 @@ blender --background "design/Otoha Hardware.blend" --command blender_mcp
 2. Compare the intended camera view with the product manual or manufacturer photograph. Edit [the mesh generator](../design/hardware.py), [model aliases](../design/hardware_catalog.py) or [the paired shot](../design/study.py).
 3. Rebuild with `blender -b --factory-startup --python-exit-code 1 -P design/hardware.py`. The build exports each GLB, imports it into a clean scene and renders the portrait used by the iPhone app. Append `-- HK3770 RMmini3` for a quick preview of those models. A full run also writes the editable library, shared catalog and paired still.
 4. Run `python3 design/board.py` with Pillow installed to compose the board. Check the changed identities in the iPhone simulator at the equipment plate’s normal display size.
+
+### Listening room artwork
+
+The unfolded remote uses separate renders of the same GLBs on the walnut cabinet. The room camera, lights and shelf geometry come from `design/studio_room.py`. Blender records the device silhouette for tapping and a larger image containing the shadow it casts on the wood.
+
+Run `blender -b --factory-startup --python-exit-code 1 -P design/studio_room.py -- devices HK3770 RMmini3` after changing those models. Omit the asset names to render every device. After changing the room camera, lighting or cabinet, omit `-- devices` as well to regenerate the room layers and device artwork together.

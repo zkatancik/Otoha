@@ -7,6 +7,7 @@ import argparse
 import json
 import subprocess
 import time
+import uuid
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("udid")
@@ -24,7 +25,7 @@ def elements(nodes):
         yield from elements(node.get("children", []))
 
 
-def frame(name):
+def frame(name, aligned_with=None):
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
         nodes = list(elements(json.loads(axe("describe-ui", "--minimal-keys"))))
@@ -32,9 +33,11 @@ def frame(name):
         if privacy_choice:
             tap(privacy_choice["frame"])
             continue
-        for node in nodes:
-            if name in (node.get("AXUniqueId"), node.get("AXLabel")):
-                return node["frame"]
+        matches = [node["frame"] for node in nodes if name in (node.get("AXUniqueId"), node.get("AXLabel"))]
+        if matches:
+            if aligned_with is not None:
+                return min(matches, key=lambda rect: abs(center_x(rect) - center_x(aligned_with)))
+            return matches[0]
         time.sleep(0.3)
     raise AssertionError(f"Missing {name}")
 
@@ -47,11 +50,16 @@ def tap(rect):
     command = [args.axe, "tap", "-x", str(center_x(rect)), "-y", str(rect["y"] + rect["height"] / 2),
                "--input-mode", "selected", "--screen-id", str(display["id"]), "--screen-uuid", display["uuid"],
                "--udid", args.udid]
-    result = subprocess.run(command, capture_output=True, text=True, timeout=45)
+    for _ in range(3):
+        result = subprocess.run(command, capture_output=True, text=True, timeout=45)
+        if "No input was sent" not in result.stderr:
+            break
+        time.sleep(0.35)
     # A sheet or system prompt can replace the input surface during the tap.
     # Check the next expected screen before sending any further input.
     if result.returncode and "Some input may have been sent" not in result.stderr:
         raise RuntimeError(result.stderr)
+    time.sleep(0.45)
 
 
 def data(value):
@@ -59,12 +67,27 @@ def data(value):
 
 
 display = json.loads(axe("--output", "json", "displays"))["data"]["result"]["activeScreen"]
-device = dict(id="duo-layout", host="127.0.0.2", model="HK 3770", name="Layout test", profile="stereo")
-layout = dict(modules=["volume", "inputs", "harman", "power"], inputs=["phono", "tv"])
+device = dict(id="duo-layout-" + uuid.uuid4().hex, host="127.0.0.2", model="HK 3770", name="Layout test", profile="stereo")
+order = ["power", "harman", "volume", "inputs", "playback"]
+layout = dict(modules=order, order=order, inputs=["phono", "tv"])
 subprocess.run(["xcrun", "simctl", "launch", "--terminate-running-process", args.udid, "com.zkatancik.otoha",
-                "-savedStereos.v1", data([device]), "-remoteModulesByDevice.v1", '{ "duo-layout" = ' + data(layout) + "; }",
+                "-savedStereos.v1", data([device]), "-remoteModulesByDevice.v1", '{ "' + device['id'] + '" = ' + data(layout) + "; }",
                 "-finishedFirstRemoteLayout.v1", "YES", "-choseFreeWithAds.v1", "YES",
                 "-lastAdFreeOfferAt.v1", str(int(time.time()))], check=True, timeout=60)
+
+# The folded-side Add menu appears over Volume. Tap the overlap with an actual screen contact.
+if display["role"] == "outer" and display["orientation"] == "portrait":
+    tap(frame("Customize remote"))
+    volume = frame("placed-volume")
+    tap(frame("add-control"))
+    option = frame("Receiver menu")
+    x = center_x(option)
+    y = option["y"] + option["height"] / 2
+    assert volume["x"] < x < volume["x"] + volume["width"] and volume["y"] < y < volume["y"] + volume["height"]
+    tap(option)
+    frame("placed-navigation")
+    tap(frame("finish-editing"))
+    print("The Add menu received the tap over Volume and added Receiver menu.")
 
 remote_gear = frame("Settings")
 tap(remote_gear)
@@ -75,8 +98,8 @@ for button in (close, gear, add):
     assert abs(center_x(button) - center_x(remote_gear)) < 14, (remote_gear, button)
 assert max(close["y"], gear["y"]) - min(close["y"], gear["y"]) >= 35, (close, gear)
 tap(gear)
-frame("Rename stereo")
-tap(frame("Customize remote"))
+# The underlying pencil and the sheet menu action have the same accessibility label.
+tap(frame("Customize remote", aligned_with=frame("Rename stereo")))
 tap(frame("finish-editing"))
 tap(frame("Settings"))
 tap(frame("settings-close"))

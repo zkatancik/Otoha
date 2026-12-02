@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 enum WidgetRegion: Hashable {
-  case widget(RemoteModule), row(RemoteModule), empty, viewport, rocker, speakerLevel
+  case widget(RemoteModule), badge(RemoteModule), rowAction(RemoteModule), column(Int), page, viewport, rocker, speakerLevel
 }
 
 struct WidgetBounds: PreferenceKey {
@@ -13,51 +13,23 @@ struct WidgetBounds: PreferenceKey {
 }
 
 extension View {
-  func widgetRegion(_ region: WidgetRegion?) -> some View {
-    transformAnchorPreference(key: WidgetBounds.self, value: .bounds) { frames, anchor in
-      if let region { frames[region] = anchor }
-    }
+  func widgetRegion(_ region: WidgetRegion) -> some View {
+    transformAnchorPreference(key: WidgetBounds.self, value: .bounds) { $0[region] = $1 }
   }
 }
 
-struct LandingOutline: View {
-  let landing: WidgetLanding
-  let highlighted: Bool
-
-  var body: some View {
-    let color = highlighted ? Palette.signal : Palette.faceInk
-    let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-    shape.fill(highlighted ? Palette.signal.opacity(0.25) : Palette.panel.opacity(0.48))
-      .overlay {
-        shape.strokeBorder(color.opacity(highlighted ? 1 : 0.65),
-                           style: StrokeStyle(lineWidth: highlighted ? 2.5 : 1.5, dash: highlighted ? [] : [5, 4]))
-      }
-      .overlay {
-        Image(systemName: symbol).font(.system(size: 18, weight: .medium)).foregroundStyle(color)
-      }
-      .accessibilityHidden(true)
-  }
-
-  private var symbol: String {
-    switch landing.id {
-    case .row: "rectangle"
-    case .half(_, true): "rectangle.lefthalf.filled"
-    case .half(_, false): "rectangle.righthalf.filled"
-    }
-  }
-}
-
-/// Attach once outside the edited rows. The same contact survives removing the original button,
-/// entering edit mode, changing pages and moving between the Duo's stage and inspector.
+/// The recognizer lives above both pages so a held contact survives reflow and page turns.
+/// Ordinary taps and swipes continue to reach the controls until the hold is recognized.
 struct WidgetReorder: UIViewRepresentable {
   let enabled, editing, reduceMotion: Bool
   let regions: [WidgetRegion: CGRect]
-  let landings: [WidgetLanding]
-  let viewport: CGRect
-  let lift: (RemoteModule) -> Void
-  let move: () -> Void
-  let hover: (WidgetDestination?) -> Void
-  let release: (RemoteModule, _ stationary: Bool, WidgetLanding?) -> Void
+  let columns: [Int: CGRect]
+  let placements: [WidgetPlacement]
+  let enterEditing: () -> Void
+  let beginDrag: (RemoteModule) -> Void
+  let preview: (RemoteArrangement?) -> Void
+  let finish: (RemoteArrangement?) -> Void
+  let turnPage: () -> Void
 
   func makeUIView(context: Context) -> Surface { Surface() }
   func updateUIView(_ view: Surface, context: Context) {
@@ -70,22 +42,36 @@ struct WidgetReorder: UIViewRepresentable {
     var configuration: WidgetReorder?
     lazy var hold: UILongPressGestureRecognizer = {
       let gesture = UILongPressGestureRecognizer(target: self, action: #selector(track))
-      gesture.minimumPressDuration = 0.42
-      gesture.allowableMovement = 12
+      gesture.minimumPressDuration = 0.45
+      gesture.allowableMovement = 10
       gesture.delegate = self
       return gesture
     }()
     private var source: RemoteModule?
-    private var start = CGPoint.zero
     private var sourceFrame = CGRect.zero
-    private var preview: UIView?
+    private var start = CGPoint.zero
+    private var copy: UIView?
+    private var displayLink: CADisplayLink?
     private var moved = false
-    private var lastTarget: WidgetDestination?
+    private var placement: WidgetPlacement?
+    private var joiningRow: CGRect?
+    private var overFooterSince: CFTimeInterval?
+    private var turnedPage = false
+    private weak var scrollView: UIScrollView?
 
     override func didMoveToWindow() {
       super.didMoveToWindow()
-      if let window, hold.view !== window { window.addGestureRecognizer(hold) }
-      else if window == nil { detach() }
+      guard window != nil else { detach(); return }
+      // Native menus are presented above the remote in the same window. Observe touches
+      // in the hosting controller so the menu owns its entire surface, including overlaps.
+      var responder = next
+      while let current = responder {
+        if let owner = current as? UIViewController {
+          if hold.view !== owner.view { owner.view.addGestureRecognizer(hold) }
+          return
+        }
+        responder = current.next
+      }
     }
 
     func detach() {
@@ -94,106 +80,168 @@ struct WidgetReorder: UIViewRepresentable {
     }
 
     func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-      guard let configuration, configuration.enabled, gesture.state == .possible else { return false }
-      let point = touch.location(in: self)
-      guard bounds.contains(point), configuration.regions[.viewport]?.contains(point) != false else { return false }
-      if !configuration.editing, [.rocker, .speakerLevel].contains(where: { configuration.regions[$0]?.contains(point) == true }) {
+      guard let config = configuration, config.enabled, gesture.state == .possible else { return false }
+      let p = touch.location(in: self)
+      guard bounds.contains(p), config.regions[.page]?.contains(p) == true else { return false }
+      if !config.editing && [.rocker, .speakerLevel].contains(where: { config.regions[$0]?.contains(p) == true }) {
         return false
       }
-      for (region, frame) in configuration.regions {
-        if case .widget(let module) = region, frame.contains(point) {
-          source = module
-          sourceFrame = convert(frame, to: window)
-          return true
+      source = nil
+      if config.regions[.viewport]?.contains(p) != false {
+        if RemoteModule.allCases.contains(where: {
+          config.regions[.badge($0)]?.contains(p) == true || config.regions[.rowAction($0)]?.contains(p) == true
+        }) { return false }
+        for widget in RemoteModule.allCases {
+          if let frame = config.regions[.widget(widget)], frame.contains(p) {
+            source = widget
+            sourceFrame = convert(frame, to: window)
+            break
+          }
         }
       }
-      return false
+      let duration: TimeInterval = config.editing && source != nil ? 0 : 0.45
+      if hold.minimumPressDuration != duration { hold.minimumPressDuration = duration }
+      return source != nil || !config.editing
+    }
+
+    func gestureRecognizer(_ gesture: UIGestureRecognizer,
+                           shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+      // Resolve a touch on a control as either a tap or a layout hold before the
+      // underlying button or context menu can activate. Pans still start immediately.
+      !(other is UIPanGestureRecognizer)
     }
 
     @objc private func track() {
-      guard let source, let configuration, let window else { return }
-      let point = hold.location(in: window)
+      guard let config = configuration, let window else { return }
       switch hold.state {
       case .began:
-        start = point
-        moved = false
-        lastTarget = nil
-        if let copy = window.resizableSnapshotView(from: sourceFrame, afterScreenUpdates: false, withCapInsets: .zero) {
-          copy.frame = sourceFrame
-          copy.layer.cornerRadius = 12
-          copy.clipsToBounds = true
+        start = hold.location(in: window)
+        guard let source else { config.enterEditing(); return }
+        if let image = window.resizableSnapshotView(from: sourceFrame, afterScreenUpdates: false, withCapInsets: .zero) {
+          let copy = UIView(frame: sourceFrame)
+          self.copy = copy
+          image.frame = copy.bounds
+          image.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+          image.layer.cornerRadius = 12
+          image.clipsToBounds = true
+          copy.addSubview(image)
+          copy.layer.shadowPath = UIBezierPath(roundedRect: copy.bounds, cornerRadius: 12).cgPath
+          copy.layer.shadowOpacity = 0.34
+          copy.layer.shadowRadius = 10
+          copy.layer.shadowOffset = CGSize(width: 0, height: 5)
           copy.isUserInteractionEnabled = false
           copy.accessibilityElementsHidden = true
           window.addSubview(copy)
-          preview = copy
-          if configuration.reduceMotion { copy.transform = CGAffineTransform(scaleX: 0.72, y: 0.72) }
-          else {
-            // Leave enough of the board visible to aim even with a full-width widget in hand.
-            UIView.animate(withDuration: 0.18) { copy.transform = CGAffineTransform(scaleX: 0.72, y: 0.72) }
-          }
-          copy.alpha = 0.88
+          if !config.reduceMotion { UIView.animate(withDuration: 0.15) { copy.transform = .init(scaleX: 1.025, y: 1.025) } }
         }
+        config.enterEditing()
+        config.beginDrag(source)
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        configuration.lift(source)
+        let link = CADisplayLink(target: self, selector: #selector(updateDrag))
+        displayLink = link
+        link.add(to: .main, forMode: .common)
       case .changed, .ended:
-        let dx = point.x - start.x, dy = point.y - start.y
-        if !moved && hypot(dx, dy) >= 7 {
-          moved = true
-          configuration.move()
-        }
-        let location = hold.location(in: self)
-        let landing = configuration.viewport.contains(location) ? configuration.landings.first { $0.frame.contains(location) } : nil
-        if moved {
-          preview?.center = CGPoint(x: point.x + (sourceFrame.midX - start.x) * 0.72,
-                                    y: point.y + (sourceFrame.midY - start.y) * 0.72)
-          if landing?.id != lastTarget {
-            lastTarget = landing?.id
-            configuration.hover(lastTarget)
-            if landing != nil { UISelectionFeedbackGenerator().selectionChanged() }
-          }
-        }
-        if hold.state == .ended {
-          let drop = moved ? landing : nil
-          if let copy = preview, moved, !configuration.reduceMotion {
-            let end = drop.map { convert($0.frame, to: window) } ?? sourceFrame
-            preview = nil
-            UIView.animate(withDuration: 0.18, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
-              copy.transform = .identity
-              copy.frame = end
-              copy.alpha = 0
-            } completion: { _ in copy.removeFromSuperview() }
-          }
-          configuration.release(source, !moved, drop)
-          clear()
-        }
-      case .cancelled, .failed:
-        configuration.release(source, false, nil)
-        clear()
+        if displayLink != nil { updateDrag() }
+        if hold.state == .ended { end(cancelled: false) }
+      case .cancelled, .failed: end(cancelled: true)
       default: break
       }
     }
 
+    @objc private func updateDrag() {
+      guard let config = configuration, let window, let page = config.regions[.page] else { return }
+      let point = hold.location(in: self)
+      let finger = convert(point, to: window)
+      if !moved { moved = hypot(finger.x - start.x, finger.y - start.y) >= 5 }
+      guard moved else { return }
+      copy?.center = CGPoint(x: sourceFrame.midX + finger.x - start.x, y: sourceFrame.midY + finger.y - start.y)
+      // The remote pages vertically. Dwelling on its page switcher carries the held control across.
+      if bounds.contains(point), point.y >= page.maxY {
+        if overFooterSince == nil { overFooterSince = CACurrentMediaTime() }
+        if !turnedPage, CACurrentMediaTime() - (overFooterSince ?? 0) >= 0.45 {
+          turnedPage = true
+          scrollView = nil
+          config.turnPage()
+        }
+      } else {
+        overFooterSince = nil
+        turnedPage = false
+      }
+      let viewport = config.regions[.viewport]
+      if let viewport, viewport.contains(point) { scroll(at: point, in: viewport, window: window) }
+      let partnerRow = source?.halfRowPartner.flatMap { partner -> CGRect? in
+        guard let tile = config.regions[.widget(partner)],
+              let column = config.columns.values.first(where: { $0.contains(CGPoint(x: tile.midX, y: tile.midY)) }) else { return nil }
+        return CGRect(x: column.minX, y: tile.minY, width: column.width, height: tile.height)
+      }
+      let next = page.contains(point) && viewport?.contains(point) != false
+        ? WidgetPlacement.nearest(to: point, in: config.placements, columns: config.columns,
+                                  partnerRows: [partnerRow, joiningRow].compactMap { $0 }) : nil
+      // Keep the drop under the finger when the two cards collapse into a single row.
+      if next?.paired == true { joiningRow = joiningRow ?? partnerRow }
+      else { joiningRow = nil }
+      if next?.arrangement != placement?.arrangement {
+        config.preview(next?.arrangement)
+        if next != nil { UISelectionFeedbackGenerator().selectionChanged() }
+      }
+      placement = next
+    }
+
+    private func scroll(at point: CGPoint, in viewport: CGRect, window: UIWindow) {
+      let edge = min(46, viewport.height / 4)
+      let depth = max(0, point.y - viewport.maxY + edge) - max(0, viewport.minY + edge - point.y)
+      guard edge > 0, depth != 0 else { return }
+      if scrollView?.window == nil {
+        let probe = convert(CGPoint(x: viewport.midX, y: viewport.midY), to: window)
+        var view = window.hitTest(probe, with: nil)
+        while let current = view {
+          if let scroll = current as? UIScrollView, scroll.contentSize.height > scroll.bounds.height {
+            scrollView = scroll
+            break
+          }
+          view = current.superview
+        }
+      }
+      guard let scroll = scrollView else { return }
+      let top = -scroll.adjustedContentInset.top
+      let bottom = max(top, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)
+      let dt = displayLink.map { $0.targetTimestamp - $0.timestamp } ?? 0
+      let y = max(top, min(bottom, scroll.contentOffset.y + depth / edge * 420 * dt))
+      if y != scroll.contentOffset.y {
+        joiningRow = nil
+        scroll.contentOffset.y = y
+      }
+    }
+
+    private func end(cancelled: Bool) {
+      let target = cancelled ? nil : placement
+      if displayLink != nil, let config = configuration {
+        config.finish(target?.arrangement)
+        if let copy, !config.reduceMotion {
+          self.copy = nil
+          let frame = target.map { convert($0.frame, to: window) } ?? sourceFrame
+          UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+            copy.transform = .identity
+            copy.frame = frame
+            copy.alpha = 0
+          } completion: { _ in copy.removeFromSuperview() }
+        }
+      }
+      clear()
+    }
+
     private func clear() {
-      preview?.removeFromSuperview()
-      preview = nil
+      displayLink?.invalidate()
+      displayLink = nil
+      copy?.removeFromSuperview()
+      copy = nil
+      moved = false
+      placement = nil
+      joiningRow = nil
       source = nil
-      lastTarget = nil
-    }
-  }
-}
-
-extension WidgetLanding {
-  var accessibilityLabel: String {
-    switch id {
-    case .row(let module): module.map { "Place full row at " + $0.name } ?? "Place at end of front page"
-    case .half(let module, let leading): "Place " + (leading ? "left of " : "right of ") + module.name
-    }
-  }
-
-  var accessibilityID: String {
-    switch id {
-    case .row(let module): "drop-row-" + (module?.rawValue ?? "end")
-    case .half(let module, let leading): "drop-" + (leading ? "left-" : "right-") + module.rawValue
+      scrollView = nil
+      overFooterSince = nil
+      turnedPage = false
     }
   }
 }

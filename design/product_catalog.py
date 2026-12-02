@@ -87,6 +87,11 @@ def directory():
     return json.loads((APP / "supported-devices.json").read_text())["groups"]
 
 
+def emitter_assets(groups, aliases):
+    return {aliases[qualified(group["brand"], model)] for group in groups
+            if group["family"] == "IR blasters" for model in group["models"]}
+
+
 def drawings():
     result = {}
     for line in (DESIGN / "product-forms.tsv").read_text().splitlines():

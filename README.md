@@ -4,9 +4,9 @@ Remote for Harman Kardon, Yamaha, Denon, Marantz and more.
 
 Otoha Remote controls network stereos, receivers, powered speakers and streamers from an iPhone. It also learns volume, mute and optional power buttons from an original infrared handset through a compatible blaster. Look up your model, available controls, evidence and setup requirements in **Supported devices** in the app or in the [device directory](docs/supported-devices.md) or the [public model list](https://otoharemote.com/devices). The [3D equipment index](design/product-library.md) links each listed device to its portrait, GLB and editable Blender library.
 
-![Otoha Remote’s Lifetime Ad-Free screens showing the stereo remote, supported models, Wi-Fi setup, layout editing, and playback controls](design/app-store/Otoha-Remote-gallery.jpg)
+![The same HK 3770 remote on iPhone Duo, unfolded beside the listening room, closed on the cover, and propped in tabletop pose](design/app-store/Otoha-Duo-gallery.jpg)
 
-[Watch the 24-second app preview](design/app-store/Otoha-Remote-App-Preview.mp4). The preview shows Lifetime Ad-Free, an optional in-app purchase.
+On iPhone Duo, change the volume from the cover, unfold the phone to see the listening room beside your remote, or prop it on the coffee table with the controls below the fold. [Watch the listening room and cover clips](https://otoharemote.com/#preview). The screenshots and clips show Lifetime Ad-Free, an optional one-time purchase.
 
 ## Get connected
 
@@ -29,7 +29,7 @@ An IR blaster, such as a BroadLink RM mini 3, sends the same infrared signal as 
 
 ## Personalize your remote
 
-Open Otoha full screen on the Duo to see your equipment beside the remote. In Split View, the remote fills its pane. The remote keeps your volume rocker, favorite inputs, widget order and More controls page. In flat portrait and tabletop layouts, the scene sits above the controls. Select TV to light the screen, Phono to spin the record, or CD to move the tray. Volume presses send notes up from the speakers, and mute or pause settles their cones. Commands also flash a small light on the selected stereo. Tap the illustrated equipment for its settings. The free version places its banner below the controls, clear of the hinge. [Preview the unfolded remote with a test ad](design/unfolded-remote.gif).
+Open Otoha full screen on the Duo to see your equipment beside the remote. In Split View, the remote fills its pane. The remote keeps your volume rocker, favorite inputs, widget order and More controls page. In flat portrait and tabletop layouts, the scene sits above the controls. Select TV to light the screen, Phono to spin the record, or CD to move the tray. Volume presses send notes up from the speakers, and mute or pause settles their cones. Commands also flash a small light on the selected stereo. Tap the illustrated equipment for its settings. The free version places its banner below the controls, clear of the hinge.
 
 The folded and unfolded remote share the same saved widget arrangement and favorite inputs.
 

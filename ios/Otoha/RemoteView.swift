@@ -937,7 +937,7 @@ struct RemoteView: View {
         Image(systemName: symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.signal)
         Spacer(minLength: 3)
       }
-      rowTitle(name)
+      rowTitle(name).lineLimit(typeSize.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.75)
       Text(detail).font(RemoteType.label(13, relativeTo: .caption)).lineLimit(1).minimumScaleFactor(0.75)
         .contentTransition(.opacity).animateChange(of: detail)
         .foregroundStyle(Palette.faceSecondary)

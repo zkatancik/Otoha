@@ -22,7 +22,7 @@ enum ConsoleSplit {
   }
 
   static func handsetWidth(in width: CGFloat) -> CGFloat {
-    min(396, max(310, width * 0.39))
+    min(396, max(FaceGeometry.minimumPairedHandsetWidth, width * 0.39))
   }
 
   static func usesConsole(in area: GeometryProxy) -> Bool {

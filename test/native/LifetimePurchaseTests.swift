@@ -72,6 +72,24 @@ final class LifetimePurchaseTests: XCTestCase {
     XCTAssertEqual(footerSpace(width: 763, height: 350, access: .free), 0, accuracy: 0.5)
   }
 
+  func testPairedControlsStayOnOneRowWhenDuoUnfolds() throws {
+    let controls: [RemoteModule] = [.power, .harman]
+    let arrangement = RemoteArrangement(modules: Set(controls), inputs: [], order: controls)
+    // The landscape Duo has 867 points available after the side toolbar.
+    let openWidth = ConsoleSplit.handsetWidth(in: 867)
+    for (width, open) in [(CGFloat(382), false), (openWidth, true)] {
+      let layout = FaceGeometry(size: CGSize(width: width, height: 550), fold: nil, wide: false,
+                                accessibility: false, speaker: false, footer: 44, alongsideScene: open)
+      let page = layout.pages(for: arrangement, available: controls)[0]
+      let bounds = CGRect(origin: .zero, size: layout.size).insetBy(dx: 16, dy: 0)
+      let frames = layout.frames(for: page.columns[0], arrangement: arrangement, bounds: bounds, scrolling: open)
+      let power = try XCTUnwrap(frames[.power])
+      let mode = try XCTUnwrap(frames[.harman])
+      XCTAssertEqual(power.midY, mode.midY)
+      XCTAssertLessThan(power.maxX, mode.minX)
+    }
+  }
+
   func testUnfoldedBannerChoosesAClearPane() throws {
     let screen = CGSize(width: 920, height: 620)
     let book = CGRect(x: 448, y: 0, width: 24, height: 620)

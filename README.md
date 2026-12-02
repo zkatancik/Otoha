@@ -84,7 +84,7 @@ Apple enables production codes once the app is **Ready for Distribution** and th
 
 ## Build and distribution
 
-The iOS target requires iOS 17 or later and builds with Xcode 27.1 or newer. For a computer-free installation, distribute the signed iPhone app through TestFlight or the App Store. This source checkout does not provide a public install link.
+The iOS target requires iOS 17 or later and builds with Xcode 27.1 or newer. For a computer-free installation, distribute the signed iPhone app through TestFlight or the App Store. See the [internal TestFlight release command](docs/production-diagnostics.md#internal-testflight-releases) for CLI signing, upload, and tester availability checks. This source checkout does not provide a public install link.
 
 The standard build uses Bonjour for supported players and blasters, plus individually addressed discovery for SSDP, eISCP and BroadLink on home networks of up to 1,022 hosts per subnet. Local Network permission is sufficient. Each receiver must identify itself and answer its control connection before the phone saves it. Each phone keeps its own saved stereos and their settings.
 

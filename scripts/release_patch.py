@@ -90,12 +90,16 @@ def submit(version, build, notes, folder):
             run("xcodebuild", "-project", PROJECT, "-scheme", "Otoha", "-configuration", "Release",
                 "-destination", "generic/platform=iOS", "-archivePath", new_archive, "-allowProvisioningUpdates",
                 f"OTOHA_GIT_COMMIT={sha}", "OTOHA_DIAGNOSTICS_ENVIRONMENT=production", "archive")
-            options = scratch / "ExportOptions.plist"
-            options.write_bytes(plistlib.dumps({"method": "app-store-connect", "destination": "export",
-                                                "signingStyle": "automatic", "manageAppVersionAndBuildNumber": False,
-                                                "uploadSymbols": True}))
-            run("xcodebuild", "-exportArchive", "-archivePath", new_archive, "-exportOptionsPlist", options,
-                "-exportPath", scratch / "export", "-allowProvisioningUpdates")
+            release_cli = shutil.which("apple-release")
+            if release_cli:
+                run(release_cli, new_archive, "--export-dir", scratch / "export")
+            else:
+                options = scratch / "ExportOptions.plist"
+                options.write_bytes(plistlib.dumps({"method": "app-store-connect", "destination": "export",
+                                                    "signingStyle": "automatic", "manageAppVersionAndBuildNumber": False,
+                                                    "uploadSymbols": True}))
+                run("xcodebuild", "-exportArchive", "-archivePath", new_archive, "-exportOptionsPlist", options,
+                    "-exportPath", scratch / "export", "-allowProvisioningUpdates")
             run("sentry", "debug-files", "upload", "--wait", new_archive / "dSYMs/Otoha.app.dSYM",
                 new_archive / "dSYMs/OtohaControls.appex.dSYM")
             if archive.exists():

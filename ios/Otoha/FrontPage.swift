@@ -213,6 +213,7 @@ struct RemoteFace {
 
 /// All dimensions are in the remote's safe viewport, including the Duo division.
 struct FaceGeometry: Equatable {
+  static let minimumPairedHandsetWidth: CGFloat = 345
   let size: CGSize
   let fold: CGRect?
   let wide, accessibility, speaker: Bool
@@ -227,7 +228,7 @@ struct FaceGeometry: Equatable {
   var gutter: CGFloat { fold?.width ?? 8 }
   var pairsUtilities: Bool {
     let width = tabletop ? (size.width - 8) / 2 : wide ? min(leftWidth, size.width - leftWidth - gutter) : size.width
-    return !accessibility && width >= (wide ? 312 : 345)
+    return !accessibility && width >= (wide ? 312 : Self.minimumPairedHandsetWidth)
   }
   var splitX: CGFloat { wide && !tabletop ? leftWidth + gutter : 0 }
 

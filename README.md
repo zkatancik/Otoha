@@ -85,3 +85,11 @@ For larger networks, receivers that only send multicast announcements, and Globa
 See [production diagnostics and patch releases](docs/production-diagnostics.md) for error reporting, incident investigation and App Store updates.
 
 See [receiver protocol notes](docs/receiver.md) for handset framing and known device behavior.
+
+## License
+
+Otoha’s original source code, including its build scripts and tests, is available under the [Mozilla Public License 2.0](LICENSE). You may build, modify, distribute and sell the software. If you distribute a build, tell recipients where they can obtain the MPL-covered source for that build, including your changes to covered files.
+
+Otoha reserves rights in its original visual assets, including the app icon, illustrations, 3D models, screenshots and promotional videos. Reuse of those assets requires separate permission unless otherwise permitted by law. The MPL grants no trademark rights in the Otoha name or logo.
+
+Third-party materials retain their own licenses. Bundled notices include those for [Instrument Sans](ios/Otoha/Fonts/InstrumentSans-LICENSE.txt), [Barlow Semi Condensed](ios/Otoha/Fonts/BarlowSemiCondensed-LICENSE.txt), [Three.js](ios/Otoha/ModelViewer/Three-LICENSE.txt) and [Draco](ios/Otoha/ModelViewer/Draco-LICENSE.txt).

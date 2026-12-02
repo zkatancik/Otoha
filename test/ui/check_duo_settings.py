@@ -1,6 +1,6 @@
 """Check Settings on a Duo simulator with an active side toolbar and Otoha installed.
 
-Run on the folded outer display or the open inner display in landscape.
+Run on the folded outer display or the open inner display in landscape, full screen or in Split View.
 Usage: python3 test/ui/check_duo_settings.py SIMULATOR_UDID [--axe /path/to/axe]
 """
 import argparse
@@ -90,6 +90,15 @@ if display["role"] == "outer" and display["orientation"] == "portrait":
     print("The Add menu received the tap over Volume and added Receiver menu.")
 
 remote_gear = frame("Settings")
+nodes = list(elements(json.loads(axe("describe-ui", "--minimal-keys"))))
+assert any(node.get("AXUniqueId") == "linkedEquipment" for node in nodes), "Expected the linked remote"
+toolbar = next(node["frame"] for node in nodes if node.get("AXUniqueId") == "Toolbar")
+full_inner_display = display["role"] == "inner" and abs(toolbar["width"] - display["width"]) < 1
+room_visible = any(node.get("AXUniqueId") == "equipmentScene" for node in nodes)
+assert room_visible == full_inner_display, (
+    f"Listening room visible={room_visible} in a {toolbar['width']}-point window "
+    f"on the {display['width']}-point {display['role']} display"
+)
 tap(remote_gear)
 close = frame("settings-close")
 gear = frame("settings-actions")

@@ -29,7 +29,7 @@ An IR blaster, such as a BroadLink RM mini 3, sends the same infrared signal as 
 
 ## Personalize your remote
 
-Open the Duo to see your equipment beside the same remote you use on the cover screen. The remote keeps your volume rocker, favorite inputs, widget order and More controls page. In flat portrait and tabletop layouts, the scene sits above the controls. Select TV to light the screen, Phono to spin the record, or CD to move the tray. Volume presses send notes up from the speakers, and mute or pause settles their cones. Commands also flash a small light on the selected stereo. Tap the illustrated equipment for its settings. The free version places its banner below the controls, clear of the hinge. [Preview the unfolded remote with a test ad](design/unfolded-remote.gif).
+Open Otoha full screen on the Duo to see your equipment beside the remote. In Split View, the remote fills its pane. The remote keeps your volume rocker, favorite inputs, widget order and More controls page. In flat portrait and tabletop layouts, the scene sits above the controls. Select TV to light the screen, Phono to spin the record, or CD to move the tray. Volume presses send notes up from the speakers, and mute or pause settles their cones. Commands also flash a small light on the selected stereo. Tap the illustrated equipment for its settings. The free version places its banner below the controls, clear of the hinge. [Preview the unfolded remote with a test ad](design/unfolded-remote.gif).
 
 The folded and unfolded remote share the same saved widget arrangement and favorite inputs.
 

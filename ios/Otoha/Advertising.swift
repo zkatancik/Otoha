@@ -96,19 +96,20 @@ final class Advertising: ObservableObject {
 struct AdSupportedLayout<Content: View>: View {
   let access: LifetimePurchase.Access
   let enabled: Bool
-  var hingeOpen: Bool? = nil
   var offerResolved = true
   var invitation: AdFreeInvitation? = nil
-  @ViewBuilder let content: (GeometryProxy) -> Content
+  @ViewBuilder let content: (_ usesConsole: Bool) -> Content
   @EnvironmentObject private var ads: Advertising
   @Environment(\.scenePhase) private var scene
 
   var body: some View {
     GeometryReader { area in
+      // Use the app's safe viewport before reserving the banner row.
+      let usesConsole = ConsoleSplit.usesConsole(in: area)
       VStack(spacing: 0) {
-        content(area)
+        content(usesConsole)
         if enabled, access != .adFree, ads.bannerID != nil,
-           let slot = FreeAdBanner.frame(in: area, unfolded: hingeOpen ?? ConsoleSplit.usesConsole(in: area)) {
+           let slot = FreeAdBanner.frame(in: area, unfolded: usesConsole) {
           // Reserve the row before StoreKit, consent, or an ad request finishes.
           ZStack {
             if access == .free, offerResolved, scene != .background {

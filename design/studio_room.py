@@ -4,7 +4,10 @@ import math
 from pathlib import Path
 import random
 import sys
+import tempfile
 import bpy
+import numpy as np
+import OpenImageIO as oiio
 from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
 
@@ -220,9 +223,40 @@ for r in [.09,.115,.137,.157,.170]:
     finish(bpy.context.object,'Groove',graphite)
 cyl('Record label',(tx-.053,ty,1.040),.061,.003,rust)
 cyl('Spindle',(tx-.053,ty,1.049),.006,.016,alum)
-cyl('Bearing',(tx+.225,ty+.091,1.025),.034,.049,graphite)
-rod('Tonearm',(tx+.225,ty+.091,1.052),(tx+.145,ty-.064,1.052),.007,alum)
-rod('Headshell',(tx+.145,ty-.064,1.051),(tx+.117,ty-.079,1.046),.012,graphite)
+cyl('Bearing pedestal',(tx+.216,ty+.100,1.031),.037,.057,graphite)
+cyl('Bearing collar',(tx+.216,ty+.100,1.061),.030,.012,alum)
+cyl('Arm rest',(tx+.216,ty-.039,1.038),.012,.070,graphite)
+box('Arm saddle',(tx+.216,ty-.039,1.075),(.035,.016,.014),graphite,.005)
+silver=mat('Brushed tonearm alloy',(.76,.79,.79),.28,.58)
+bpy.ops.object.empty_add(type='PLAIN_AXES',location=(tx+.216,ty+.100,1.080))
+arm=bpy.context.object
+arm.name='Tonearm cue pivot'
+# Build in pivot-local coordinates. The cartridge tip sits at groove height at zero pitch.
+arm_start=len(layers[group])
+rod('Pivot axle',(-.028,0,0),(.028,0,0),.019,silver)
+rod('Balance shaft',(0,-.018,0),(0,.077,0),.010,silver)
+rod('Counterweight',(0,.032,0),(0,.071,0),.025,graphite)
+rod('Counterweight trim',(0,.054,0),(0,.060,0),.026,silver)
+rod('Arm tube',(0,0,0),(0,-.153,0),.0085,silver)
+rod('Arm bend',(0,-.151,0),(-.024,-.215,-.004),.0085,silver)
+shell=box('Slotted headshell',(-.030,-.226,-.007),(.028,.057,.012),graphite,.006)
+shell.rotation_euler.z=math.radians(-20)
+rod('Finger lift',(-.020,-.222,-.003),(.006,-.230,.009),.0035,silver)
+box('Ochre cartridge',(-.033,-.244,-.020),(.022,.024,.015),gold,.003)
+rod('Stylus',(-.033,-.244,-.026),(-.033,-.253,-.040),.0025,silver)
+arm_parts=layers[group][arm_start:]
+for ob in arm_parts:
+    ob.parent=arm
+
+def cue_tonearm(progress):
+    def ease(start,end):
+        t=min(1,max(0,(progress-start)/(end-start)))
+        return t*t*(3-2*t)
+    pitch=-1.5-9*ease(0,.22)+10.5*ease(.77,1)
+    arm.rotation_euler=(math.radians(pitch),0,math.radians(-29)*ease(.18,.80))
+    bpy.context.view_layer.update()
+
+cue_tonearm(0)
 cyl('Speed selector',(tx+.253,ty-.129,1.012),.020,.015,graphite)
 group='disc'
 dx,dy=1.085,.045
@@ -340,23 +374,67 @@ metadata={
     'playerLED':point(dx+.203,dy-.188,.965)
 }
 
-def render(name,hidden,transparent):
+def isolate(hidden,transparent):
     for key,objects in layers.items():
         for ob in objects: ob.hide_render=key in hidden
     scene.render.film_transparent=transparent
+
+def render(name,hidden,transparent):
+    isolate(hidden,transparent)
     scene.render.filepath=str(OUT/(name+'.webp'))
     bpy.ops.render.render(write_still=True)
 
 # Projected sprite bounds are cropped at export. Their normalized frames also drive hit testing.
-def region(objects):
-    p=[point(*(ob.matrix_world @ Vector(corner))) for ob in objects for corner in ob.bound_box]
-    xs,ys=zip(*p)
+def corners(objects):
+    return [point(*(ob.matrix_world @ Vector(corner))) for ob in objects for corner in ob.bound_box]
+
+def region(objects,extra=()):
+    xs,ys=zip(*corners(objects),*extra)
     w,h=scene.render.resolution_x,scene.render.resolution_y
     x0=max(0,math.floor(min(xs)*w)-5); x1=min(w,math.ceil(max(xs)*w)+5)
     y0=max(0,math.floor(min(ys)*h)-5); y1=min(h,math.ceil(max(ys)*h)+5)
     scene.render.border_min_x=x0/w; scene.render.border_max_x=x1/w
     scene.render.border_min_y=1-y1/h; scene.render.border_max_y=1-y0/h
     return [x0/w,y0/h,(x1-x0)/w,(y1-y0)/h]
+
+# A common camera crop includes the complete cue arc. Each pose bakes the moving
+# shadow and the occlusion between the cartridge, bearing, rest and platter.
+phono_grid=6
+def phono_bounds():
+    swept=[]
+    for i in range(phono_grid**2):
+        cue_tonearm(i/(phono_grid**2-1))
+        swept.extend(corners(arm_parts))
+    cue_tonearm(0)
+    return swept
+
+def render_phono():
+    isolate(set(layers)-{'phono'},True)
+    width,height=scene.render.resolution_x,scene.render.resolution_y
+    scene.render.resolution_x,scene.render.resolution_y=width*2,height*2
+    scene.render.image_settings.file_format='PNG'
+    with tempfile.TemporaryDirectory() as directory:
+        scene.render.filepath=str(Path(directory)/'pose.png')
+        for i in range(phono_grid**2):
+            cue_tonearm(i/(phono_grid**2-1))
+            bpy.ops.render.render(write_still=True)
+            source=oiio.ImageInput.open(scene.render.filepath)
+            pixels=source.read_image(oiio.UINT8)
+            source.close()
+            h,w,channels=pixels.shape
+            if i==0:
+                atlas=np.empty((h*phono_grid,w*phono_grid,channels),dtype=np.uint8)
+            row,col=divmod(i,phono_grid)
+            atlas[row*h:(row+1)*h,col*w:(col+1)*w]=pixels
+    path=str(OUT/'phono.webp')
+    spec=oiio.ImageSpec(atlas.shape[1],atlas.shape[0],channels,oiio.UINT8)
+    spec.attribute('CompressionQuality',94)
+    output=oiio.ImageOutput.create(path)
+    if not (output.open(path,spec) and output.write_image(atlas) and output.close()):
+        raise RuntimeError(f'Could not write turntable poses: {output.geterror()}')
+    scene.render.image_settings.file_format='WEBP'
+    scene.render.resolution_x,scene.render.resolution_y=width,height
+    cue_tonearm(0)
 
 full_build = '--' not in sys.argv
 args = [] if full_build else sys.argv[sys.argv.index('--')+1:]
@@ -377,6 +455,12 @@ cam.data.ortho_scale /= 1.65
 scene.render.resolution_x, scene.render.resolution_y = 1600, 1000
 scene.render.use_border=True; scene.render.use_crop_to_border=True
 for part in ('television','phono','disc','tray','speakerLeft','speakerRight'):
+    if part=='phono':
+        metadata['phonoGrid']=phono_grid
+        metadata['phonoFrame']=region(layers[part],phono_bounds())
+        if part in requested:
+            render_phono()
+        continue
     metadata[part+'Frame']=region(layers[part])
     if part in requested:
         render(part,set(layers)-{part},True)

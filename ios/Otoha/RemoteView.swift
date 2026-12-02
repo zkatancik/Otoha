@@ -106,7 +106,6 @@ struct RemoteView: View {
   @Environment(\.scenePhase) private var scene
   @State private var panel: Panel?
   @State private var addingDevice = false
-  @State private var hingeOpen: Bool?
   @State private var page = 0
   @State private var layoutGeometry: FaceGeometry?
   @State private var revealVolume = false
@@ -141,12 +140,11 @@ struct RemoteView: View {
 
   var body: some View {
     NavigationStack {
-      AdSupportedLayout(access: purchase.access, enabled: canShowAds, hingeOpen: hingeOpen,
-                        offerResolved: visitOffer == .banner || visitOffer == .finished, invitation: visitBanner) { area in
+      AdSupportedLayout(access: purchase.access, enabled: canShowAds,
+                        offerResolved: visitOffer == .banner || visitOffer == .finished, invitation: visitBanner) { usesConsole in
         if let equipment, deviceID != nil {
-          // Route on the full safe viewport, before a banner takes its share of the height.
           Group {
-            if hingeOpen ?? ConsoleSplit.usesConsole(in: area) {
+            if usesConsole {
               ListeningConsole(device: equipment, editing: editing, open: { panel = $0 }) {
                 handset(equipment, alongsideScene: true)
               }
@@ -172,7 +170,6 @@ struct RemoteView: View {
         }
       }
     }
-    .trackRemoteHinge($hingeOpen)
     .preferredColorScheme(equipment == nil ? nil : .dark)
     .foregroundStyle(Palette.ink).tint(Palette.controlTint)
     .overlay(alignment: .top) {

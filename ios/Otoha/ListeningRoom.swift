@@ -36,6 +36,7 @@ private struct StagePlane: Decodable {
 
 private struct StageMap: Decodable {
   let interiorFrame, televisionFrame, phonoFrame, discFrame, trayFrame: StageRect
+  let phonoGrid: Int
   let speakerLeftFrame, speakerRightFrame: StageRect
   let speakerLeftCone, speakerRightCone: StagePlane
   let tv, vinyl, slot: StagePlane
@@ -47,7 +48,8 @@ private struct StageMap: Decodable {
 private struct StageArt {
   let map: StageMap
   let interior, upperEdge, lowerEdge, leftEdge, rightEdge: Image
-  let television, phono, disc, tray: Image
+  let television, disc, tray: Image
+  let phonoPoses: [Image]
 
   struct Monitor: Identifiable {
     let id: String
@@ -74,8 +76,17 @@ private struct StageArt {
           let leftWall = cg.cropping(to: CGRect(x: 0, y: 0, width: 1, height: cg.height)),
           let rightWall = cg.cropping(to: CGRect(x: cg.width-1, y: 0, width: 1, height: cg.height)),
           let television = image("television"),
-          let phono = image("phono"), let disc = image("disc"), let tray = image("tray"),
+          let atlas = bitmap("phono")?.cgImage, geometry.phonoGrid > 0,
+          atlas.width.isMultiple(of: geometry.phonoGrid), atlas.height.isMultiple(of: geometry.phonoGrid),
+          let disc = image("disc"), let tray = image("tray"),
           let left = image("speakerLeft"), let right = image("speakerRight") else { return nil }
+    let grid = geometry.phonoGrid
+    let w = atlas.width / grid, h = atlas.height / grid
+    phonoPoses = (0..<grid*grid).compactMap { index in
+      let tile = CGRect(x: index % grid * w, y: index / grid * h, width: w, height: h)
+      return atlas.cropping(to: tile).map { Image(decorative: $0, scale: 1) }
+    }
+    guard phonoPoses.count == grid*grid else { return nil }
     monitors = [
       Monitor(id: "Left", image: left, frame: geometry.speakerLeftFrame, cone: geometry.speakerLeftCone),
       Monitor(id: "Right", image: right, frame: geometry.speakerRightFrame, cone: geometry.speakerRightCone)
@@ -87,7 +98,6 @@ private struct StageArt {
     leftEdge = Image(decorative: leftWall, scale: 1)
     rightEdge = Image(decorative: rightWall, scale: 1)
     self.television = television
-    self.phono = phono
     self.disc = disc
     self.tray = tray
   }
@@ -145,15 +155,30 @@ private struct ShelfDevice {
   }
 }
 
-private struct PlatterClock {
-  var radians: Double = 0
+/// Accumulate playback time across pauses and trips to the background.
+private struct PlaybackClock {
+  var elapsed: Double = 0
   var started: Date?
-  func angle(at date: Date) -> Double {
-    radians + (started.map { max(0, date.timeIntervalSince($0)) * 2 * .pi * (33 + 1.0/3) / 60 } ?? 0)
+  func time(at date: Date) -> Double {
+    elapsed + (started.map { max(0, date.timeIntervalSince($0)) } ?? 0)
   }
   mutating func run(_ enabled: Bool, at date: Date) {
-    radians = angle(at: date).truncatingRemainder(dividingBy: 2 * .pi)
+    elapsed = time(at: date)
     started = enabled ? date : nil
+  }
+}
+
+private struct TurntableDeck: View, Animatable {
+  let poses: [Image]
+  var cue: Double
+  var animatableData: Double {
+    get { cue }
+    set { cue = newValue }
+  }
+
+  var body: some View {
+    let index = Int((min(1, max(0, cue)) * Double(poses.count - 1)).rounded())
+    poses[index].resizable().interpolation(.high)
   }
 }
 
@@ -167,14 +192,17 @@ struct ListeningRoom: View {
   let speakersAction: () -> Void
   @Environment(\.scenePhase) private var scene
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var platter = PlatterClock()
+  @State private var platter = PlaybackClock()
+  @State private var television = PlaybackClock()
   @State private var recent = false
 
   private var activeSource: RoomSource { RoomSource(receiver.sources.first { $0.id == receiver.lastSource }) }
   private var powered: Bool { receiver.online && !receiver.listening.standby }
   private var playing: Bool { powered && !receiver.listening.paused }
   private var sounding: Bool { playing && !receiver.listening.muted }
-  private var spinning: Bool { activeSource == .turntable && playing && !reduceMotion && scene == .active }
+  private var canAnimate: Bool { !reduceMotion && scene == .active }
+  private var spinning: Bool { activeSource == .turntable && playing && canAnimate }
+  private var broadcasting: Bool { activeSource == .television && playing && canAnimate }
   private var lastCue: Date { receiver.listening.commandChanged }
   private var blasterName: String? { receiver.device.handset?.blaster.label ?? receiver.emitterLabel }
   private func input(_ part: RoomSource) -> ReceiverInput? {
@@ -215,12 +243,21 @@ struct ListeningRoom: View {
             if let cutout { ctx.draw(cutout.image, in: camera.rect(cutout.frames.image)) }
             if let blaster { ctx.draw(blaster.image, in: camera.rect(blaster.frames.image)) }
             if input(.television) != nil { layer(art.television, rect: camera.rect(art.map.televisionFrame), in: ctx) }
-            if input(.turntable) != nil { layer(art.phono, rect: camera.rect(art.map.phonoFrame), in: ctx) }
             if input(.disc) != nil { layer(art.disc, rect: camera.rect(art.map.discFrame), in: ctx) }
             if speakers.enabled {
               for monitor in art.monitors { drawMonitor(monitor, camera: camera, in: ctx) }
             }
           }.accessibilityHidden(true)
+          if input(.turntable) != nil {
+            let deck = camera.rect(art.map.phonoFrame)
+            let onRecord = powered && activeSource == .turntable
+            TurntableDeck(poses: art.phonoPoses, cue: onRecord ? 1 : 0)
+              .id(canAnimate)
+              .animation(canAnimate ? .linear(duration: 1.4) : nil, value: onRecord)
+              .frame(width: deck.width, height: deck.height)
+              .shadow(color: .black.opacity(0.21), radius: min(3, deck.width*0.018), x: 1, y: 2)
+              .position(x: deck.midX, y: deck.midY).accessibilityHidden(true).allowsHitTesting(false)
+          }
           if cutout == nil {
             nameplate(equipmentName, symbol: "hifispeaker", in: product)
           }
@@ -228,7 +265,7 @@ struct ListeningRoom: View {
             nameplate(blasterName, symbol: "dot.radiowaves.left.and.right", in: emitter)
           }
           TimelineView(.animation(minimumInterval: 1/30.0,
-                                  paused: scene != .active || reduceMotion || (!sounding && !spinning && !(activeSource == .television && playing) && !recent))) { tick in
+                                  paused: !canAnimate || (!sounding && !spinning && !broadcasting && !recent))) { tick in
             Canvas { ctx, _ in
               let date = tick.date
               let activity = receiver.listening
@@ -250,12 +287,12 @@ struct ListeningRoom: View {
               if powered && activeSource == .television {
                 var screen = ctx
                 screen.concatenate(camera.transform(art.map.tv))
-                broadcast(in: screen, phase: playing ? phase : 0, track: activity.track)
+                broadcast(in: screen, phase: television.time(at: date), track: activity.track)
               }
               if powered && activeSource == .turntable {
                 var face = ctx
                 face.concatenate(camera.transform(art.map.vinyl))
-                vinyl(in: face, angle: platter.angle(at: date))
+                vinyl(in: face, angle: platter.time(at: date) * 2 * .pi * (33 + 1.0/3) / 60)
               }
               if powered && activeSource == .disc {
                 let age = max(0, date.timeIntervalSince(activity.inputChanged))
@@ -301,6 +338,7 @@ struct ListeningRoom: View {
       }
     }
     .onChange(of: spinning, initial: true) { _, value in platter.run(value, at: .now) }
+    .onChange(of: broadcasting, initial: true) { _, value in television.run(value, at: .now) }
     .task(id: lastCue) {
       let remaining = 1.55 - Date.now.timeIntervalSince(lastCue)
       recent = remaining > 0
@@ -388,22 +426,48 @@ private extension ListeningRoom {
     ctx.clip(to: screen)
     let peach = Color(red: 0.98, green: 0.65, blue: 0.43)
     let dusk = Color(red: 0.25, green: 0.36, blue: 0.47)
-    ctx.fill(screen, with: .linearGradient(Gradient(colors: [dusk, peach]), startPoint: .zero, endPoint: CGPoint(x: 0.35,y: 1)))
-    let sunX = 0.66 + 0.035*sin(phase*0.23) - Double(track%3)*0.07
-    ctx.fill(Path(ellipseIn: CGRect(x: sunX,y: 0.20,width: 0.12,height: 0.21)), with: .color(.init(red: 1,green: 0.88,blue: 0.63)))
+    ctx.fill(screen, with: .linearGradient(Gradient(colors: [dusk, peach]), startPoint: .zero, endPoint: CGPoint(x: 0.12,y: 0.78)))
+    let time = phase + Double(track) * 3.7
+    let sunX = 0.63 + 0.10*sin(time*0.09)
+    ctx.fill(Path(ellipseIn: CGRect(x: sunX,y: 0.22,width: 0.115,height: 0.204)), with: .color(.init(red: 1,green: 0.88,blue: 0.63)))
+    for i in 0..<4 {
+      let x = 1.13 - (time * 0.026 + Double(i)*0.39 + 0.3).truncatingRemainder(dividingBy: 1.56)
+      let y = [0.18, 0.32, 0.12, 0.26][i]
+      var cloud = Path()
+      cloud.move(to: CGPoint(x: x,y: y))
+      cloud.addQuadCurve(to: CGPoint(x: x+0.20,y: y-0.012), control: CGPoint(x: x+0.13,y: y-0.045))
+      cloud.addQuadCurve(to: CGPoint(x: x,y: y), control: CGPoint(x: x+0.08,y: y+0.021))
+      ctx.fill(cloud, with: .color(.white.opacity(0.37)))
+    }
+    // The horizon drifts slowly while nearby terrain crosses the frame.
     for (index, color) in [Color(red: 0.37,green: 0.43,blue: 0.48), Color(red: 0.20,green: 0.34,blue: 0.35),
                             Color(red: 0.12,green: 0.22,blue: 0.25)].enumerated() {
+      let depth = Double(index)
+      let offset = time * [0.018, 0.048, 0.105][index]
       var ridge = Path()
-      ridge.move(to: CGPoint(x: -0.05,y: 1.02))
-      for i in 0...48 {
-        let x = Double(i)/45 - 0.025
-        let y = 0.57 + Double(index)*0.13 + 0.07*sin(x*6 + Double(index)*2 + sin(phase*0.12)*0.24)
-                 + 0.045*sin(x*11 + Double(index))
+      ridge.move(to: CGPoint(x: 0,y: 1))
+      for i in 0...56 {
+        let x = Double(i)/56
+        let land = x + offset
+        let y = 0.57 + depth*0.146 + 0.076*sin(land*5 + depth*2)
+                + 0.037*sin(land*13 + depth) + 0.014*cos(land*24)
         ridge.addLine(to: CGPoint(x: x,y: y))
       }
-      ridge.addLine(to: CGPoint(x: 1.04,y: 1.02)); ridge.closeSubpath()
+      ridge.addLine(to: CGPoint(x: 1,y: 1))
+      ridge.closeSubpath()
       ctx.fill(ridge, with: .color(color))
     }
+    let flockX = (time*0.095 + 0.26).truncatingRemainder(dividingBy: 1.48) - 0.19
+    var birds = Path()
+    for i in 0..<3 {
+      let x = flockX - Double(i)*0.044
+      let y = 0.29 + Double(i%2)*0.048 + 0.032*sin(time*0.65 + Double(i)*0.3)
+      let wing = 0.014 + 0.014*sin(time*4.8 - Double(i))
+      birds.move(to: CGPoint(x: x-0.014,y: y-wing))
+      birds.addQuadCurve(to: CGPoint(x: x,y: y), control: CGPoint(x: x-0.005,y: y-wing))
+      birds.addQuadCurve(to: CGPoint(x: x+0.014,y: y-wing), control: CGPoint(x: x+0.005,y: y-wing))
+    }
+    ctx.stroke(birds, with: .color(dusk), style: StrokeStyle(lineWidth: 0.006, lineCap: .round))
   }
 
   func vinyl(in context: GraphicsContext, angle: Double) {
@@ -412,8 +476,9 @@ private extension ListeningRoom {
     for flip in [1.0, -1.0] {
       var light = Path()
       light.move(to: CGPoint(x: flip*0.34,y: 0))
-      light.addLine(to: CGPoint(x: flip*0.95,y: 0))
-      light.addQuadCurve(to: CGPoint(x: flip*0.91,y: flip*0.22), control: CGPoint(x: flip*0.96,y: flip*0.12))
+      // Keep the glint inside the lead-in groove occupied by the stylus.
+      light.addLine(to: CGPoint(x: flip*0.70,y: 0))
+      light.addQuadCurve(to: CGPoint(x: flip*0.67,y: flip*0.16), control: CGPoint(x: flip*0.71,y: flip*0.09))
       light.closeSubpath()
       ctx.fill(light, with: .color(.white.opacity(0.15)))
     }

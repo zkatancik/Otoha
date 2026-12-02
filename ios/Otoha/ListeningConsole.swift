@@ -11,7 +11,12 @@ enum ConsoleSplit {
       let rect = CGRect(x: f.minX - m.leading, y: f.minY - m.top,
                         width: f.width + m.leading + m.trailing, height: f.height + m.top + m.bottom)
         .intersection(CGRect(origin: .zero, size: area.size))
-      if !rect.isNull { return rect }
+      guard !rect.isEmpty else { return nil }
+      // A division at the window's outer edge leaves only one pane.
+      let separatesPanes = f.width > f.height
+        ? rect.minY > 0 && rect.maxY < area.size.height
+        : rect.minX > 0 && rect.maxX < area.size.width
+      if separatesPanes { return rect }
     }
     return nil
   }
@@ -30,21 +35,6 @@ enum ConsoleSplit {
       else { self = .sideBySide(fold.minX, gap: fold.width) }
     } else {
       self = .sideBySide((area.size.width - 8) * 0.52, gap: 8)
-    }
-  }
-}
-
-extension View {
-  @ViewBuilder func trackRemoteHinge(_ open: Binding<Bool?>) -> some View {
-    if #available(iOS 27.1, *) {
-      onHingeChange { _, context in
-        let status = context.hinge?.status
-        if status == .fullyOpen || status == .partiallyOpen { open.wrappedValue = true }
-        else if status == .closed { open.wrappedValue = false }
-        else { open.wrappedValue = nil }
-      }
-    } else {
-      self
     }
   }
 }

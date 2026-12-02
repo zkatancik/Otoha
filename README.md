@@ -85,3 +85,11 @@ For larger networks, receivers that only send multicast announcements, and Globa
 See [production diagnostics and patch releases](docs/production-diagnostics.md) for error reporting, incident investigation and App Store updates.
 
 See [receiver protocol notes](docs/receiver.md) for handset framing and known device behavior.
+
+## License
+
+Otoha’s original source code, including its build scripts and tests, is source-available under the [PolyForm Perimeter License 1.0.0](LICENSE). You can build the app for your own stereo, modify it and share fixes under the license. Providing a competing product based on this code requires separate permission. That includes publishing a substitute remote app, whether paid, ad-supported or free.
+
+Otoha reserves rights in its original visual assets, including the app icon, illustrations, 3D models, screenshots and promotional videos. Reuse of those assets requires separate permission unless otherwise permitted by law. The code license grants no trademark rights in the Otoha name or logo.
+
+Third-party materials retain their own licenses. Bundled notices include those for [Instrument Sans](ios/Otoha/Fonts/InstrumentSans-LICENSE.txt), [Barlow Semi Condensed](ios/Otoha/Fonts/BarlowSemiCondensed-LICENSE.txt), [Three.js](ios/Otoha/ModelViewer/Three-LICENSE.txt) and [Draco](ios/Otoha/ModelViewer/Draco-LICENSE.txt).

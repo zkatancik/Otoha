@@ -340,9 +340,9 @@ struct ReceiverSheet: View {
         }.padding(.horizontal, 12).padding(.vertical, 5)
           .background(Palette.card, in: RoundedRectangle(cornerRadius: 14))
       }
-      if !usesSideToolbar {
-        SetupAction(title: "Add device", symbol: "plus") { addingDevice = true }
-      }
+      SetupAction(title: remote.savedDevices.isEmpty ? "Add a device" : "Add another device", symbol: "plus") {
+        addingDevice = true
+      }.accessibilityIdentifier("settings-add-device")
     }
     NavigationLink {
       AdSettings()

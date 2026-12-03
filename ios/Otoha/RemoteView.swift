@@ -169,7 +169,7 @@ struct RemoteView: View {
             }
           }.foregroundStyle(Palette.faceInk).tint(Palette.accentInk)
         } else if remote.savedDevices.isEmpty {
-          SetupWelcome { panel = .addDevice }
+          SetupWelcome(search: { panel = .addDevice }, settings: { panel = .connection })
         } else {
           DeviceSelectionView(settings: { panel = .connection })
         }

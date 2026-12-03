@@ -85,6 +85,7 @@ struct PreparationRow: View {
 
 struct SetupWelcome: View {
   let search: () -> Void
+  let settings: () -> Void
   @EnvironmentObject private var remote: Remote
   @Environment(\.sideToolbarEdge) private var sideToolbarEdge
   @State private var teachingHandset = false
@@ -190,6 +191,7 @@ struct SetupWelcome: View {
 
   private var setupOptions: some View {
     Menu {
+      Button("Settings", systemImage: "gearshape", action: settings)
       if sideToolbarEdge != nil {
         Button("Copy my remote’s buttons", systemImage: "wave.3.right") { teachingHandset = true }
       }

@@ -452,33 +452,31 @@ struct Receiver {
     try accept(linked)
   }
 
-  func locateDevices(at address: String? = nil) async throws -> [ReceiverDevice] {
+  func locateDevices(at address: String? = nil,
+                     waitForAccess: () async throws -> Void = LocalNetworkAccess.waitForDecision) async throws -> [ReceiverDevice] {
     guard !busy, volumeStep == nil else { throw RemoteError("Finish the current action and search again.") }
     busy = true
     operation += 1
-    let version = epoch
+    let searchOperation = operation
     defer { busy = false }
     found = []
-    let firstSetupSearch = address == nil && savedDevices.isEmpty && !hasStartedSetupDiscovery
-    if firstSetupSearch { hasStartedSetupDiscovery = true }
+    try await waitForAccess()
+    try Task.checkCancellation()
+    guard operation == searchOperation else { throw CancellationError() }
+    let version = epoch
+    let firstScan = address == nil && savedDevices.isEmpty && !hasStartedSetupDiscovery
+    if firstScan { hasStartedSetupDiscovery = true }
     do {
       let devices = try await scanDevices(on: version, address: address)
-      if !firstSetupSearch || !devices.isEmpty { return devices }
+      if !firstScan || !devices.isEmpty { return devices }
     } catch is CancellationError {
       throw CancellationError()
     } catch {
       try Task.checkCancellation()
-      guard epoch.operation == version.operation, firstSetupSearch || epoch.path != version.path else { throw error }
+      guard operation == searchOperation, firstScan || epoch.path != version.path else { throw error }
     }
-    #if canImport(UIKit)
-    // The first LAN requests can fail while the user is still reading the permission alert.
-    if firstSetupSearch, UIApplication.shared.applicationState == .inactive {
-      for await _ in NotificationCenter.default.notifications(named: UIApplication.didBecomeActiveNotification) { break }
-    }
-    #endif
-    // Retry once on the current path. scanDevices also checks for cancellation or a superseded operation.
-    let retry = ConnectionEpoch(operation: version.operation, path: epoch.path)
-    return try await scanDevices(on: retry, address: address)
+    // Some receivers miss the first request. Give them one more pass on the current route.
+    return try await scanDevices(on: epoch, address: address)
   }
 
   private func scanDevices(on version: ConnectionEpoch, address: String?) async throws -> [ReceiverDevice] {

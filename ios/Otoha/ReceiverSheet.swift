@@ -379,10 +379,16 @@ private struct AddDeviceView: View {
   @EnvironmentObject private var remote: Remote
   @Environment(\.dismiss) private var dismiss
   @Environment(\.sideToolbarEdge) private var sideToolbarEdge
-  @State private var hasSearched = false
+  @Environment(\.scenePhase) private var scene
+  private enum SearchPhase { case checkingAccess, searching, results, denied }
+  @State private var phase = SearchPhase.checkingAccess
+  @State private var searchTask: Task<Void, Never>?
+  @State private var searchAddress: String?
+  @State private var resumeSearch = false
+  @State private var openedSettings = false
   @State private var teachingHandset = false
   @State private var savedNewHandset = false
-  @State private var findingReceiver = false
+  private var findingReceiver: Bool { phase == .checkingAccess || phase == .searching }
   @State private var address = ""
   @State private var receiverMessage = ""
   @State private var devices: [ReceiverDevice] = []
@@ -404,17 +410,24 @@ private struct AddDeviceView: View {
           Button("Back", systemImage: "chevron.backward") { dismiss() }.disabled(working)
         }
       }
-      if sideToolbarEdge != nil {
-        ToolbarItem(placement: .topBarTrailing) {
-          Button("Search again", systemImage: "arrow.clockwise") { Task { await locate() } }
-            .disabled(findingReceiver || working || remote.busy)
-        }
-      }
     }
-    .animateChange(of: findingReceiver)
+    .animateChange(of: phase)
     .animateChange(of: selectedDeviceID)
     .animateChange(of: receiverMessage)
-    .task { await locate() }
+    .onAppear { startSearch() }
+    .onDisappear { searchTask?.cancel() }
+    .onChange(of: scene) { _, next in
+      if next == .background {
+        resumeSearch = phase == .denied || findingReceiver
+        searchTask?.cancel()
+      } else if next == .active, resumeSearch {
+        resumeSearch = false
+        startSearch(at: searchAddress)
+      }
+    }
+    .onChange(of: phase == .denied && scene == .active) { _, deniedWhileActive in
+      if deniedWhileActive && !openedSettings { openSettings() }
+    }
     .interactiveDismissDisabled(working)
     .sensoryFeedback(.selection, trigger: selectedDeviceID) { _, selected in selected != nil }
     .sheet(isPresented: $teachingHandset, onDismiss: {
@@ -429,17 +442,25 @@ private struct AddDeviceView: View {
 
   @ViewBuilder private var searchResults: some View {
     if remote.savedDevices.isEmpty { SetupProgress(step: 1) }
-    SetupTitle(title: "Find your stereo.", detail: findingReceiver
-               ? "Allow Local Network access if your iPhone asks."
-               : "Your stereo and iPhone need to share a home network.")
-    if devices.isEmpty { NetworkDiagram(searching: findingReceiver) }
+    SetupTitle(title: "Find your stereo.", detail: "Turn on your stereo and connect it to the same home network as your iPhone.")
+    if devices.isEmpty { NetworkDiagram(searching: phase == .searching) }
     if findingReceiver {
       HStack(spacing: 14) {
         ProgressView().tint(Palette.controlTint)
-        Text("Searching your Wi-Fi…").font(.headline)
+        Text(phase == .checkingAccess ? "Tap Allow if iPhone asks for Local Network access." : "Searching your Wi-Fi…")
+          .font(.headline)
       }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
+    } else if phase == .denied {
+      VStack(alignment: .leading, spacing: 8) {
+        Label("Local Network access is off", systemImage: "wifi.slash").font(.headline)
+        Text("In Settings, turn on Local Network for Otoha Remote. Return here to find your stereo.")
+          .font(.subheadline)
+        Button("Open Otoha Remote settings", systemImage: "gearshape", action: openSettings)
+          .font(.subheadline.bold()).frame(minHeight: 44)
+      }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: 14))
     } else if !devices.isEmpty {
-      InstrumentLabel("On your network")
+      Text("Tap your stereo to connect.").font(.headline)
       ForEach(devices) { device in
         let selected = selectedDeviceID == device.id
         Button {
@@ -459,35 +480,21 @@ private struct AddDeviceView: View {
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
           .disabled(working || remote.busy)
       }
-    } else if hasSearched && receiverMessage.isEmpty {
-      VStack(alignment: .leading, spacing: 12) {
+    } else if receiverMessage.isEmpty {
+      VStack(alignment: .leading, spacing: 6) {
         Label("No stereos found", systemImage: "wifi.exclamationmark").font(.headline)
-        Text(
-          "Check that the stereo is on. In iPhone Settings, allow Otoha Remote under Privacy & Security → Local Network."
-        )
-        .font(.subheadline)
-        if let url = URL(string: UIApplication.openSettingsURLString) {
-          Link("Open Otoha Remote settings", destination: url).font(.subheadline.bold()).frame(
-            minHeight: 44)
-        }
-      }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: 14))
+        Text("Check the stereo’s Wi-Fi or Ethernet connection, then search again.")
+          .font(.subheadline)
+      }
     }
     if !receiverMessage.isEmpty {
       Label(receiverMessage, systemImage: "exclamationmark.circle").font(.subheadline).contentTransition(.opacity)
         .accessibilityIdentifier("connectionError")
     }
     if !findingReceiver {
-      if sideToolbarEdge == nil && devices.isEmpty {
-        SetupAction(
-          title: hasSearched ? "Search again" : "Search for devices", symbol: "arrow.clockwise"
-        ) {
-          Task { await locate() }
-        }.disabled(working || remote.busy)
-      } else if sideToolbarEdge == nil {
-        Button("Search again", systemImage: "arrow.clockwise") { Task { await locate() } }
-          .frame(minHeight: 44).disabled(working || remote.busy)
-      }
+      SetupAction(title: "Search for my stereo again", symbol: "arrow.clockwise") {
+        startSearch()
+      }.disabled(working || remote.busy)
       Button("Copy my remote’s buttons", systemImage: "wave.3.right") { teachingHandset = true }
         .frame(minHeight: 44).disabled(working || remote.busy)
       NavigationLink("Supported devices") { CompatibilityView() }
@@ -495,7 +502,7 @@ private struct AddDeviceView: View {
         HStack {
           TextField("Stereo address (e.g. 192.168.1.20)", text: $address)
             .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-          Button("Find") { Task { await locate(at: address) } }
+          Button("Find") { startSearch(at: address) }
             .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
         }.frame(minHeight: 44)
       }.disabled(working || remote.busy)
@@ -519,16 +526,38 @@ private struct AddDeviceView: View {
     }
   }
 
-  private func locate(at address: String? = nil) async {
-    guard !findingReceiver, !working else { return }
-    hasSearched = true
-    findingReceiver = true
+  private func openSettings() {
+    guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+    openedSettings = true
+    UIApplication.shared.open(url, options: [:]) { opened in
+      if !opened { receiverMessage = "Open Settings → Privacy & Security → Local Network and turn on Otoha Remote." }
+    }
+  }
+
+  private func startSearch(at address: String? = nil) {
+    guard !working else { return }
+    searchAddress = address
+    let previous = searchTask
+    previous?.cancel()
+    searchTask = Task {
+      await previous?.value
+      guard !Task.isCancelled else { return }
+      await locate(at: address)
+    }
+  }
+
+  private func locate(at address: String?) async {
+    phase = .checkingAccess
     devices = []
     selectedDeviceID = nil
     receiverMessage = ""
-    defer { findingReceiver = false }
     do {
-      let found = try await remote.locateDevices(at: address)
+      let found = try await remote.locateDevices(at: address) {
+        try await LocalNetworkAccess.waitForDecision()
+        try Task.checkCancellation()
+        phase = .searching
+      }
+      phase = .results
       let saved = Set(remote.savedDevices.map(\.id))
       devices = found.filter { !saved.contains($0.id) }
       if devices.isEmpty, !found.isEmpty { receiverMessage = "All stereos found are already saved." }
@@ -536,7 +565,12 @@ private struct AddDeviceView: View {
         let summary = !receiverMessage.isEmpty ? receiverMessage : devices.isEmpty ? "No stereos found." : "Choose a stereo from the results."
         UIAccessibility.post(notification: .announcement, argument: summary)
       }
-    } catch is CancellationError { return } catch {
+    } catch is CancellationError { return } catch is LocalNetworkAccess.Denied {
+      guard !Task.isCancelled else { return }
+      phase = .denied
+    } catch {
+      guard !Task.isCancelled else { return }
+      phase = .results
       Diagnostics.report(error, during: .discovery)
       receiverMessage = RemoteError.forListener(error).message
     }

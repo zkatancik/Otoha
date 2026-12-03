@@ -1,5 +1,7 @@
 import Darwin
 import Foundation
+import Network
+import dnssd
 
 func dotted(_ value: in_addr) -> String {
   var ip = value
@@ -171,6 +173,59 @@ final class LocalSocket {
 func localNetworkTask<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
   let task = Task.detached(operation: work)
   return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+}
+
+enum LocalNetworkAccess {
+  struct Denied: Error {}
+
+  static func waitForDecision() async throws {
+    #if os(iOS)
+    try Task.checkCancellation()
+    guard !HomeInterface.all.isEmpty else {
+      throw RemoteError("Join the same home Wi-Fi as your stereo and search again.")
+    }
+    // A browser can be ready before iOS has answered the privacy request. Seeing
+    // our own temporary service proves browsing works, even on an empty network.
+    let type = "_otoha-setup._tcp"
+    let name = UUID().uuidString
+    let listener = try NWListener(using: .tcp)
+    listener.service = NWListener.Service(name: name, type: type)
+    listener.newConnectionHandler = { $0.cancel() }
+    let browser = NWBrowser(for: .bonjour(type: type, domain: "local."), using: .tcp)
+    let (decision, result) = AsyncThrowingStream<Void, Error>.makeStream()
+    @Sendable func finish(with error: NWError) {
+      if case .dns(let code) = error, code == kDNSServiceErr_PolicyDenied {
+        result.finish(throwing: Denied())
+      } else {
+        result.finish(throwing: RemoteError("Check your home Wi-Fi connection and search again."))
+      }
+    }
+    browser.stateUpdateHandler = { state in
+      switch state {
+      case .waiting(let error), .failed(let error): finish(with: error)
+      default: break
+      }
+    }
+    listener.stateUpdateHandler = { state in
+      if case .failed(let error) = state { finish(with: error) }
+    }
+    browser.browseResultsChangedHandler = { entries, _ in
+      if entries.contains(where: {
+        if case .service(let serviceName, _, _, _) = $0.endpoint { return serviceName == name }
+        return false
+      }) { result.finish() }
+    }
+    let queue = DispatchQueue(label: "otoha.setup-access")
+    defer {
+      browser.cancel()
+      listener.cancel()
+    }
+    browser.start(queue: queue)
+    listener.start(queue: queue)
+    for try await _ in decision {}
+    try Task.checkCancellation()
+    #endif
+  }
 }
 
 enum LocalDiscovery {

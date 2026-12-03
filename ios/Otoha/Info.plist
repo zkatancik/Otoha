@@ -120,6 +120,7 @@
 	</dict>
 	<key>NSBonjourServices</key>
 	<array>
+		<string>_otoha-setup._tcp</string>
 		<string>_musc._tcp</string>
 		<string>_musp._tcp</string>
 		<string>_soundtouch._tcp</string>

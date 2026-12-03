@@ -5,6 +5,47 @@ import Foundation
   let defaults = UserDefaults(suiteName: suite)!
   defer { defaults.removePersistentDomain(forName: suite) }
   let device = try await ReceiverNetwork.describe(url)
+  // Hold the privacy decision independently of the discovery window.
+  let (pending, decision) = AsyncStream<Void>.makeStream()
+  var searchesBeforeLink = 0
+  let setup = Remote(defaults: defaults, discover: { searchesBeforeLink += 1; return [device] })
+  func waitForSetup() async {
+    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+    while !setup.busy {
+      precondition(ContinuousClock.now < deadline, "Setup finished before the Local Network decision")
+      await Task.yield()
+    }
+  }
+  let firstSearch = Task {
+    try await setup.locateDevices {
+      for await _ in pending {}
+    }
+  }
+  await waitForSetup()
+  setup.networkPathChanged()
+  precondition(searchesBeforeLink == 0, "Setup scanned while Local Network access was pending")
+  decision.finish()
+  let found = try await firstSearch.value
+  precondition(found == [device] && searchesBeforeLink == 1)
+
+  do {
+    _ = try await setup.locateDevices { throw LocalNetworkAccess.Denied() }
+    preconditionFailure("Denial must reach the connection screen")
+  } catch is LocalNetworkAccess.Denied {}
+  precondition(!setup.busy && searchesBeforeLink == 1)
+  let (unanswered, _) = AsyncStream<Void>.makeStream()
+  let cancelled = Task { try await setup.locateDevices { for await _ in unanswered {} } }
+  await waitForSetup()
+  cancelled.cancel()
+  do {
+    _ = try await cancelled.value
+    preconditionFailure("A cancelled permission check started a scan")
+  } catch is CancellationError {}
+  precondition(!setup.busy && searchesBeforeLink == 1)
+  let retried = try await setup.locateDevices {}
+  precondition(retried == [device] && searchesBeforeLink == 2)
+  print("Pending, allowed, denied, cancelled and retried setup searches passed.")
+
   defaults.set(try JSONEncoder().encode([device]), forKey: Remote.devicesKey)
   var searches = 0
   let remote = Remote(defaults: defaults, discover: { searches += 1; return [] })

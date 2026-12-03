@@ -200,6 +200,7 @@ struct Receiver {
   private var needsIdentityCheck = false
   private var nextPoll: ContinuousClock.Instant = .now
   private static let resumeWindow: Duration = .seconds(15 * 60)
+  private static let offlinePollInterval: Duration = .seconds(2)
   private var nextRediscovery = ContinuousClock.Instant.now
   private var hasStartedSetupDiscovery = false
   private var found: [ReceiverDevice] = []
@@ -525,8 +526,8 @@ struct Receiver {
       await refresh()
       guard !Task.isCancelled else { return }
       if networkRevision != revision { continue }
-      let interval = receiver?.online == true ? (receiver?.device.profile == "bluos" ? 30 : 5) : 2
-      nextPoll = .now.advanced(by: .seconds(interval))
+      let interval = receiver?.online == true ? .seconds(receiver?.device.profile == "bluos" ? 30 : 5) : Self.offlinePollInterval
+      nextPoll = .now.advanced(by: interval)
     }
   }
 
@@ -551,7 +552,8 @@ struct Receiver {
     }
     let target = state.online && !needsIdentityCheck ? state.device : await identify(state.device, throttleDiscovery: !state.online)
     guard version == epoch, !Task.isCancelled else { return }
-    let retry = state.online && state.lastPowerRequest != .standby
+    let checkingPowerOnOpen = state.connection == .connecting && state.device.usesReachabilityForPower
+    let retry = (state.online || checkingPowerOnOpen) && state.lastPowerRequest != .standby
     if let target, await probe(target, retry: retry, version: version) {
       guard version == epoch, !Task.isCancelled else { return }
       if !state.online || target != state.device { try? accept(target) }
@@ -586,7 +588,24 @@ struct Receiver {
     guard epoch == version, !Task.isCancelled else { return nil }
     // Check the saved address on every refresh. Only a search across the LAN needs a cooldown.
     if throttleDiscovery, ContinuousClock.now < nextRediscovery { return nil }
-    let match = try? await discover().first { $0.id == saved.id && $0.model == saved.model && $0.profile == saved.profile }
+    let match = await withTaskGroup(of: ReceiverDevice?.self) { group in
+      group.addTask { @MainActor in
+        try? await self.discover().first { $0.id == saved.id && $0.model == saved.model && $0.profile == saved.profile }
+      }
+      // Wi-Fi can recover after the first check, while discovery is still searching other hosts.
+      if saved.descriptionURL != nil {
+        group.addTask { @MainActor in
+          while true {
+            do { try await Task.sleep(for: Self.offlinePollInterval) } catch { return nil }
+            guard self.epoch == version else { return nil }
+            if let device = await ReceiverNetwork.identifyAtSavedAddress(saved) { return device }
+          }
+        }
+      }
+      let first = await group.next()
+      group.cancelAll()
+      return first ?? nil
+    }
     guard epoch == version, !Task.isCancelled else { return nil }
     nextRediscovery = .now.advanced(by: .seconds(30))
     return match

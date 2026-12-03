@@ -43,7 +43,9 @@ class Descriptor(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             return
         state = self.server.power_state.read_text()
-        if state == "off":
+        if state == "miss-description":
+            self.server.power_state.write_text("on")
+        if state in ("off", "miss-description"):
             self.send_error(503)
             return
         body = b"<root><device><manufacturer>Harman Kardon</manufacturer><modelName>HK 3770</modelName><friendlyName>Test &amp; Stereo</friendlyName><UDN>uuid:otoha-test</UDN></device></root>"

@@ -64,6 +64,32 @@ import Foundation
   precondition(drops == 0, "Lost ready controls on \(drops) of 100 short background/foreground cycles")
 
   func setState(_ value: String) throws { try Data(value.utf8).write(to: power, options: .atomic) }
+
+  // The saved address starts answering again while the wider network search is still running.
+  try setState("miss-description")
+  var searchesOnOpen = 0
+  let delayedSearch = Remote(defaults: defaults, discover: {
+    searchesOnOpen += 1
+    try await Task.sleep(for: .seconds(30))
+    return []
+  })
+  delayedSearch.becameActive()
+  let reconnect = Task { await delayedSearch.pollWhileActive() }
+  let deadlineOnOpen = ContinuousClock.now.advanced(by: .seconds(6))
+  while delayedSearch.receiver?.online != true, ContinuousClock.now < deadlineOnOpen {
+    try await Task.sleep(for: .milliseconds(25))
+  }
+  reconnect.cancel()
+  await reconnect.value
+  precondition(searchesOnOpen == 1 && delayedSearch.receiver?.online == true,
+               "A pending search kept an awake saved stereo disconnected")
+
+  let missedHeartbeat = Remote(defaults: defaults, discover: { [] })
+  missedHeartbeat.becameActive()
+  try setState("miss-once")
+  await missedHeartbeat.refresh()
+  precondition(missedHeartbeat.receiver?.online == true, "One lost startup heartbeat offered Power On for an awake stereo")
+
   for resume in [false, true] {
     if resume {
       remote.enteredBackground()

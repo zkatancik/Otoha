@@ -54,7 +54,7 @@ struct AdSettings: View {
             .foregroundStyle(Palette.apricot)
         case .free:
           if presentation == .weekly {
-            Text("Remove banner ads from your remote with a one-time purchase.")
+            Text("Remove ads from Otoha with a one-time purchase.")
               .foregroundStyle(Palette.faceSecondary)
             purchaseButton
               .buttonStyle(.plain)

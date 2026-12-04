@@ -1,12 +1,19 @@
-App Launch · Otoha Remote · iPhone · English (U.S.)
+Made for iPhone Duo | A stereo remote for the coffee table
 
-A stereo remote for the coffee table, made for iPhone Duo
+Otoha turns your iPhone into a customizable remote for the stereo you already own.
+On iPhone Duo, the volume rocker and favorite inputs you arranged on the cover stay familiar when you unfold the phone.
+The inner display has room to put that remote beside an illustrated listening room.
+Switch your receiver to Phono and the record starts spinning.
+Switch it to TV and the screen lights up.
+Prop Duo on the coffee table and the scene sits above the fold, with the controls within reach below it.
 
-Otoha gives the stereo you already own a remote you can arrange yourself. On the outer display of iPhone Duo, adjust the volume or switch to a favorite input with one hand. Unfold the phone and the controls spread across the inner display. Prop it on the coffee table in tabletop pose and the remote arranges its controls around the fold.
+For the App Store editorial team
 
-For the editorial team
+Please consider Otoha Remote for Made for iPhone Duo.
+The three Duo screenshots follow the same Harman Kardon HK 3770 from the cover to the open and tabletop positions.
+The clips show the room responding to input changes and the remote working on the cover.
+The layout and source-responsive room shipped in version 2.10.
+Version 2.10.1 brings the lifetime ad-free option directly to the free remote.
 
-The same Harman Kardon HK 3770 appears in the Duo product-page screenshots so readers can follow one remote across displays. Otoha controls compatible stereos over home Wi-Fi. The in-app directory lets people look up their exact model and see which controls it supports.
-
-Product information: https://otoharemote.com
-Expected publication window: To be supplied before submission.
+Product and video clips: https://otoharemote.com/#preview
+Device directory: https://otoharemote.com/devices

@@ -108,8 +108,9 @@ struct RemoteView: View {
   @State private var showingAdChoiceSheet = false
   @State private var showingWeeklyReminder = false
   private var showingAdChoice: Bool { showingAdChoiceSheet || showingWeeklyReminder }
-  private enum VisitOffer { case checking, ready, banner, finished }
-  @State private var visitOffer = VisitOffer.checking
+  @State private var consideredOffer = false
+  @State private var rootVisible = false
+  @State private var checkingAppOpen = false
   @State private var usedVolumeShortcut = false
   @ObservedObject private var volumeNavigation = VolumeNavigation.shared
   @Environment(\.horizontalSizeClass) private var widthClass
@@ -136,44 +137,54 @@ struct RemoteView: View {
   private var equipment: Receiver? { remote.receiver }
   private var online: Bool { remote.receiver?.online == true }
   private var canControl: Bool { online && !remote.busy }
-  private var shouldCheckPurchases: Bool {
-    scene == .active && (finishedFirstLayout == true || panel == .connection)
+  private var canShowFooter: Bool {
+    !editing && panel == nil && !showingAdChoice && !pendingAdChoice && !remote.hasPendingInfraredOffer
   }
-  private var canShowAds: Bool {
-    equipment != nil && finishedFirstLayout == true && !pendingAdChoice && !showingAdChoice && !editing
-      && !remote.hasPendingInfraredOffer && panel != .connection
+
+  private var weeklyOfferDue: Bool {
+    lastAdFreeOfferAt > 0 && Date.now.timeIntervalSince1970 - lastAdFreeOfferAt >= 7 * 86400
   }
-  private var visitBanner: AdFreeInvitation? {
-    guard visitOffer == .banner, panel == nil, !usedVolumeShortcut, !volumeNavigation.requested else { return nil }
-    return AdFreeInvitation(open: presentAdChoice, dismiss: {
-      if visitOffer == .banner { visitOffer = .finished }
-    })
+
+  private var normalRemoteVisit: Bool {
+    rootVisible && equipment != nil && finishedFirstLayout == true && canShowFooter &&
+      !usedVolumeShortcut && !volumeNavigation.requested && !weeklyOfferDue
   }
+
   private var deviceID: String? { equipment?.device.id }
   private var arrangement: RemoteArrangement {
     saved ?? equipment.map(RemoteArrangement.standard) ?? RemoteArrangement(modules: [], inputs: [])
   }
 
-  var body: some View {
+  private func adSupported<Content: View>(@ViewBuilder _ content: @escaping () -> Content) -> some View {
+    AdSupportedLayout(access: purchase.access, enabled: canShowFooter && !checkingAppOpen,
+                      goAdFree: presentAdChoice, content: content)
+  }
+
+  private var navigation: some View {
     NavigationStack {
-      AdSupportedLayout(access: purchase.access, enabled: canShowAds,
-                        offerResolved: visitOffer == .banner || visitOffer == .finished, invitation: visitBanner) { usesConsole in
-        if let equipment, deviceID != nil {
+      GeometryReader { area in
+        if let equipment {
           Group {
-            if usesConsole {
+            if ConsoleSplit.usesConsole(in: area) {
               ListeningConsole(device: equipment, editing: editing, open: { panel = $0 }) {
-                handset(equipment, alongsideScene: true)
+                adSupported { handset(equipment, alongsideScene: true) }
               }
             } else {
-              handset(equipment, alongsideScene: false)
+              adSupported { handset(equipment, alongsideScene: false) }
             }
           }.foregroundStyle(Palette.faceInk).tint(Palette.accentInk)
-        } else if remote.savedDevices.isEmpty {
-          SetupWelcome(search: { panel = .addDevice }, settings: { panel = .connection })
         } else {
-          DeviceSelectionView(settings: { panel = .connection })
+          adSupported {
+            if remote.savedDevices.isEmpty {
+              SetupWelcome(search: { panel = .addDevice }, settings: { panel = .connection })
+            } else {
+              DeviceSelectionView(settings: { panel = .connection })
+            }
+          }
         }
       }
+      .onAppear { rootVisible = true }
+      .onDisappear { rootVisible = false }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .animateChange(of: deviceID)
       .animateChange(of: remote.savedDevices.isEmpty)
@@ -186,6 +197,10 @@ struct RemoteView: View {
         }
       }
     }
+  }
+
+  var body: some View {
+    navigation
     .preferredColorScheme(equipment == nil ? nil : .dark)
     .foregroundStyle(Palette.ink).tint(Palette.controlTint)
     .overlay(alignment: .top) {
@@ -196,6 +211,23 @@ struct RemoteView: View {
             .contentTransition(.opacity)
         }
       }.animateChange(of: remote.feedback).allowsHitTesting(false)
+    }
+    .accessibilityHidden(checkingAppOpen || ads.presentingOpen != nil)
+    .allowsHitTesting(!checkingAppOpen && ads.presentingOpen == nil)
+    .overlay {
+      if checkingAppOpen || ads.presentingOpen != nil {
+        ZStack {
+          Palette.face.ignoresSafeArea()
+          OtohaSignature().foregroundStyle(Palette.faceInk)
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel("Opening Otoha")
+      }
+    }
+    .task(id: checkingAppOpen && scene == .active) {
+      guard checkingAppOpen, scene == .active else { return }
+      // A slow entitlement check forfeits this opening. Never wait for an ad to load.
+      do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+      checkingAppOpen = false
     }
     .sheet(item: $panel, onDismiss: {
       addingDevice = false
@@ -229,17 +261,7 @@ struct RemoteView: View {
         .interactiveDismissDisabled(purchase.busy)
         .onAppear(perform: recordAdChoice)
     }
-    .onChange(of: purchase.access) {
-      if purchase.access == .adFree {
-        ads.deactivate()
-        showingAdChoiceSheet = false
-        showingWeeklyReminder = false
-        pendingAdChoice = false
-        visitOffer = .finished
-      } else if purchase.access == .free && pendingAdChoice {
-        offerSetup()
-      }
-    }
+    .onChange(of: purchase.access) { purchaseChanged() }
     .onChange(of: deviceID, initial: true) { _, id in
       saved = id.flatMap { key in equipment.flatMap { RemoteArrangement.load(key, receiver: $0) } }
       // Older versions saved layouts as users edited. Snapshot legacy completion once,
@@ -257,7 +279,8 @@ struct RemoteView: View {
     .onChange(of: volumeNavigation.requested, initial: true) {
       if volumeNavigation.requested {
         usedVolumeShortcut = true
-        if visitOffer != .checking { visitOffer = .finished }
+        checkingAppOpen = false
+        consideredOffer = true
       }
       if volumeNavigation.requested && equipment == nil {
         if remote.savedDevices.isEmpty {
@@ -274,7 +297,9 @@ struct RemoteView: View {
     .onChange(of: scene, initial: true) { _, phase in
       if phase == .background {
         remote.enteredBackground()
-        visitOffer = .checking
+        consideredOffer = false
+        ads.enteredBackground()
+        checkingAppOpen = normalRemoteVisit && ads.canPresentOnReturn
         usedVolumeShortcut = false
       }
       if phase == .active {
@@ -282,16 +307,38 @@ struct RemoteView: View {
         offerSetup()
       }
     }
-    .task(id: shouldCheckPurchases) {
-      guard shouldCheckPurchases else { return }
+    .task(id: scene == .active) {
+      guard scene == .active else { return }
       await purchase.refreshOnActivation()
-      guard !Task.isCancelled, purchase.access == .free, visitOffer == .checking else { return }
-      visitOffer = usedVolumeShortcut ? .finished : .ready
+      guard !Task.isCancelled else { return }
+      if checkingAppOpen, normalRemoteVisit { ads.presentAppOpen() }
+      checkingAppOpen = false
+      ads.followedAd = false
+      ads.verifiedThisVisit = true
       offerSetup()
+      ads.preloadAppOpen()
+    }
+    .task(id: ads.verifiedThisVisit && purchase.access == .free && scene != .background) {
+      guard ads.verifiedThisVisit, purchase.access == .free, scene != .background else { return }
+      await ads.prepare()
+      if !Task.isCancelled { ads.preloadAppOpen() }
     }
     .task(id: refreshTarget) {
       guard refreshTarget != nil else { return }
       await remote.pollWhileActive()
+    }
+  }
+
+  private func purchaseChanged() {
+    if purchase.access == .adFree {
+      checkingAppOpen = false
+      ads.deactivate()
+      showingAdChoiceSheet = false
+      showingWeeklyReminder = false
+      pendingAdChoice = false
+      consideredOffer = true
+    } else if purchase.access == .free && pendingAdChoice {
+      offerSetup()
     }
   }
 
@@ -535,21 +582,18 @@ struct RemoteView: View {
     } else if purchase.access == .free, scene == .active, !volumeNavigation.requested {
       if pendingAdChoice {
         presentAdChoice()
-      } else if visitOffer == .ready {
-        guard !usedVolumeShortcut, ads.bannerID != nil else { visitOffer = .finished; return }
+      } else if ads.verifiedThisVisit && !consideredOffer {
+        consideredOffer = true
+        guard !usedVolumeShortcut, ads.bannerID != nil, !ads.suppressInlineAds else { return }
         let now = Date.now.timeIntervalSince1970
-        // Start older installations with a full week before their first automatic sheet.
         if lastAdFreeOfferAt <= 0 || lastAdFreeOfferAt > now { lastAdFreeOfferAt = now }
-        if now - lastAdFreeOfferAt >= 7 * 24 * 60 * 60 {
-          visitOffer = .finished
-          showingWeeklyReminder = true
-        } else { visitOffer = .banner }
+        if weeklyOfferDue { showingWeeklyReminder = true }
       }
     }
   }
 
   private func presentAdChoice() {
-    visitOffer = .finished
+    consideredOffer = true
     showingAdChoiceSheet = true
   }
 
@@ -560,7 +604,7 @@ struct RemoteView: View {
   private func finishAdChoice() {
     hasChosenAdPlan = true
     pendingAdChoice = false
-    visitOffer = .finished
+    consideredOffer = true
   }
 
   private func handset(_ device: Receiver, alongsideScene: Bool) -> some View {

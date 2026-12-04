@@ -4,16 +4,18 @@ import SwiftUI
 @main struct OtohaApp: App {
   @StateObject private var purchase: LifetimePurchase
   @StateObject private var ads: Advertising
-  @StateObject private var remote = Remote(controlDefaults: LinkedStereo.controlDefaults, commandSent: {
-    [volumeTick = UIImpactFeedbackGenerator(style: .light), keyPress = UIImpactFeedbackGenerator(style: .medium)] action in
-    let feedback = action == "louder" || action == "quieter" ? volumeTick : keyPress
-    feedback.impactOccurred()
-    feedback.prepare()
-  })
+  @StateObject private var remote: Remote
   init() {
     let purchase = LifetimePurchase()
+    let ads = Advertising(purchase: purchase)
     _purchase = StateObject(wrappedValue: purchase)
-    _ads = StateObject(wrappedValue: Advertising(purchase: purchase))
+    _ads = StateObject(wrappedValue: ads)
+    _remote = StateObject(wrappedValue: Remote(controlDefaults: LinkedStereo.controlDefaults, commandSent: {
+      [volumeTick = UIImpactFeedbackGenerator(style: .light), keyPress = UIImpactFeedbackGenerator(style: .medium)] action in
+      let feedback = action == "louder" || action == "quieter" ? volumeTick : keyPress
+      feedback.impactOccurred()
+      ads.usedRemote()
+    }))
     Diagnostics.configure()
     Self.removeRetiredWebhookCredentials(.standard)
   }

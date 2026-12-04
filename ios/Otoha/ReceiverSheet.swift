@@ -291,7 +291,7 @@ struct ReceiverSheet: View {
           Image(systemName: "sparkles").font(.title2).accessibilityHidden(true)
           VStack(alignment: .leading, spacing: 2) {
             Text("Go ad-free").font(RemoteType.display(24))
-            Text("Remove banner ads for life").font(.subheadline)
+            Text("Remove all ads for life").font(.subheadline)
           }
           Spacer(minLength: 4)
           Image(systemName: "chevron.right").font(.headline).accessibilityHidden(true)

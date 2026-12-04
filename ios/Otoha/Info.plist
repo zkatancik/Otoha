@@ -31,6 +31,10 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>GADApplicationIdentifier</key>
 	<string>$(OTOHA_ADMOB_APP_ID)</string>
+	<key>OtohaAppOpenID</key>
+	<string>$(OTOHA_ADMOB_OPEN_ID)</string>
+	<key>OtohaDirectoryAdID</key>
+	<string>$(OTOHA_ADMOB_NATIVE_ID)</string>
 	<key>OtohaBannerID</key>
 	<string>$(OTOHA_ADMOB_BANNER_ID)</string>
 	<key>GADDelayAppMeasurementInit</key>

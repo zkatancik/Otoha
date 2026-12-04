@@ -40,7 +40,7 @@ final class LifetimePurchaseTests: XCTestCase {
 
     func footerSpace(width: CGFloat, height: CGFloat, access: LifetimePurchase.Access, enabled: Bool = true) -> CGFloat {
       let button = UIButton()
-      let layout = AdSupportedLayout(access: access, enabled: enabled) { _ in
+      let layout = AdSupportedLayout(access: access, enabled: enabled, goAdFree: {}) {
         Color.clear.overlay(alignment: .bottom) { BottomControl(view: button).frame(width: 100, height: 44) }
       }
       .environmentObject(Advertising(purchase: LifetimePurchase()))
@@ -63,13 +63,17 @@ final class LifetimePurchaseTests: XCTestCase {
 
     XCTAssertEqual(footerSpace(width: 390, height: 763, access: .free, enabled: false), 0, accuracy: 0.5)
     for access in [LifetimePurchase.Access.checking, .free] {
-      XCTAssertEqual(footerSpace(width: 390, height: 763, access: access), 62, accuracy: 0.5)
+      let slot = try XCTUnwrap(FreeAdBanner.frame(in: CGSize(width: 390, height: 763), unfolded: false, divisions: []))
+      XCTAssertEqual(slot.width, 390)
+      XCTAssertEqual(footerSpace(width: 390, height: 763, access: access), slot.height + 68, accuracy: 0.5)
     }
     XCTAssertEqual(footerSpace(width: 390, height: 763, access: .adFree), 0, accuracy: 0.5)
-    XCTAssertEqual(footerSpace(width: 920, height: 620, access: .free), 62, accuracy: 0.5)
+    let wide = try XCTUnwrap(FreeAdBanner.frame(in: CGSize(width: 920, height: 620), unfolded: true, divisions: []))
+    XCTAssertEqual(footerSpace(width: 920, height: 620, access: .free), wide.height + 68, accuracy: 0.5)
     XCTAssertEqual(footerSpace(width: 920, height: 620, access: .adFree), 0, accuracy: 0.5)
     XCTAssertEqual(footerSpace(width: 300, height: 763, access: .free), 0, accuracy: 0.5)
-    XCTAssertEqual(footerSpace(width: 763, height: 350, access: .free), 0, accuracy: 0.5)
+    XCTAssertEqual(footerSpace(width: 763, height: 320, access: .free), 118, accuracy: 0.5)
+    XCTAssertEqual(footerSpace(width: 763, height: 290, access: .free), 0, accuracy: 0.5)
   }
 
   func testPairedControlsStayOnOneRowWhenDuoUnfolds() throws {
@@ -127,7 +131,7 @@ final class LifetimePurchaseTests: XCTestCase {
     await store.buy()
     XCTAssertEqual(store.access, .adFree, store.message ?? "")
     XCTAssertFalse(ads.canServeAds)
-    await ads.prepare(allowPrompts: true)
+    await ads.prepare()
     XCTAssertFalse(ads.ready)
     let restored = LifetimePurchase()
     let restoredAds = Advertising(purchase: restored)
@@ -185,6 +189,36 @@ final class LifetimePurchaseTests: XCTestCase {
       try await Task.sleep(for: .milliseconds(100))
     }
     XCTAssertEqual(store.access, expected, file: file, line: line)
+  }
+
+  func testFullScreenEligibilityRequiresDistinctSuccessfulVisitsAndHonorsTheDailyCap() async throws {
+    _ = try makeSession()
+    let suite = UUID().uuidString
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let store = LifetimePurchase()
+    let ads = Advertising(purchase: store, defaults: defaults)
+    await store.refresh()
+    XCTAssertFalse(ads.eligibleForAppOpen)
+    for _ in 0..<2 {
+      ads.usedRemote()
+      ads.usedRemote()
+      XCTAssertFalse(ads.eligibleForAppOpen)
+      ads.enteredBackground()
+    }
+    ads.usedRemote()
+    XCTAssertTrue(ads.eligibleForAppOpen)
+    XCTAssertNil(defaults.object(forKey: "appOpenTrial.v1"))
+    XCTAssertFalse(ads.canPresentOnReturn) // No consent or preloaded ad.
+    defaults.set(Date.now.timeIntervalSince1970, forKey: "lastAppOpenImpression.v1")
+    XCTAssertFalse(ads.eligibleForAppOpen)
+    defaults.set(Date.now.timeIntervalSince1970 - 86401, forKey: "lastAppOpenImpression.v1")
+    XCTAssertTrue(ads.eligibleForAppOpen)
+    // An installation excluded from the earlier rollout keeps its visit history.
+    defaults.set(false, forKey: "appOpenTrial.v1")
+    let restarted = Advertising(purchase: store, defaults: defaults)
+    XCTAssertTrue(restarted.eligibleForAppOpen)
+    XCTAssertFalse(restarted.canPresentOnReturn)
   }
 
   func testUnverifiedPurchaseCannotRemoveAds() async throws {

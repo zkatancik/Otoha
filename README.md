@@ -60,7 +60,21 @@ The following controls describe the HK 3770. Other models use their own source l
 
 ## Ads, purchases and friend codes
 
-Connect your first device and tap **Done** on its layout. A sheet on the finished remote lets you continue free with banner ads or remove them for life. Free users choose whether to allow ad measurement in Apple’s permission dialog. A verified lifetime purchase, restoration, or friend code disables ad requests and advertising measurement prompts. **More choices** contains code redemption and purchase restoration. On ordinary visits, **Go ad-free** appears in the banner space for ten seconds, then fades to the partner ad when one is available. Tap it for purchase options or close it early. Seven days after the last offer, a full-screen reminder appears on the next eligible visit. Choosing **Continue free with ads** goes straight back to the remote and its regular ad space. Tap **Go ad-free** at the top of Settings to see the lifetime purchase at any time. **Ads & purchases** is also available from **Setup options** before linking a device. The US price is $7.99 once. Other storefronts show their local price.
+The free app reserves a footer on the welcome, device selection and remote screens.
+Once StoreKit confirms free access and regional consent permits a request, an adaptive banner can appear below **Go ad-free**.
+Short viewports use a compact banner when it fits, and the unfolded remote keeps the footer inside its control pane.
+The purchase button opens the lifetime offer even when no advertiser fills the footer.
+Supported Devices can show a labeled native ad among the results.
+Every free installation can receive a full-screen ad on a return from the background after three separate visits with a successful stereo command.
+It must already be loaded and can appear at most once in 24 hours.
+First launches and volume shortcuts go directly to the app.
+After a full-screen ad closes, inline ads can return after 30 seconds.
+
+After the first layout, **Done** opens the free and lifetime purchase choices.
+The weekly purchase reminder and **Ads & purchases** in Settings also offer Lifetime Ad-Free.
+A verified lifetime purchase, restoration or offer code removes all three ad placements and disables advertising measurement prompts.
+The US price is $7.99 once.
+Other storefronts show their local price.
 
 ### Try it in the iPhone simulator
 
@@ -74,7 +88,10 @@ Open `ios/Otoha.xcodeproj` in Xcode, select the **Otoha** scheme and an iPhone s
 
 The unpublished Otoha app is priced at $0.00. The **Lifetime Ad-Free** non-consumable uses product ID `com.zkatancik.otoha.lifetime_no_ads`, a US base price of $7.99, and Apple’s equivalent storefront prices. The purchase draft includes its English description and review screenshot. Submit the first in-app purchase with the app version when it is ready for review. [App Store Connect purchase record](https://appstoreconnect.apple.com/apps/6841102676/distribution/iaps/6841105332)
 
-Release builds use Otoha’s AdMob **Remote footer** banner. Debug builds use Google’s fixed-banner test IDs. To enable production ad serving, complete the publisher payment profile, link the public App Store listing when available, and add Otoha’s public privacy policy URL to the saved European consent draft before publishing it. Complete applicable regional messages and App Store privacy disclosures. [Otoha ad units](https://admob.google.com/v2/apps/9773509580/adunits/list) · [Google’s consent setup](https://developers.google.com/admob/ios/privacy)
+Release builds use Otoha’s **Remote footer**, **Returning remote visit** and **Supported devices** AdMob units.
+Debug builds use Google’s demo IDs for each format.
+The app counts successful visits and records the last full-screen ad impression on the device.
+Production impressions depend on app readiness, consent and advertiser demand. [Otoha ad units](https://admob.google.com/v2/apps/9773509580/adunits/list) · [Google’s consent setup](https://developers.google.com/admob/ios/privacy)
 
 ### Give someone lifetime ad-free access
 

@@ -37,6 +37,7 @@ def elements(nodes):
 def tap_node(node):
     rect = node["frame"]
     axe("tap", "-x", str(rect["x"] + rect["width"] / 2), "-y", str(rect["y"] + rect["height"] / 2),
+        "--post-delay", "0.6",
         "--input-mode", "selected", "--screen-id", str(display["displayID"]), "--screen-uuid", display["uniqueID"])
 
 
@@ -69,7 +70,8 @@ def tap(name):
 
 launch()
 _, welcome = screen("Connect your stereo.")
-assert {"Continue free with ads", "Your remote is ready.", "Test mode"}.isdisjoint(welcome)
+assert {"Continue free with ads", "Your remote is ready."}.isdisjoint(welcome)
+screen("Go ad-free")
 
 device = {"id": "uuid:setup-offer-check", "model": "HK 3770", "name": "Layout test",
           "profile": "stereo", "host": "127.0.0.2"}
@@ -104,16 +106,15 @@ def revisit(days):
 revisit(6)
 _, ordinary = screen("Go ad-free")
 assert "Customize remote" in ordinary and "Otoha without ads" not in ordinary
-time.sleep(6)
-screen("Go ad-free")
-time.sleep(5)
+time.sleep(11)
 _, remote = screen("Customize remote")
-assert {"Go ad-free", "Otoha without ads"}.isdisjoint(remote)
+assert "Go ad-free" in remote and "Otoha without ads" not in remote
 
 if "Remote options" in remote:
     tap("Remote options")
 tap("Settings")
-tap("settings-go-ad-free")
+# The Settings sheet can still be animating when its accessibility tree appears.
+axe("tap", "--id", "settings-go-ad-free", "--pre-delay", "1", "--wait-timeout", "10")
 _, settings = screen("Privacy policy")
 assert "Ads & purchases" in settings
 assert any(label and label.startswith("Remove ads for life") for label in settings)
@@ -134,7 +135,7 @@ before_weekly = time.time()
 revisit(7)
 _, weekly = screen("Otoha without ads")
 assert {"Continue free with ads", "More choices"}.issubset(weekly)
-assert "Remove banner ads from your remote with a one-time purchase." in weekly
+assert "Remove ads from Otoha with a one-time purchase." in weekly
 assert any(label and label.startswith("Remove ads for life") for label in weekly)
 assert {"Go ad-free", "Restore purchases", "Redeem a code"}.isdisjoint(weekly)
 tree = json.loads(axe("describe-ui", "--minimal-keys"))
@@ -143,7 +144,7 @@ offer_scroll = next(node for node in elements(tree) if node.get("type") == "Scro
 assert offer_scroll["frame"]["height"] >= 0.85 * tree[0]["frame"]["height"]
 tap("Continue free with ads")
 _, remote = screen("Customize remote", absent=["Otoha without ads"])
-assert {"Go ad-free", "Otoha without ads"}.isdisjoint(remote)
+assert "Go ad-free" in remote and "Otoha without ads" not in remote
 launch(*linked)
 _, ordinary = screen("Go ad-free")
 assert "Otoha without ads" not in ordinary
@@ -151,4 +152,4 @@ container = subprocess.check_output(["xcrun", "simctl", "get_app_container", arg
                                     text=True).strip()
 with (Path(container) / "Library/Preferences/com.zkatancik.otoha.plist").open("rb") as preferences:
     assert plistlib.load(preferences)["lastAdFreeOfferAt.v1"] >= before_weekly
-print("First setup, ten-second banner, Settings upgrade, background return and weekly reminder passed.")
+print("First setup, persistent upgrade button above the footer, Settings upgrade, background return and weekly reminder passed.")

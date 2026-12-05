@@ -29,18 +29,34 @@ extension StereoVolumeCommand: AppEnum {
 
   var detail: LocalizedStringResource {
     switch self {
-    case .up: "Turn the stereo volume up one step."
-    case .down: "Turn the stereo volume down one step."
+    case .up: "Raise the stereo volume by your chosen number of steps."
+    case .down: "Lower the stereo volume by your chosen number of steps."
     case .mute: "Mute your stereo. On receivers, press again to unmute."
     }
   }
 
   var symbol: String {
     switch self {
-    case .up: "speaker.wave.3"
-    case .down: "speaker.wave.1"
-    case .mute: "speaker.slash"
+    case .up: "speaker.plus.fill"
+    case .down: "speaker.minus.fill"
+    case .mute: "speaker.slash.fill"
     }
+  }
+}
+
+extension VolumeSteps: AppEnum {
+  static var typeDisplayRepresentation: TypeDisplayRepresentation { "Volume steps" }
+  static var caseDisplayRepresentations: [Self: DisplayRepresentation] {
+    [.one: "1 step", .three: "3 steps", .five: "5 steps"]
+  }
+}
+
+struct VolumeStepConfiguration: ControlConfigurationIntent {
+  static var title: LocalizedStringResource { "Volume adjustment" }
+  @Parameter(title: "Steps per tap", default: .one) var steps: VolumeSteps
+
+  static var parameterSummary: some ParameterSummary {
+    Summary { \.$steps }
   }
 }
 
@@ -48,13 +64,18 @@ struct SendStereoVolumeIntent: AppIntent {
   static var title: LocalizedStringResource { "Control Stereo Volume" }
   @Parameter(title: "Command") var command: StereoVolumeCommand
 
+  @Parameter(title: "Steps per tap", default: .one) var steps: VolumeSteps
+
   init() {}
-  init(_ command: StereoVolumeCommand) { self.command = command }
+  init(_ command: StereoVolumeCommand, steps: VolumeSteps) {
+    self.command = command
+    self.steps = steps
+  }
 
   func perform() async throws -> some IntentResult {
     await Diagnostics.configure()
     do {
-      try await command.send(using: LinkedStereo.controlDefaults)
+      try await command.send(using: LinkedStereo.controlDefaults, steps: steps)
     } catch {
       await Diagnostics.report(error, during: .controlCenter)
       throw RemoteError.forListener(error)
@@ -72,17 +93,30 @@ private struct VolumeUpButton: ControlWidget {
 }
 
 private struct MuteButton: ControlWidget {
-  var body: some ControlWidgetConfiguration { volumeButton(.mute) }
+  var body: some ControlWidgetConfiguration {
+    StaticControlConfiguration(kind: "com.zkatancik.otoha.volume.mute") {
+      commandButton(.mute, steps: .one)
+    }
+    .displayName(StereoVolumeCommand.mute.title)
+    .description(StereoVolumeCommand.mute.detail)
+  }
 }
 
 @MainActor private func volumeButton(_ command: StereoVolumeCommand) -> some ControlWidgetConfiguration {
-  StaticControlConfiguration(kind: "com.zkatancik.otoha.volume." + command.rawValue) {
-    ControlWidgetButton(action: SendStereoVolumeIntent(command)) {
-      Label { Text(command.title) } icon: { Image(systemName: command.symbol) }
-    }
+  AppIntentControlConfiguration(kind: "com.zkatancik.otoha.volume." + command.rawValue,
+                                intent: VolumeStepConfiguration.self) { configuration in
+    commandButton(command, steps: configuration.steps)
   }
   .displayName(command.title)
   .description(command.detail)
+}
+
+@MainActor private func commandButton(_ command: StereoVolumeCommand, steps: VolumeSteps) -> some ControlWidgetTemplate {
+  ControlWidgetButton(command.title, action: SendStereoVolumeIntent(command, steps: steps)) { isActive in
+    Image(systemName: command.symbol)
+    if isActive { Text("Sending…") }
+    else if steps != .one { Text("\(steps.rawValue) steps") }
+  }
 }
 
 private struct OpenVolumeButton: ControlWidget {

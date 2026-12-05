@@ -49,7 +49,18 @@ On a Harman Kardon remote, open **More controls** or the remote’s options menu
 
 On the HK 3700 and 3770, select **FM**, tap **Tuner → Direct entry**, then tap the station digits in order (for 101.5, enter 1, 0, 1, 5). **Speakers A** and **Speakers B** switch the corresponding outputs. On BDS receivers, **Disc controls** includes disc menus, eject and repeat. Later BDS models also offer bass and treble. On Wi-Fi Aura and Aura Plus, **Sound & speakers** includes bass and EQ presets. On the original Wi-Fi Onyx it offers stereo widening.
 
-On iOS 18 or later, open Otoha once with your stereo linked. In Control Center, touch and hold an empty area, tap **Add a Control**, and search for **Otoha Remote**. Add **Volume Down**, **Volume Up**, or **Mute** to send a command over home Wi-Fi. Each volume tap moves a compatible receiver by one step. Control Center uses the last stereo whose remote you opened. **Open Volume** opens its volume page. If you removed that stereo and several remain, open a remote to choose a new target. On Wi-Fi Aura and Onyx, use **Mute** to silence the speaker and **Open Volume** to set a level or unmute.
+On iOS 18 or later, open Otoha once with your stereo linked.
+In Control Center, touch and hold an empty area, tap **Add a Control**, and search for **Otoha Remote**.
+Add **Volume Down**, **Volume Up**, or **Mute** to control the stereo over home Wi-Fi.
+Each volume button starts at one receiver step per tap.
+To change it, enter Control Center edit mode, tap the volume button, and choose **1 step**, **3 steps**, or **5 steps** under **Steps per tap**.
+You can set each button separately.
+If a button added before the update doesn’t show **Steps per tap**, remove it and add it again.
+For continuous adjustment, tap **Open Volume** and hold the volume rocker on a compatible receiver.
+
+Control Center uses the last stereo whose remote you opened.
+If you removed that stereo and several remain, open a remote to choose a new target.
+On Wi-Fi Aura and Onyx, use **Mute** to silence the speaker and **Open Volume** to set a level or unmute.
 
 The following controls describe the HK 3770. Other models use their own source list and supported controls. Wi-Fi Aura and Onyx offer a requested absolute speaker level, discrete mute and unmute, and standby.
 

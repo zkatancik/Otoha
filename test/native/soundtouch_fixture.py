@@ -82,7 +82,8 @@ def verify_state_path(binary, host, state_path):
                            check=True, timeout=45)
             power = [("key", "POWER", "press"), ("key", "POWER", "release")]
             assert server.events == ([("volume", 13)] + power * 2 +
-                                     [("volume", 12), ("key", "MUTE", "press"), ("key", "MUTE", "release"),
+                                     [("volume", 12), ("volume", 11), ("volume", 10), ("volume", 9),
+                                      ("key", "MUTE", "press"), ("key", "MUTE", "release"),
                                       ("source", {"source": "AUX", "sourceAccount": "AUX"}),
                                       ("source", {"source": "BLUETOOTH"})]), server.events
         finally:

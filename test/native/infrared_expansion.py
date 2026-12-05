@@ -78,7 +78,7 @@ def verify(binary, host, rm_fixture):
             stack.callback(server.shutdown)
         subprocess.run([str(binary), "--ir-expansion", host, *[str(s.server_port) for s in http_emitters],
                         str(gc.server_address[1]), str(rm.server_address[1])], timeout=25, check=True)
-        assert [data[4] for data in rm.sent] == [0x11, 0x12, 0x13]
+        assert [data[4] for data in rm.sent] == [0x11, 0x12, 0x12, 0x12, 0x13]
         assert [s.writes for s in http_emitters] == [2, 1, 1, 1]
         assert [s.reads for s in http_emitters[:2]] == [2, 3]
         assert [cmd.split(",")[1] for cmd in gc.writes] == ["2:1", "4:1", "1:1", "1:1"]

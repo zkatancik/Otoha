@@ -43,11 +43,14 @@ class Descriptor(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             return
         state = self.server.power_state.read_text()
-        if state == "miss-description":
-            self.server.power_state.write_text("on")
-        if state in ("off", "miss-description"):
+        if state in ("miss-description", "miss-then-slow"):
+            self.server.power_state.write_text("slow-description" if state == "miss-then-slow" else "on")
+        if state in ("off", "miss-description", "miss-then-slow"):
             self.send_error(503)
             return
+        if state == "slow-description":
+            time.sleep(0.4)
+            self.server.power_state.write_text("on")
         body = b"<root><device><manufacturer>Harman Kardon</manufacturer><modelName>HK 3770</modelName><friendlyName>Test &amp; Stereo</friendlyName><UDN>uuid:otoha-test</UDN></device></root>"
         if self.path == "/renderer.xml":
             body = body.replace(b"</device>", b"<serviceList><service>"
@@ -113,6 +116,8 @@ class Receiver(socketserver.StreamRequestHandler):
                     return  # The app may cancel its read during a scene transition.
             else:
                 frames.append((key, body.split("<para>")[1].split("</para>")[0]))
+                if key == "volume-down" and self.server.power_state.read_text() == "watch-volume":
+                    self.server.power_state.with_suffix(".volume").touch()
                 if key in ("direct", "Key", "speaker_switch", "tone_control"):
                     zone = "Zone" if key == "tone_control" else "Main Zone"
                     assert f"<zone>{zone}</zone>" in body, body
@@ -264,7 +269,9 @@ with tempfile.TemporaryDirectory() as folder, http.server.ThreadingHTTPServer((h
     for fixture in [iscp_fixture, soundtouch_fixture, player_fixture, heos_fixture]:
         fixture.verify(binary, host)
     cycle = [("harman_volume", "")]
-    assert frames == ([("volume-up", ""), ("volume-down", ""), ("mute-toggle", ""), ("mute-on", ""),
+    recovery_and_steps = [("volume-up", "")] * 7 + [("mute-toggle", "")] + [("volume-down", "")] * 2
+    assert frames == ([("volume-up", ""), ("volume-down", ""), ("mute-toggle", "")] + recovery_and_steps +
+                      [("volume-up", ""), ("volume-down", ""), ("mute-on", ""),
                        ("direct", ""), ("Key", "0"), ("speaker_switch", "B"), ("tone_control", ""),
                        ("standby", ""), ("standby", ""), ("power-on", ""), ("volume-up", ""), ("source-selection", "USB"), ("source-selection", "iPod")] +
                       cycle * 3 + [("volume-down", ""), ("power-on", ""), ("standby", "")] + cycle * 4), frames

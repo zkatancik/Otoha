@@ -2,6 +2,31 @@ import CoreGraphics
 import Foundation
 
 @main struct DirectRemoteCheck {
+  @MainActor private static func verifyVolumeSteps(device: ReceiverDevice, controls: UserDefaults, powerState: URL) async throws {
+    try await StereoVolumeCommand.up.send(using: controls, steps: .five)
+    try await StereoVolumeCommand.mute.send(using: controls, steps: .five)
+
+    // Wait until the receiver got the first step, then interrupt the remaining steps.
+    let firstStep = powerState.appendingPathExtension("volume")
+    try Data("watch-volume".utf8).write(to: powerState, options: .atomic)
+    for removeLink in [false, true] {
+      let batch = Task { try await StereoVolumeCommand.down.send(using: controls, steps: .five) }
+      let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+      while !FileManager.default.fileExists(atPath: firstStep.path) {
+        precondition(ContinuousClock.now < deadline, "The first step of the adjustment never arrived")
+        try await Task.sleep(for: .milliseconds(5))
+      }
+      if removeLink { LinkedStereo.share(nil, with: controls) } else { batch.cancel() }
+      do {
+        try await batch.value
+        fatalError("An interrupted adjustment completed")
+      } catch is CancellationError where !removeLink {} catch is RemoteError where removeLink {}
+      try FileManager.default.removeItem(at: firstStep)
+      LinkedStereo.share(device, with: controls)
+    }
+    try Data("on".utf8).write(to: powerState, options: .atomic)
+  }
+
   private static func verifyHandset(_ receiver: Receiver) {
     let profile = HarmanCatalog.shared.profiles[receiver.device.profile]!
     let controls = Dictionary(uniqueKeysWithValues: receiver.handsetControls.map { ($0.id, $0) })
@@ -418,9 +443,62 @@ import Foundation
     precondition(remote.speakerPair(for: standalone).model.isEmpty)
     verifyWidgetLayout(remote.receiver!, defaults: prefs)
     precondition(LinkedStereo.device(in: controls) == remote.receiver?.device)
+    let powerState = URL(fileURLWithPath: CommandLine.arguments[5])
+    func setPowerState(_ state: String) throws {
+      try Data(state.utf8).write(to: powerState, options: .atomic)
+    }
+    // The receiver accepts keys immediately even when its status reply is slow.
+    let probe = powerState.deletingPathExtension().appendingPathExtension("probe")
+    if FileManager.default.fileExists(atPath: probe.path) { try FileManager.default.removeItem(at: probe) }
+    try setPowerState("late")
+    let start = ContinuousClock.now
     for command in [StereoVolumeCommand.up, .down, .mute] {
       try await command.send(using: controls, discover: { fatalError("The saved address is valid") })
     }
+    let elapsed = start.duration(to: .now)
+    precondition(!FileManager.default.fileExists(atPath: probe.path),
+                 "Three Control Center taps waited for a heartbeat (\(elapsed))")
+    print("Three Control Center commands completed in \(elapsed).")
+    try setPowerState("miss-description")
+    let recovery = ContinuousClock.now
+    try await StereoVolumeCommand.up.send(using: controls) {
+      fatalError("A recovered local stereo must not trigger a full network search")
+    }
+    print("Control Center recovered from a missed descriptor in \(recovery.duration(to: .now)).")
+    try setPowerState("miss-then-slow")
+    var searched = false
+    try await StereoVolumeCommand.up.send(using: controls) {
+      searched = true
+      throw RemoteError("Discovery unavailable")
+    }
+    precondition(searched, "A slow saved endpoint must allow discovery to run")
+    try await verifyVolumeSteps(device: devices[0], controls: controls, powerState: powerState)
+    // The app still holds the old endpoint after a move. The next tap can verify
+    // the new address directly, even if the extension has been relaunched.
+    var moved = devices[0]
+    moved.descriptionURL = location.deletingLastPathComponent().appendingPathComponent("avr.xml")
+    LinkedStereo.share(moved, with: controls)
+    var relocations = 0
+    for command in [StereoVolumeCommand.up, .down] {
+      try await command.send(using: UserDefaults(suiteName: controlsSuite)) {
+        relocations += 1
+        return try await search()
+      }
+    }
+    precondition(relocations == 1 && LinkedStereo.device(in: controls) == moved)
+    try setPowerState("other")
+    do {
+      try await StereoVolumeCommand.mute.send(using: controls, discover: { [] })
+      fatalError("A second reassignment must invalidate the recovered endpoint")
+    } catch is RemoteError {}
+    try setPowerState("on")
+    do {
+      try await StereoVolumeCommand.up.send(using: controls) {
+        LinkedStereo.share(nil, with: controls)
+        return devices
+      }
+      fatalError("A control sent after the selected stereo was removed")
+    } catch is RemoteError {}
     let speakerURL = location.deletingLastPathComponent().appendingPathComponent("speaker.xml")
     let speaker = try await ReceiverNetwork.describe(speakerURL)
     LinkedStereo.share(speaker, with: controls)
@@ -451,10 +529,6 @@ import Foundation
     }
     precondition(sentCommands == ["direct", "digit", "speakerB", "tone"])
     sentCommands.removeAll()
-    let powerState = URL(fileURLWithPath: CommandLine.arguments[5])
-    func setPowerState(_ state: String) throws {
-      try Data(state.utf8).write(to: powerState, options: .atomic)
-    }
     let standby = await remote.send("standby")
     precondition(standby && remote.receiver?.powerButtonAction == .wake)
     // The owner wakes the HK 3770 with its handset while Otoha is closed.
@@ -708,6 +782,11 @@ import Foundation
     try await restarted.linkDevice(devices[0].id)
     let unplug = location.deletingLastPathComponent().appendingPathComponent("unplug-control")
     _ = try await LocalHTTP.fetch(URLRequest(url: unplug))
+    LinkedStereo.share(devices[0], with: controls)
+    do {
+      try await StereoVolumeCommand.up.send(using: controls, discover: { [] })
+      fatalError("A closed command port must fail the control")
+    } catch is RemoteError {}
     let failed = await restarted.send("set-mode", "Low")
     precondition(!failed && restarted.receiver?.harmanVolume.mode == nil)
     let afterFailure = Remote(defaults: prefs)

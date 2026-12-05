@@ -65,7 +65,7 @@ enum InfraredExpansionCheck {
     let reopened = Remote(defaults: prefs, controlDefaults: controls, discover: { [] })
     await reopened.refresh()
     precondition(reopened.receiver?.device.id == irOnly.id && reopened.receiver?.online == true)
-    try await StereoVolumeCommand.down.send(using: controls, discover: { fatalError("Infrared uses its linked blaster.") })
+    try await StereoVolumeCommand.down.send(using: controls, steps: .three, discover: { fatalError("Infrared uses its linked blaster.") })
     try await StereoVolumeCommand.mute.send(using: controls, discover: { [] })
 
     // Migrate an installation that already has a network receiver and learned remotes.

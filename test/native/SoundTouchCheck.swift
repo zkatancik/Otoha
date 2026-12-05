@@ -21,7 +21,11 @@ enum SoundTouchCheck {
       let sent = await remote.send(action)
       precondition(sent)
     }
-    try await StereoVolumeCommand.down.send(using: shared, discover: { fatalError("Expected saved identity") })
+    // Absolute adjustments must read the level written by the previous step,
+    // including when another tile invocation is already in flight.
+    async let threeSteps: Void = StereoVolumeCommand.down.send(using: shared, steps: .three, discover: { [] })
+    async let oneStep: Void = StereoVolumeCommand.down.send(using: shared, discover: { [] })
+    _ = try await (threeSteps, oneStep)
     try await StereoVolumeCommand.mute.send(using: shared, discover: { [] })
     let selected = await remote.send("source", "AUX:AUX")
     precondition(selected)

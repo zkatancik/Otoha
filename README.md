@@ -65,10 +65,7 @@ Power uses the same Wi-Fi or paired infrared wake options as the remote.
 
 On iOS 17 or later, touch and hold the Lock Screen, choose **Customize**, and tap the widget area below the clock.
 Select **Otoha Remote** and add **Stereo Remote**.
-The circular widget opens the remote.
-The rectangular widget shows the stereo’s name and its supported volume and mute buttons.
-Tap the name to open the remote, or **Choose a stereo** to get started.
-Unlock your iPhone to use the volume buttons.
+Tap the circular widget to open your remote.
 
 Both the Lock Screen widget and Control Center use the last stereo whose remote you opened.
 If you removed that stereo and several remain, open a remote to choose a new target.

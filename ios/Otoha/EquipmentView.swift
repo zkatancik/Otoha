@@ -199,15 +199,41 @@ struct DeviceSelectionView: View {
 
 }
 
+struct SignatureMarkBounds: PreferenceKey {
+  static let defaultValue: Anchor<CGRect>? = nil
+  static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+    value = value ?? nextValue()
+  }
+}
+
+extension EnvironmentValues {
+  @Entry var reservesLaunchMark = false
+}
+
+struct OtohaMark: View {
+  var size: CGFloat = 27
+  var cropped = true
+
+  var body: some View {
+    Image("OtohaMark").resizable().frame(width: size, height: size)
+      .scaleEffect(cropped ? 1.5 : 1)
+      .clipShape(RoundedRectangle(cornerRadius: size * 7 / 27))
+  }
+}
+
 struct OtohaSignature: View {
   var font: Font = .system(size: 23, weight: .heavy)
   var tracking: CGFloat = -1.3
+  @Environment(\.reservesLaunchMark) private var reservesLaunchMark
 
   var body: some View {
     HStack(spacing: 7) {
-      Image("OtohaMark").resizable().frame(width: 27, height: 27)
-        .scaleEffect(1.5)
-        .clipShape(RoundedRectangle(cornerRadius: 7))
+      if reservesLaunchMark {
+        Color.clear.frame(width: 27, height: 27)
+          .anchorPreference(key: SignatureMarkBounds.self, value: .bounds) { $0 }
+      } else {
+        OtohaMark()
+      }
       Text("Otoha Remote").font(font).tracking(tracking).lineLimit(1).minimumScaleFactor(0.8)
     }.accessibilityElement(children: .ignore).accessibilityLabel("Otoha Remote")
   }

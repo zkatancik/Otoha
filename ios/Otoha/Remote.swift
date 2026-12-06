@@ -237,6 +237,10 @@ struct Receiver {
     } ?? [:]
     self.controlDefaults = controlDefaults
     restoreDevices()
+    #if OTOHA_TEST_FIXTURES
+    // The loopback fixtures drive path changes explicitly, independent of the Mac's Wi-Fi.
+    if ProcessInfo.processInfo.environment["OTOHA_CONFORMANCE"] == "1" { return }
+    #endif
     monitor.pathUpdateHandler = { [weak self] path in
       Task { @MainActor in
         guard let self else { return }

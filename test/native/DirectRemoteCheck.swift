@@ -295,8 +295,9 @@ import Foundation
     }
     if !yamaha {
       for id in expectedInputs.dropFirst() {
+        let revision = remote.networkRevision
         let sent = await remote.send("source", id)
-        precondition(sent)
+        precondition(sent, "\(device.model) source \(id) failed. \(remote.feedback ?? "No feedback.") Network revision \(revision) → \(remote.networkRevision).")
       }
     }
     // A reachable main zone can already be in standby before the first tap.

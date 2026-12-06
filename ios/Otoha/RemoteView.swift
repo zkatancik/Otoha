@@ -276,6 +276,17 @@ struct RemoteView: View {
       dragPreview = nil
       offerSetup()
     }
+    .onOpenURL { url in
+      guard url == LinkedStereo.widgetURL else { return }
+      volumeNavigation.requested = false
+      checkingAppOpen = false
+      consideredOffer = true
+      usedVolumeShortcut = true
+      remote.openLinkedStereo()
+      if editing { finishEditing() }
+      page = 0
+      panel = remote.savedDevices.isEmpty ? .addDevice : nil
+    }
     .onChange(of: volumeNavigation.requested, initial: true) {
       if volumeNavigation.requested {
         usedVolumeShortcut = true
@@ -287,7 +298,7 @@ struct RemoteView: View {
           volumeNavigation.requested = false
           panel = .addDevice
         } else {
-          remote.openVolumeTarget()
+          remote.openLinkedStereo()
         }
       }
     }

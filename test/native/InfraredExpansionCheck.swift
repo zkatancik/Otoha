@@ -68,6 +68,11 @@ enum InfraredExpansionCheck {
     try await StereoVolumeCommand.down.send(using: controls, steps: .three, discover: { fatalError("Infrared uses its linked blaster.") })
     try await StereoVolumeCommand.mute.send(using: controls, discover: { [] })
 
+    do {
+      try await StereoPowerCommand.toggle.send(using: controls, discover: { fatalError("Infrared uses its linked blaster.") })
+      fatalError("An infrared handset without a learned power key must reject power.")
+    } catch is RemoteError {}
+
     // Migrate an installation that already has a network receiver and learned remotes.
     let network = ReceiverDevice(id: "uuid:living-room", host: host, model: "HK 3770", name: "Living room", profile: "stereo")
     let secondIR = try handset.device(named: "Bedroom")

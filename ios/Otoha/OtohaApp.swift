@@ -1,5 +1,6 @@
 import Security
 import SwiftUI
+import WidgetKit
 
 @main struct OtohaApp: App {
   @StateObject private var purchase: LifetimePurchase
@@ -10,7 +11,9 @@ import SwiftUI
     let ads = Advertising(purchase: purchase)
     _purchase = StateObject(wrappedValue: purchase)
     _ads = StateObject(wrappedValue: ads)
-    _remote = StateObject(wrappedValue: Remote(controlDefaults: LinkedStereo.controlDefaults, commandSent: {
+    _remote = StateObject(wrappedValue: Remote(controlDefaults: LinkedStereo.controlDefaults, widgetChanged: {
+      WidgetCenter.shared.reloadTimelines(ofKind: LinkedStereo.widgetKind)
+    }, commandSent: {
       [volumeTick = UIImpactFeedbackGenerator(style: .light), keyPress = UIImpactFeedbackGenerator(style: .medium)] action in
       let feedback = action == "louder" || action == "quieter" ? volumeTick : keyPress
       feedback.impactOccurred()

@@ -4,9 +4,8 @@ enum VolumeSteps: Int, CaseIterable, Sendable {
   case one = 1, three = 3, five = 5
 }
 
-// Two tiles can run at once. Serialize their adjustments so a receiver that
-// reads its level before setting the next one cannot lose a step.
-@MainActor private enum ControlVolumeQueue {
+// Order presses across widgets, including read-then-write power and volume commands.
+@MainActor enum StereoControlQueue {
   private static var last: Task<Void, Error>?
 
   static func run(_ operation: @escaping @MainActor () async throws -> Void) async throws {
@@ -25,30 +24,24 @@ enum StereoVolumeCommand: String, CaseIterable, Sendable {
   case up, down, mute
 
   func send(using defaults: UserDefaults?, steps: VolumeSteps = .one,
+            expectedDeviceID: String? = nil,
             discover: @escaping () async throws -> [ReceiverDevice] = ReceiverNetwork.discover) async throws {
-    guard let saved = LinkedStereo.device(in: defaults) else {
-      throw RemoteError("Open Otoha Remote and choose a stereo to control.")
-    }
-    func checkSelection() throws {
-      try Task.checkCancellation()
-      guard LinkedStereo.device(in: defaults) == saved else {
-        throw RemoteError("The linked stereo changed. Tap the control again.")
-      }
-    }
-    try await ControlVolumeQueue.run {
-      try checkSelection()
-      let sendStep = try await prepare(for: saved, using: defaults, discover: discover)
+    let link = try StereoControlTarget(using: defaults, expectedDeviceID: expectedDeviceID)
+    try await StereoControlQueue.run {
+      try link.checkSelection()
+      let sendStep = try await prepare(for: link, discover: discover)
       for index in 0..<(self == .mute ? 1 : steps.rawValue) {
         // Match the held rocker's fastest cadence and send the first step immediately.
         if index > 0 { try await Task.sleep(for: .milliseconds(190)) }
-        try checkSelection()
+        try link.checkSelection()
         try await sendStep()
       }
     }
   }
 
-  private func prepare(for saved: ReceiverDevice, using defaults: UserDefaults?,
+  private func prepare(for link: StereoControlTarget,
                        discover: @escaping () async throws -> [ReceiverDevice]) async throws -> () async throws -> Void {
+    let saved = link.device
     let action: String
     switch self {
     case .up: action = "louder"
@@ -59,23 +52,45 @@ enum StereoVolumeCommand: String, CaseIterable, Sendable {
       let blaster = try await handset.resolve()
       return { try await handset.send(action, through: blaster) }
     }
-    if let api = NetworkAudioAPI(rawValue: saved.profile) {
-      let target = try await Self.resolve(saved, using: defaults, discover: discover)
+    let target = try await link.resolve(discover: discover)
+    if let api = NetworkAudioAPI(rawValue: target.profile) {
       return { try await api.send(action, value: nil, to: target) }
     }
-    guard let profile = HarmanCatalog.shared.profiles[saved.profile] else {
+    guard let profile = HarmanCatalog.shared.profiles[target.profile] else {
       throw RemoteError("Open Otoha Remote and reconnect your stereo.", diagnosticCode: "catalog.profileMissing")
     }
     guard let key = profile.keys[action] ?? (self == .mute ? profile.keys["mute-on"] : nil) else {
-      throw RemoteError("Use Open Volume to set the level on your " + saved.model + ".")
+      throw RemoteError("Use Open Volume to set the level on your " + target.model + ".")
     }
-    let target = try await Self.resolve(saved, using: defaults, discover: discover)
     let packet = profile.packet(key)
     return { try await ReceiverNetwork.transmit(target, packets: [packet]) }
   }
+}
 
-  private static func resolve(_ saved: ReceiverDevice, using defaults: UserDefaults?,
-                              discover: @escaping () async throws -> [ReceiverDevice]) async throws -> ReceiverDevice {
+struct StereoControlTarget {
+  let device: ReceiverDevice
+  let defaults: UserDefaults?
+
+  init(using defaults: UserDefaults?, expectedDeviceID: String? = nil) throws {
+    guard let device = LinkedStereo.device(in: defaults) else {
+      throw RemoteError("Open Otoha Remote and choose a stereo to control.")
+    }
+    guard expectedDeviceID == nil || expectedDeviceID == device.id else {
+      throw RemoteError("The linked stereo changed. Open Otoha Remote to check your selection.")
+    }
+    self.device = device
+    self.defaults = defaults
+  }
+
+  func checkSelection() throws {
+    try Task.checkCancellation()
+    guard LinkedStereo.device(in: defaults) == device else {
+      throw RemoteError("The linked stereo changed. Tap the control again.")
+    }
+  }
+
+  func resolve(discover: @escaping () async throws -> [ReceiverDevice]) async throws -> ReceiverDevice {
+    let saved = device
     // The app owns the selection. Keep a recovered endpoint as a hint for that link
     // and verify its identity on every tap, including after another address change.
     let key = "controlCenter.relocatedAddress." + saved.id
@@ -97,7 +112,7 @@ enum StereoVolumeCommand: String, CaseIterable, Sendable {
       group.addTask {
         // Avoid starting a LAN-wide scan if the saved endpoint recovers promptly.
         if retryAddress != nil { try await Task.sleep(for: .milliseconds(350)) }
-        return try await discover().first { $0.id == saved.id && $0.model == saved.model && $0.profile == saved.profile }
+        return try await discover().first { $0.matchesLink(saved) }
       }
       if let retryAddress {
         group.addTask {
@@ -119,7 +134,7 @@ enum StereoVolumeCommand: String, CaseIterable, Sendable {
       if let searchError { throw searchError }
       throw RemoteError("Check that your stereo is on and your iPhone is on its Wi-Fi.")
     }
-    if let url = target.descriptionURL, url != saved.descriptionURL {
+    if target.profile == saved.profile, let url = target.descriptionURL, url != saved.descriptionURL {
       defaults?.set([original: url.absoluteString], forKey: key)
     }
     return target

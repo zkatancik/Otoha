@@ -631,7 +631,8 @@
       "keys": {
         "louder": "volume-up",
         "quieter": "volume-down",
-        "mute": "mute-toggle",
+        "mute-on": "mute-on",
+        "mute-off": "mute-off",
         "wake": "power-on",
         "standby": "power-off",
         "sleep": "sleep",

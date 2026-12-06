@@ -1,5 +1,6 @@
 """Exercise real eISCP TCP/UDP framing on this computer. Optionally replay local NRI captures."""
 import contextlib
+import errno
 from pathlib import Path
 import socketserver
 import struct
@@ -52,7 +53,17 @@ class Control(socketserver.StreamRequestHandler):
 
 @contextlib.contextmanager
 def receiver(host, model, nri):
-    with socketserver.ThreadingTCPServer((host, 0), Control) as tcp, socketserver.UDPServer(tcp.server_address, UDP) as udp:
+    # eISCP discovery and control share a port number across two OS port spaces.
+    for attempt in range(16):
+        tcp = socketserver.ThreadingTCPServer((host, 0), Control)
+        try:
+            udp = socketserver.UDPServer(tcp.server_address, UDP)
+            break
+        except OSError as error:
+            tcp.server_close()
+            if error.errno != errno.EADDRINUSE or attempt == 15:
+                raise
+    with tcp, udp:
         tcp.daemon_threads = True
         udp.model = model
         tcp.nri, tcp.writes = nri, []

@@ -19,6 +19,15 @@
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.zkatancik.otoha.remote</string>
+			<key>CFBundleURLSchemes</key>
+			<array><string>otoha</string></array>
+		</dict>
+	</array>
 	<key>CFBundleDisplayName</key>
 	<string>Otoha Remote</string>
 	<key>CFBundleName</key>

@@ -58,7 +58,19 @@ You can set each button separately.
 If a button added before the update doesn’t show **Steps per tap**, remove it and add it again.
 For continuous adjustment, tap **Open Volume** and hold the volume rocker on a compatible receiver.
 
-Control Center uses the last stereo whose remote you opened.
+Add **Stereo Power** to switch your linked stereo on or put it in standby.
+For a dedicated button, tap it in edit mode and set **Power action** to **Turn On** or **Standby (Off)**.
+You can add it twice to keep both commands handy.
+Power uses the same Wi-Fi or paired infrared wake options as the remote.
+
+On iOS 17 or later, touch and hold the Lock Screen, choose **Customize**, and tap the widget area below the clock.
+Select **Otoha Remote** and add **Stereo Remote**.
+The circular widget opens the remote.
+The rectangular widget shows the stereo’s name and its supported volume and mute buttons.
+Tap the name to open the remote, or **Choose a stereo** to get started.
+Unlock your iPhone to use the volume buttons.
+
+Both the Lock Screen widget and Control Center use the last stereo whose remote you opened.
 If you removed that stereo and several remain, open a remote to choose a new target.
 On Wi-Fi Aura and Onyx, use **Mute** to silence the speaker and **Open Volume** to set a level or unmute.
 

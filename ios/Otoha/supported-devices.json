@@ -27,7 +27,7 @@
     {
       "name": "BluOS",
       "category": "Audio",
-      "controls": "Play or pause music and skip songs in your queue. If your player controls the volume, you can also adjust it or mute it here. Otoha has no BluOS power button. Playback can resume from network standby on some players.",
+      "controls": "Playback buttons control the current BluOS group. Volume and mute target the selected player when it has a variable output. Skip songs while playing a queue. Otoha has no BluOS power button. Playback can resume from network standby on some players.",
       "displayName": "BluOS music players"
     },
     {
@@ -45,7 +45,7 @@
     {
       "name": "UPnP AV",
       "category": "Audio",
-      "controls": "Adjust volume or control what’s playing. Available buttons depend on your player and what you’re listening to. Otoha offers no separate Power On button for these players.",
+      "controls": "Adjust the network player’s output or control playback. For TV audio, adjust the device driving the speakers. Available buttons depend on the player, output mode and current source. Otoha offers no separate Power On button for these players.",
       "displayName": "Sonos, Sony and WiiM"
     },
     {
@@ -665,13 +665,10 @@
         "CR-N775D",
         "HT-R693",
         "HT-R695",
-        "NS-6130",
-        "NS-6170",
         "R-N855",
         "TX-8130",
         "TX-8150",
         "TX-8250",
-        "TX-8270",
         "TX-8390",
         "TX-L20D",
         "TX-L50",
@@ -696,7 +693,28 @@
       ],
       "evidence": "Checked using saved information from this model",
       "source": "https://github.com/mkulesh/onpc/tree/81b55c2dd24b6f288ceb61a9777796e8a233cf7e/doc/ISCP/ReceiverInformation",
-      "note": "For the NS-6130 and NS-6170, adjust the volume on your amplifier."
+      "note": ""
+    },
+    {
+      "brand": "Onkyo",
+      "family": "eISCP",
+      "models": [
+        "NS-6130",
+        "NS-6170"
+      ],
+      "evidence": "Checked using saved information from this model",
+      "source": "https://github.com/mkulesh/onpc/tree/81b55c2dd24b6f288ceb61a9777796e8a233cf7e/doc/ISCP/ReceiverInformation",
+      "note": "These network players report a fixed output. Adjust the volume on your amplifier."
+    },
+    {
+      "brand": "Onkyo",
+      "family": "eISCP",
+      "models": [
+        "TX-8270"
+      ],
+      "evidence": "Checked using saved information from this model",
+      "source": "https://github.com/mkulesh/onpc/blob/81b55c2dd24b6f288ceb61a9777796e8a233cf7e/doc/ISCP/ReceiverInformation/TX-8270.xml",
+      "note": "Otoha adjusts the receiver’s main-room speakers on TV and music inputs. Use TV/TAPE for ARC, or select the input connected to your cable box or player. For the TV’s own speakers, use the TV volume. Zone 2 uses its own amplifier."
     },
     {
       "brand": "Onkyo",
@@ -706,7 +724,7 @@
       ],
       "evidence": "Checked using saved information from this model",
       "source": "https://github.com/mkulesh/onpc/tree/81b55c2dd24b6f288ceb61a9777796e8a233cf7e/doc/ISCP/ReceiverInformation",
-      "note": "For the NS-6130 and NS-6170, adjust the volume on your amplifier. Use ordinary standby for app wake. Holding the rear power button for three seconds selects low-power standby and requires a physical button press to wake."
+      "note": "Use ordinary standby for app wake. Holding the rear power button for three seconds selects low-power standby and requires a physical button press to wake."
     },
     {
       "brand": "Integra",

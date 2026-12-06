@@ -15,6 +15,25 @@ struct RemoteError: LocalizedError {
   }
 }
 
+struct DeviceDirectory: Decodable {
+  struct Family: Decodable, Identifiable {
+    var id: String { name }
+    let name, displayName, category, controls: String
+  }
+  struct Group: Decodable {
+    let brand, family, evidence, note, source: String
+    let models: [String]
+  }
+  let families: [Family]
+  let groups: [Group]
+  static let bundled: Self? = {
+    guard let url = Bundle.main.url(forResource: "supported-devices", withExtension: "json"),
+          let data = try? Data(contentsOf: url) else { return nil }
+    return try? JSONDecoder().decode(Self.self, from: data)
+  }()
+
+}
+
 struct ReceiverDevice: Codable, Identifiable, Equatable {
   let id: String
   var host: String
@@ -27,6 +46,17 @@ struct ReceiverDevice: Codable, Identifiable, Equatable {
   var handset: IRHandset?
   var artworkManufacturer: String?
   var artworkModelNumber: String?
+
+  // A receiver description can identify both a legacy renderer link and the native remote.
+  struct RendererLink: Codable, Equatable {
+    let id, model: String
+  }
+  var rendererLink: RendererLink?
+
+  func matchesLink(_ saved: ReceiverDevice) -> Bool {
+    (id == saved.id && profile == saved.profile && model == saved.model) ||
+      (saved.profile == "upnp" && rendererLink == RendererLink(id: saved.id, model: saved.model))
+  }
 
   // The HK 3700/3770 control service drops offline in full standby.
   var usesReachabilityForPower: Bool { profile == "stereo" }
@@ -61,21 +91,53 @@ struct ReceiverDevice: Codable, Identifiable, Equatable {
   }
 }
 
+enum StereoPowerCommand: String, CaseIterable, Sendable {
+  case toggle, wake, standby
+
+  var label: String {
+    switch self {
+    case .toggle: "On / standby"
+    case .wake: "Turn on"
+    case .standby: "Standby"
+    }
+  }
+}
+
 enum LinkedStereo {
   static let key = "directReceiver.v1"
+  static let widgetKind = "com.zkatancik.otoha.remote"
+  static let widgetURL = URL(string: "otoha://remote")!
+
   static var controlDefaults: UserDefaults? { UserDefaults(suiteName: "group.com.zkatancik.otoha") }
 
   static func device(in defaults: UserDefaults?) -> ReceiverDevice? {
     defaults?.data(forKey: key).flatMap { try? JSONDecoder().decode(ReceiverDevice.self, from: $0) }
   }
 
-  static func share(_ device: ReceiverDevice?, with defaults: UserDefaults?) {
-    guard let defaults, device != self.device(in: defaults) else { return }
+  static func displayName(for device: ReceiverDevice, in defaults: UserDefaults?) -> String {
+    defaults?.dictionary(forKey: "stereoNames.v1")?[device.id] as? String ?? device.defaultDisplayName
+  }
+
+  static func wakeBlaster(for device: ReceiverDevice, in defaults: UserDefaults?) -> LocalBlaster? {
+    guard let method = device.infraredWake, let bytes = defaults?.data(forKey: "directIR." + device.id),
+          let saved = try? JSONDecoder().decode(LocalBlaster.self, from: bytes) else { return nil }
+    switch method {
+    case .hk37xx:
+      guard saved.learnedOn == nil, saved.learnedForModel == nil else { return nil }
+    case .learnOn:
+      guard saved.canLearnPowerOn, saved.learnedForModel == device.model, saved.validLearnedOn else { return nil }
+    }
+    return saved
+  }
+
+  @discardableResult static func share(_ device: ReceiverDevice?, with defaults: UserDefaults?) -> Bool {
+    guard let defaults, device != self.device(in: defaults) else { return false }
     if let device {
       defaults.set(try? JSONEncoder().encode(device), forKey: key)
     } else {
       defaults.removeObject(forKey: key)
     }
+    return true
   }
 }
 
@@ -192,9 +254,16 @@ struct HarmanProfile: Decodable {
   func heartbeatReceived(_ bytes: Data) -> Bool {
     let xml = String(decoding: bytes, as: UTF8.self)
     let pattern = "<harman>\\s*<\(tag)>\\s*<common>\\s*<(status|control)>(.*?)</\\1>"
-    guard let match = xml.captures(pattern), match[2].xmlValue("name") == "heart-alive" else { return false }
-    return match[1].lowercased() == "status" ||
-      (target == "AVR" && ["Main Zone", "Zone 2"].contains(match[2].xmlValue("zone")))
+    guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators]) else {
+      return false
+    }
+    // A source or volume update can precede the heartbeat on the same socket.
+    return regex.matches(in: xml, range: NSRange(xml.startIndex..., in: xml)).contains { frame in
+      guard let kind = Range(frame.range(at: 1), in: xml), let body = Range(frame.range(at: 2), in: xml) else { return false }
+      let fields = String(xml[body])
+      return fields.xmlValue("name") == "heart-alive" && (xml[kind].lowercased() == "status" ||
+        (target == "AVR" && ["Main Zone", "Zone 2"].contains(fields.xmlValue("zone"))))
+    }
   }
 }
 

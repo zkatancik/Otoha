@@ -3,7 +3,11 @@ import Foundation
 
 enum ISCPReceiver {
   static let profile = "eiscp"
+  #if OTOHA_TEST_FIXTURES
+  static let defaultPort = ProcessInfo.processInfo.environment["OTOHA_FIXTURE_ISCP_PORT"].flatMap(UInt16.init) ?? 60128
+  #else
   static let defaultPort: UInt16 = 60128
+  #endif
   private static let unsupported = RemoteError("Otoha couldn’t find any controls on this stereo.")
   private static let unconfirmed = RemoteError("The receiver didn’t confirm the command.", diagnosticCode: "iscp.noReply")
 

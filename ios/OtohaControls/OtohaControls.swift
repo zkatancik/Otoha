@@ -6,10 +6,14 @@ import WidgetKit
   init() { Diagnostics.configure() }
 
   var body: some Widget {
-    VolumeDownButton()
-    VolumeUpButton()
-    MuteButton()
-    OpenVolumeButton()
+    StereoRemoteWidget()
+    if #available(iOS 18.0, *) {
+      StereoPowerControl()
+      VolumeDownButton()
+      VolumeUpButton()
+      MuteButton()
+      OpenVolumeButton()
+    }
   }
 }
 
@@ -31,7 +35,7 @@ extension StereoVolumeCommand: AppEnum {
     switch self {
     case .up: "Raise the stereo volume by your chosen number of steps."
     case .down: "Lower the stereo volume by your chosen number of steps."
-    case .mute: "Mute your stereo. On receivers, press again to unmute."
+    case .mute: "Mute your stereo. On models with a separate Unmute button, use Open Volume to unmute."
     }
   }
 
@@ -51,6 +55,7 @@ extension VolumeSteps: AppEnum {
   }
 }
 
+@available(iOS 18.0, *)
 struct VolumeStepConfiguration: ControlConfigurationIntent {
   static var title: LocalizedStringResource { "Volume adjustment" }
   @Parameter(title: "Steps per tap", default: .one) var steps: VolumeSteps
@@ -66,8 +71,11 @@ struct SendStereoVolumeIntent: AppIntent {
 
   @Parameter(title: "Steps per tap", default: .one) var steps: VolumeSteps
 
+  @Parameter(title: "Stereo ID") var receiverID: String?
+
   init() {}
-  init(_ command: StereoVolumeCommand, steps: VolumeSteps) {
+  init(_ command: StereoVolumeCommand, steps: VolumeSteps, receiverID: String? = nil) {
+    self.receiverID = receiverID
     self.command = command
     self.steps = steps
   }
@@ -75,7 +83,7 @@ struct SendStereoVolumeIntent: AppIntent {
   func perform() async throws -> some IntentResult {
     await Diagnostics.configure()
     do {
-      try await command.send(using: LinkedStereo.controlDefaults, steps: steps)
+      try await command.send(using: LinkedStereo.controlDefaults, steps: steps, expectedDeviceID: receiverID)
     } catch {
       await Diagnostics.report(error, during: .controlCenter)
       throw RemoteError.forListener(error)
@@ -84,14 +92,17 @@ struct SendStereoVolumeIntent: AppIntent {
   }
 }
 
+@available(iOS 18.0, *)
 private struct VolumeDownButton: ControlWidget {
   var body: some ControlWidgetConfiguration { volumeButton(.down) }
 }
 
+@available(iOS 18.0, *)
 private struct VolumeUpButton: ControlWidget {
   var body: some ControlWidgetConfiguration { volumeButton(.up) }
 }
 
+@available(iOS 18.0, *)
 private struct MuteButton: ControlWidget {
   var body: some ControlWidgetConfiguration {
     StaticControlConfiguration(kind: "com.zkatancik.otoha.volume.mute") {
@@ -102,6 +113,7 @@ private struct MuteButton: ControlWidget {
   }
 }
 
+@available(iOS 18.0, *)
 @MainActor private func volumeButton(_ command: StereoVolumeCommand) -> some ControlWidgetConfiguration {
   AppIntentControlConfiguration(kind: "com.zkatancik.otoha.volume." + command.rawValue,
                                 intent: VolumeStepConfiguration.self) { configuration in
@@ -111,6 +123,7 @@ private struct MuteButton: ControlWidget {
   .description(command.detail)
 }
 
+@available(iOS 18.0, *)
 @MainActor private func commandButton(_ command: StereoVolumeCommand, steps: VolumeSteps) -> some ControlWidgetTemplate {
   ControlWidgetButton(command.title, action: SendStereoVolumeIntent(command, steps: steps)) { isActive in
     Image(systemName: command.symbol)
@@ -119,6 +132,7 @@ private struct MuteButton: ControlWidget {
   }
 }
 
+@available(iOS 18.0, *)
 private struct OpenVolumeButton: ControlWidget {
   var body: some ControlWidgetConfiguration {
     StaticControlConfiguration(kind: "com.zkatancik.otoha.volume.open") {

@@ -146,18 +146,30 @@ DRX-3.1, DRX-3.2, DRX-3.3, DRX-5.2, DSX-3, DTM-6, DTR-40.5
 
 **Onkyo** · Checked using saved information from this model
 
-- CR-N575D, CR-N765, CR-N775, CR-N775D, HT-R693, HT-R695, NS-6130, NS-6170, R-N855, TX-8130
-- TX-8150, TX-8250, TX-8270, TX-8390, TX-L20D, TX-L50, TX-NR474, TX-NR555, TX-NR575E, TX-NR585
-- TX-NR626, TX-NR636, TX-NR646, TX-NR656, TX-NR676, TX-NR676E, TX-NR686, TX-NR696, TX-NR797, TX-RZ630
-- TX-RZ70, TX-RZ730, TX-RZ840, TX-RZ900
+- CR-N575D, CR-N765, CR-N775, CR-N775D, HT-R693, HT-R695, R-N855, TX-8130, TX-8150, TX-8250
+- TX-8390, TX-L20D, TX-L50, TX-NR474, TX-NR555, TX-NR575E, TX-NR585, TX-NR626, TX-NR636, TX-NR646
+- TX-NR656, TX-NR676, TX-NR676E, TX-NR686, TX-NR696, TX-NR797, TX-RZ630, TX-RZ70, TX-RZ730, TX-RZ840
+- TX-RZ900
 
-For the NS-6130 and NS-6170, adjust the volume on your amplifier. [More about this model](https://github.com/mkulesh/onpc/tree/81b55c2dd24b6f288ceb61a9777796e8a233cf7e/doc/ISCP/ReceiverInformation)
+[More about this model](https://github.com/mkulesh/onpc/tree/81b55c2dd24b6f288ceb61a9777796e8a233cf7e/doc/ISCP/ReceiverInformation)
+
+**Onkyo** · Checked using saved information from this model
+
+NS-6130, NS-6170
+
+These network players report a fixed output. Adjust the volume on your amplifier. [More about this model](https://github.com/mkulesh/onpc/tree/81b55c2dd24b6f288ceb61a9777796e8a233cf7e/doc/ISCP/ReceiverInformation)
+
+**Onkyo** · Checked using saved information from this model
+
+TX-8270
+
+Otoha adjusts the receiver’s main-room speakers on TV and music inputs. Use TV/TAPE for ARC, or select the input connected to your cable box or player. For the TV’s own speakers, use the TV volume. Zone 2 uses its own amplifier. [More about this model](https://github.com/mkulesh/onpc/blob/81b55c2dd24b6f288ceb61a9777796e8a233cf7e/doc/ISCP/ReceiverInformation/TX-8270.xml)
 
 **Onkyo** · Checked using saved information from this model
 
 NCP-302
 
-For the NS-6130 and NS-6170, adjust the volume on your amplifier. Use ordinary standby for app wake. Holding the rear power button for three seconds selects low-power standby and requires a physical button press to wake. [More about this model](https://github.com/mkulesh/onpc/tree/81b55c2dd24b6f288ceb61a9777796e8a233cf7e/doc/ISCP/ReceiverInformation)
+Use ordinary standby for app wake. Holding the rear power button for three seconds selects low-power standby and requires a physical button press to wake. [More about this model](https://github.com/mkulesh/onpc/tree/81b55c2dd24b6f288ceb61a9777796e8a233cf7e/doc/ISCP/ReceiverInformation)
 
 **Pioneer** · Checked using saved information from this model
 
@@ -173,7 +185,7 @@ For the NT-503, adjust the volume on your amplifier. NET STANDBY defaults to Off
 
 ## BluOS music players
 
-Play or pause music and skip songs in your queue. If your player controls the volume, you can also adjust it or mute it here. Otoha has no BluOS power button. Playback can resume from network standby on some players.
+Playback buttons control the current BluOS group. Volume and mute target the selected player when it has a variable output. Skip songs while playing a queue. Otoha has no BluOS power button. Playback can resume from network standby on some players.
 
 **Bluesound** · Listed by the manufacturer
 
@@ -381,7 +393,7 @@ Set up the player in the HEOS app first, then choose the room you want to contro
 
 ## Sonos, Sony and WiiM
 
-Adjust volume or control what’s playing. Available buttons depend on your player and what you’re listening to. Otoha offers no separate Power On button for these players.
+Adjust the network player’s output or control playback. For TV audio, adjust the device driving the speakers. Available buttons depend on the player, output mode and current source. Otoha offers no separate Power On button for these players.
 
 **IKEA / Sonos** · Based on published details for this model
 
@@ -531,4 +543,4 @@ For HK 3700 and HK 3770 power only. Requires a Tasmota device already set up to 
 
 The app and this reference share the [device catalog](../ios/Otoha/supported-devices.json). When confirming a product, record the exact model, firmware, connection method, buttons tried and observed results. Add its evidence and setup notes to the catalog, then run `python3 scripts/device_directory.py` to refresh this page. The native checks flag an outdated reference.
 
-For the underlying sources and test coverage, see the [network audio research](network-audio-research.md), [receiver profiles](device-compatibility.md), [eISCP captures](eiscp.md), [HEOS player notes](heos.md) and [infrared research](infrared-compatibility-research.md).
+For the model-by-model control evidence, see the [receiver and player control audit](control-protocol-audit.md). Additional sources include the [network audio research](network-audio-research.md), [receiver profiles](device-compatibility.md), [eISCP captures](eiscp.md), [HEOS player notes](heos.md) and [infrared research](infrared-compatibility-research.md).

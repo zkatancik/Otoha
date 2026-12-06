@@ -38,6 +38,20 @@ enum SoundTouchCheck {
     let rejected = await remote.send("source", "BLUETOOTH:")
     precondition(!rejected && remote.receiver?.lastSource == "PRODUCT:TV")
     let base = url.deletingLastPathComponent()
+    _ = try await LocalHTTP.fetch(URLRequest(url: base.appendingPathComponent("fixture/ignore-volume")))
+    let ignored = await remote.send("louder")
+    precondition(!ignored, "An acknowledged volume write left the TV target unchanged")
+    let ignoredMute = await remote.send("mute")
+    precondition(!ignoredMute, "Both MUTE key messages were acknowledged but mute did not change")
+    do {
+      try await StereoVolumeCommand.down.send(using: shared, discover: { [] })
+      fatalError("Control Center accepted an unchanged TV volume")
+    } catch let error as RemoteError {
+      precondition(error.diagnosticCode.map(String.init(describing:)) == "soundtouch.unconfirmedVolume")
+    }
+    _ = try await LocalHTTP.fetch(URLRequest(url: base.appendingPathComponent("fixture/lag-volume")))
+    let recovered = await remote.send("quieter")
+    precondition(recovered, "The TV volume target advanced on the second read")
     _ = try await LocalHTTP.fetch(URLRequest(url: base.appendingPathComponent("fixture/wrong-state-id")))
     let limited = try await SoundTouchPlayer.identify(url)
     precondition(limited.networkControls?.actions.contains("wake") == false)

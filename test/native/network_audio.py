@@ -11,6 +11,8 @@ import time
 import xml.etree.ElementTree as ET
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from response_delay import CommandReplies
+
 
 class AudioDevice(http.server.BaseHTTPRequestHandler):
     def reply(self, body, status=200):
@@ -55,13 +57,13 @@ class AudioDevice(http.server.BaseHTTPRequestHandler):
                     result["disable_flags"] = server.disable_flags
             elif command in ("setVolume", "setPower", "setInput", "setMute"):
                 args = parse_qs(query)
-                server.writes.append((command, args))
                 if command == "setMute":
                     server.muted = args["enable"] == ["true"]
                 if command == "setPower":
                     server.power, = args["power"]
                 if args.get("input") == ["phono"]:
                     result["response_code"] = 4
+                server.replies.record((command, args))
             else:
                 result["response_code"] = 3
             self.reply(json.dumps(result))
@@ -85,12 +87,12 @@ class AudioDevice(http.server.BaseHTTPRequestHandler):
             self.reply(f"<item><Power><value>{power.upper()}</value></Power><Mute><value>{'on' if server.muted else 'off'}</value></Mute></item>")
         elif command == "formiPhoneAppDirect.xml":
             wire = unquote(query)
-            server.writes.append(wire)
             if wire in ("MUON", "MUOFF"):
                 server.muted = wire == "MUON"
             power = ("PWON", "PWSTANDBY") if server.model in ("DRA-N4", "M-CR510", "M-CR610") else ("ZMON", "ZMOFF")
             if wire in power:
                 server.power = "on" if wire == power[0] else "standby"
+            server.replies.record(wire)
             self.reply("")
         else:
             self.reply("", 404)
@@ -130,7 +132,7 @@ def verify(binary, host):
             server.power = "standby"
             server.replaced = server.muted = False
             server.disable_flags = None
-            server.writes = []
+            server.replies = CommandReplies()
             threading.Thread(target=server.serve_forever, daemon=True).start()
             try:
                 subprocess.run([str(binary), "--network-audio", "http://%s:%d/device.xml" % server.server_address,
@@ -145,7 +147,8 @@ def verify(binary, host):
                     stereo = model in ("DRA-N4", "M-CR510", "M-CR610")
                     expected = ([] if stereo else ["SISAT/CBL"]) + source_commands
                     expected += (["PWON", "PWSTANDBY"] if stereo else ["ZMON", "ZMOFF"]) + ["MVUP", "MVDOWN", "MUON", "MUOFF"]
-                assert server.writes == expected, (server.writes, expected)
+                config = model or ("NR1604" if brand == "Marantz" else "WXA-50")
+                server.replies.verify(f"{brand} {config} ({'legacy' if legacy else 'current'} API)", expected)
             finally:
                 server.shutdown()
     print("Verified Yamaha MusicCast, Denon and Marantz discovery, commands, capability filtering, reconnect and Control Center.")
@@ -224,3 +227,4 @@ def replay(binary, host, directory):
             server.shutdown()
     assert (accepted, len(names), rejected) == (22, 20, 6), (accepted, names, rejected)
     print(f"Replayed {accepted} Denon/Marantz descriptors across {len(names)} receivers and rejected {rejected} HTML responses.")
+    return names

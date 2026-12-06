@@ -8,6 +8,7 @@ enum ISCPReceiver {
   #else
   static let defaultPort: UInt16 = 60128
   #endif
+  private static let maximumVolumeCode = 0xC8
   private static let unsupported = RemoteError("Otoha couldn’t find any controls on this stereo.")
   private static let unconfirmed = RemoteError("The receiver didn’t confirm the command.", diagnosticCode: "iscp.noReply")
 
@@ -70,10 +71,11 @@ enum ISCPReceiver {
       let power = try commands.reply("PWRQSTN")
       guard binaryState(power) else { throw unsupported }
       var controls = NetworkAudioControls(actions: ["wake", "standby"], sources: info?.sources ?? [])
+      if let maximum = info?.volumeMaximum { controls.volumeRange = .init(min: 0, max: maximum, step: 1) }
       // With no NRI data, let the amplifier itself confirm each optional capability.
       if let hasVolume = info?.hasVolume {
         if hasVolume { controls.actions += ["quieter", "louder"] }
-      } else if let volume = try? commands.reply("MVLQSTN"), volumeState(volume) {
+      } else if let volume = try? commands.reply("MVLQSTN"), volumeLevel(volume) != nil {
         controls.actions += ["quieter", "louder"]
       }
       if let mute = try? commands.reply("AMTQSTN"), binaryState(mute) { controls.actions.append("mute") }
@@ -110,29 +112,59 @@ enum ISCPReceiver {
     default: throw unsupported
     }
     try await localNetworkTask {
-      let connection = try Session(host: device.host, port: port)
-      let mac: String?, model: String?
-      if device.advertised == true {
-        let peer = try targetedIdentity(host: device.host, port: port)
-        mac = peer.mac
-        model = peer.model
-      } else {
-        let info = try information(connection)
-        mac = info.mac
-        model = info.model
+      var connection = try verifiedSession(for: device, port: port)
+      func currentState(_ query: String) throws -> String? {
+        do { return try connection.reply(query) }
+        catch {
+          // A timed-out query can leave a partial or late reply on this stream.
+          // Revalidate a fresh connection before issuing the single write.
+          connection = try verifiedSession(for: device, port: port)
+          return nil
+        }
       }
-      guard let mac, device.id == profile + "." + mac, model?.caseInsensitiveCompare(device.model) == .orderedSame else {
-        throw RemoteError("The stereo at this address changed. Search for your stereo again.")
-      }
-      try Task.checkCancellation()
-      let reply = try connection.reply(command)
       switch action {
-      case "wake", "standby", "source": guard reply == String(command.dropFirst(3)) else { throw unconfirmed }
-      case "louder", "quieter": guard volumeState(reply) else { throw unconfirmed }
-      case "mute": guard binaryState(reply) else { throw unconfirmed }
+      case "wake", "standby", "source":
+        let target = String(command.dropFirst(3))
+        _ = try connection.reply(command) { $0 == target }
+      case "louder", "quieter":
+        let baseline = try currentState("MVLQSTN").flatMap(volumeLevel)
+        let up = action == "louder"
+        let maximum = (controls.volumeRange?.max ?? maximumVolumeCode) * 16
+        _ = try connection.reply(command) { status in
+          guard let level = volumeLevel(status), level <= maximum else { throw unconfirmed }
+          guard let baseline else { return true }
+          if level == baseline { return level == (up ? maximum : 0) }
+          return up ? level > baseline : level < baseline
+        }
+      case "mute":
+        let baseline = try currentState("AMTQSTN")
+        _ = try connection.reply(command) { status in
+          guard binaryState(status) else { throw unconfirmed }
+          return status != baseline
+        }
       default: throw unsupported
       }
     }
+  }
+
+  private static func verifiedSession(for device: ReceiverDevice, port: UInt16) throws -> Session {
+    try Task.checkCancellation()
+    let connection = try Session(host: device.host, port: port)
+    let mac: String?, model: String?
+    if device.advertised == true {
+      let peer = try targetedIdentity(host: device.host, port: port)
+      mac = peer.mac
+      model = peer.model
+    } else {
+      let info = try information(connection)
+      mac = info.mac
+      model = info.model
+    }
+    guard let mac, device.id == profile + "." + mac, model?.caseInsensitiveCompare(device.model) == .orderedSame else {
+      throw RemoteError("The stereo at this address changed. Search for your stereo again.")
+    }
+    try Task.checkCancellation()
+    return connection
   }
 
   private static func port(of device: ReceiverDevice) -> UInt16? {
@@ -142,7 +174,13 @@ enum ISCPReceiver {
   }
 
   private static func binaryState(_ value: String) -> Bool { value == "00" || value == "01" }
-  private static func volumeState(_ value: String) -> Bool { (2...3).contains(value.count) && value.allSatisfy(\.isHexDigit) }
+  private static func volumeLevel(_ value: String) -> Int? {
+    let length = value.utf8.count
+    guard (2...3).contains(length), value.allSatisfy(\.isHexDigit), let raw = Int(value, radix: 16) else { return nil }
+    // Use a common ordering for the fine-step form (28 < 285 < 29).
+    let level = length == 2 ? raw * 16 : raw
+    return level <= maximumVolumeCode * 16 ? level : nil
+  }
 
   private static func normalizedMAC(_ raw: String) -> String? {
     let mac = raw.filter { $0 != ":" && $0 != "-" }.uppercased()
@@ -198,17 +236,20 @@ enum ISCPReceiver {
       socket = try LocalSocket.connect(to: host, port: port, until: LocalSocket.now + 1.4)
     }
 
-    func reply(_ command: String) throws -> String {
+    func reply(_ command: String, accepting: (String) throws -> Bool = { _ in true }) throws -> String {
       try Task.checkCancellation()
       let end = LocalSocket.now + 1.5
       try socket.write(wrap(Data(("!1" + command + "\r").utf8)), until: end)
       let prefix = Data(("!1" + command.prefix(3)).utf8)
-      // Status changes for other commands can arrive on the same connection before our reply.
+      // Unsolicited status can precede a reply, including the old state of the
+      // same input or power control. An absolute write confirms its target value.
       for _ in 0..<64 {
         let header = try read(16, until: end)
         let payload = try read(payloadLength(header), until: end)
         if payload.starts(with: prefix), let body = String(data: payload.dropFirst(prefix.count), encoding: .utf8) {
-          return body.trimmingCharacters(in: terminators)
+          let value = body.trimmingCharacters(in: terminators)
+          if try accepting(value) { return value }
+          if value == "N/A" { throw unconfirmed }
         }
       }
       throw unconfirmed
@@ -246,6 +287,7 @@ enum ISCPReceiver {
     var name: String?
     var mac: String?
     var hasVolume: Bool?
+    var volumeMaximum: Int?
     var mainZone = false
     var readSelectors = false
     var sources: [ReceiverInput] = []
@@ -260,7 +302,15 @@ enum ISCPReceiver {
       if stack == ["response"], let status = attributes["status"], status != "ok" { parser.abortParsing() }
       if stack == ["response", "device", "zonelist", "zone"], attributes["id"] == "1", attributes["value"] == "1" {
         mainZone = true
-        hasVolume = attributes["volmax"].flatMap(Int.init).map { $0 > 0 }
+        let maximum = attributes["volmax"].flatMap(Int.init)
+        hasVolume = maximum.map { $0 > 0 }
+        if let maximum, (1...100).contains(maximum) {
+          switch attributes["volstep"] {
+          case "0": volumeMaximum = maximum * 2
+          case "1": volumeMaximum = maximum
+          default: break
+          }
+        }
       }
       if stack == ["response", "device", "selectorlist", "selector"], attributes["value"] == "1",
          let zone = attributes["zone"].flatMap({ UInt32($0, radix: 16) }), zone & 1 == 1,

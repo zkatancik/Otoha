@@ -49,21 +49,20 @@ enum BluOSPlayer {
     let reply: AudioXML
     switch action {
     case "louder", "quieter", "mute":
-      var query = [URLQueryItem(name: "tell_slaves", value: "0")]
-      var requestedMute: String?
+      let current = try Volume(try await request("Volume"))
+      let local = URLQueryItem(name: "tell_slaves", value: "0")
       if action == "mute" {
-        let current = try await request("Volume")
-        guard current.name == "volume", let mute = current.attributes["mute"], ["0","1"].contains(mute) else {
-          throw RemoteError("The player did not report its mute setting.")
-        }
-        requestedMute = mute == "1" ? "0" : "1"
-        query.append(.init(name: "mute", value: requestedMute))
+        guard let muted = current.muted else { throw RemoteError("The player did not report its mute setting.") }
+        let target = URLQueryItem(name: "mute", value: muted ? "0" : "1")
+        let result = try Volume(try await request("Volume", [local, target]))
+        if result.muted == !muted { return }
       } else {
-        query.append(.init(name: "db", value: action == "louder" ? "1" : "-1"))
+        let louder = action == "louder"
+        let step = URLQueryItem(name: "db", value: louder ? "1" : "-1")
+        let result = try Volume(try await request("Volume", [local, step]))
+        try result.confirmStep(from: current, louder: louder)
+        return
       }
-      reply = try await request("Volume", query)
-      if reply.name == "volume", let level = Int(reply.text), (0...100).contains(level),
-         requestedMute == nil || requestedMute == reply.attributes["mute"] { return }
     case "play", "pause":
       reply = try await request(action == "play" ? "Play" : "Pause")
       if reply.name == "state", reply.text == action || (action == "play" && reply.text == "stream") { return }
@@ -75,6 +74,57 @@ enum BluOSPlayer {
     default: throw RemoteError("This control is unavailable on BluOS.")
     }
     throw RemoteError("The BluOS player did not confirm the command.")
+  }
+
+  private struct Volume {
+    let muted: Bool?
+    let percent: Int?
+    let db: Double?
+
+    init(_ node: AudioXML) throws {
+      guard node.name == "volume", let level = Int(node.text), (0...100).contains(level) else {
+        throw RemoteError("The player did not report an adjustable volume.")
+      }
+      switch node.attributes["mute"] {
+      case "0": muted = false
+      case "1": muted = true
+      case nil: muted = nil
+      default: throw RemoteError("The player did not report its mute setting.")
+      }
+      // A muted player reports silence. Its remembered gain is the setting a step can adjust.
+      let remembered = muted == true
+      if remembered, let saved = node.attributes["muteVolume"] {
+        guard let value = Int(saved), (0...100).contains(value) else { throw Self.unconfirmed }
+        percent = value
+      } else {
+        percent = remembered ? nil : level
+      }
+      if let value = node.attributes[remembered ? "muteDb" : "db"] {
+        guard let parsed = Double(value), parsed.isFinite else { throw Self.unconfirmed }
+        db = parsed
+      } else {
+        db = nil
+      }
+    }
+
+    private static var unconfirmed: RemoteError {
+      RemoteError("The player didn’t confirm the requested volume change.")
+    }
+
+    func confirmStep(from before: Volume, louder: Bool) throws {
+      let percentChange = before.percent.flatMap { start in percent.map { $0 - start } }
+      if let change = percentChange, louder ? change < 0 : change > 0 { throw Self.unconfirmed }
+      guard let start = before.db, let end = db else {
+        // Without dB, the rounded integer can legitimately stay the same after a 1 dB step.
+        guard percentChange != nil else { throw Self.unconfirmed }
+        return
+      }
+      if louder ? end < start : end > start { throw Self.unconfirmed }
+      // A partial step can hit a configured limit. At an endpoint an outward step is already satisfied.
+      if end == start, (percentChange ?? 0) == 0, percent != (louder ? 100 : 0) {
+        throw RemoteError("The player’s volume stayed the same. It may be at its configured limit.")
+      }
+    }
   }
 
   static func discover() async throws -> [ReceiverDevice] {

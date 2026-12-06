@@ -1,4 +1,4 @@
-"""Exercise the actual Swift remote against fixtures bound only to this computer's LAN address."""
+"""Exercise the Swift remote against local protocol fixtures."""
 import ctypes
 import http.server
 import json
@@ -16,11 +16,28 @@ import time
 from urllib.parse import parse_qs, urlsplit
 
 root = Path(__file__).resolve().parents[2]
+if not __debug__:
+    raise SystemExit("The native checks require Python assertions. Run without -O or PYTHONOPTIMIZE.")
 subprocess.run([sys.executable, str(root / "scripts/device_directory.py"), "--check"], check=True)
 subprocess.run([sys.executable, str(root / "design/verify_products.py")], check=True)
-with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
-    route.connect(("239.255.255.250", 1900))
-    host = route.getsockname()[0]
+conformance_run = os.environ.get("OTOHA_CONFORMANCE") == "1"
+if conformance_run:
+    host = "127.0.0.1"
+    # Threading servers otherwise print exceptions and let the test continue.
+    # A malformed request could then pass a case that expects a rejected write.
+    fixture_errors = []
+    def record_fixture_error(server, request, client_address):
+        error = sys.exc_info()[1]
+        if not isinstance(error, (BrokenPipeError, ConnectionResetError)):
+            fixture_errors.append(f"{type(server).__name__}: {type(error).__name__}: {error}")
+        original_handle_error(server, request, client_address)
+
+    original_handle_error = socketserver.BaseServer.handle_error
+    socketserver.BaseServer.handle_error = record_fixture_error
+else:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
+        route.connect(("239.255.255.250", 1900))
+        host = route.getsockname()[0]
 
 frames = []
 learned_signal = bytes.fromhex("26 00 06 00 10 11 20 21 40 41")
@@ -178,7 +195,7 @@ class Blaster(socketserver.DatagramRequestHandler):
             else:
                 assert op == 0x6a
                 payload = self.crypt(data[56:], bytes(range(16)), True)
-                extended = self.server.product == 0x51da
+                extended = self.server.extended
                 if extended:
                     size, = struct.unpack_from("<H", payload)
                     assert 4 <= size <= len(payload) - 2
@@ -230,6 +247,7 @@ class RMFixture(socketserver.UDPServer):
     def __init__(self, product, mac):
         super().__init__((host, 0), Blaster)
         self.product = product
+        self.extended = product == 0x51da
         self.mac = bytes.fromhex(mac)
         self.sent = []
         self.actions = []
@@ -267,7 +285,7 @@ with tempfile.TemporaryDirectory() as folder, http.server.ThreadingHTTPServer((h
         shutil.copy(root / "ios/Otoha" / catalog, folder)
     subprocess.run(["xcrun", "swiftc", "-DOTOHA_TEST_FIXTURES", "-o", str(binary), *[str(root / f"ios/Otoha/{name}.swift") for name in files],
                     str(root / "ios/OtohaControls/StereoVolumeCommand.swift"),
-                    *[str(Path(__file__).with_name(f)) for f in ["ConnectionCheck.swift", "ReceiverRoutingCheck.swift", "ISCPReceiverCheck.swift", "SoundTouchCheck.swift", "PlayerCheck.swift", "HEOSPlayerCheck.swift"]],
+                    *[str(Path(__file__).with_name(f)) for f in ["ConnectionCheck.swift", "ReceiverRoutingCheck.swift", "ISCPReceiverCheck.swift", "SoundTouchCheck.swift", "PlayerCheck.swift", "BluOSCaptureCheck.swift", "HEOSPlayerCheck.swift"]],
                     str(Path(__file__).with_name("DirectRemoteCheck.swift")),
                     str(Path(__file__).with_name("InfraredExpansionCheck.swift"))], check=True)
     import receiver_routing_fixture
@@ -288,11 +306,15 @@ with tempfile.TemporaryDirectory() as folder, http.server.ThreadingHTTPServer((h
     import iscp_fixture, soundtouch_fixture, player_fixture, heos_fixture
     for fixture in [iscp_fixture, soundtouch_fixture, player_fixture, heos_fixture]:
         fixture.verify(binary, host)
+    replays = {}
     for key, replay in [("OTOHA_ISCP_CAPTURES", iscp_fixture.replay),
                         ("OTOHA_DENON_CAPTURES", network_audio.replay),
                         ("OTOHA_SONOS_CAPTURES", player_fixture.replay_sonos)]:
         if directory := os.environ.get(key):
-            replay(binary, host, directory)
+            if key == "OTOHA_ISCP_CAPTURES" and conformance_run:
+                replays[key] = replay(binary, host, directory, require_workbooks=True)
+            else:
+                replays[key] = replay(binary, host, directory)
     cycle = [("harman_volume", "")]
     recovery_and_steps = [("volume-up", "")] * 7 + [("mute-toggle", "")] + [("volume-down", "")] * 2
     assert frames == ([("volume-up", ""), ("volume-down", ""), ("mute-toggle", "")] + recovery_and_steps +
@@ -333,3 +355,13 @@ with tempfile.TemporaryDirectory() as folder, http.server.ThreadingHTTPServer((h
     assert fields[:6] == ["sendir", "1:1", "1", "38000", "1", "1"]
     check_pulse_times("iTach / Flex", [int(n) for n in fields[6:]], 1_000_000 / 38000, expected)
     print("Verified HK Power On requests for BroadLink, IRKit, Nature Remo, Tasmota and Global Caché.")
+    if conformance_run:
+        import broadlink_registry
+        import bluos_captures
+        from conformance import coverage
+        products = broadlink_registry.replay(binary, host, os.environ["OTOHA_BROADLINK_REGISTRY"], RMFixture, learned_signal)
+        bluos = bluos_captures.replay(binary, host, os.environ["OTOHA_BLUOS_CAPTURES"])
+        if fixture_errors:
+            raise RuntimeError("Local fixture handlers failed:\n" + "\n".join(fixture_errors))
+        coverage(replays["OTOHA_ISCP_CAPTURES"], replays["OTOHA_DENON_CAPTURES"], replays["OTOHA_SONOS_CAPTURES"],
+                 products, bluos, os.environ.get("OTOHA_COVERAGE_REPORT"))

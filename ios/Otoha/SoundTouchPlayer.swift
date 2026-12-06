@@ -119,6 +119,15 @@ enum SoundTouchPlayer {
     try await Task { try await post(url, path: "key", body: release) }.value
   }
 
+  private static func confirmVolume(_ url: URL, id: String, matches: (AudioXML) -> Bool) async throws {
+    // A successful write can precede the target or mute setting becoming visible.
+    if matches(try await state(url, path: "volume", root: "volume", id: id)) { return }
+    try await Task.sleep(for: .milliseconds(200))
+    guard matches(try await state(url, path: "volume", root: "volume", id: id)) else {
+      throw RemoteError("The SoundTouch system didn’t confirm the new setting.", diagnosticCode: "soundtouch.unconfirmedVolume")
+    }
+  }
+
   static func send(_ action: String, value: String?, to device: ReceiverDevice) async throws {
     guard let url = device.descriptionURL, let controls = device.networkControls else { throw unavailable }
     guard action == "source" ? controls.sources.contains(where: { $0.id == value }) : controls.actions.contains(action) else {
@@ -135,11 +144,13 @@ enum SoundTouchPlayer {
       if next != target {
         try Task.checkCancellation()
         try await post(url, path: "volume", body: "<volume>\(next)</volume>")
+        try await confirmVolume(url, id: device.id) { level($0) == next }
       }
     case "mute":
       let volume = try await state(url, path: "volume", root: "volume", id: device.id)
-      guard isMuted(volume) != nil else { throw unavailable }
+      guard let muted = isMuted(volume) else { throw unavailable }
       try await press("MUTE", at: url)
+      try await confirmVolume(url, id: device.id) { isMuted($0) == !muted }
     case "source":
       let available = try await inputs(url, id: device.id)
       guard let input = available.first(where: { $0.id == value }) else { throw unavailable }

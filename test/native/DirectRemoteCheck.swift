@@ -348,6 +348,22 @@ import Foundation
   }
 
   @MainActor static func main() async throws {
+    if CommandLine.arguments[1] == "--bluos-capture" {
+      try await verifyBluOSCapture(CommandLine.arguments)
+      return
+    }
+    if CommandLine.arguments[1] == "--broadlink-product" {
+      let saved = LocalBlaster(id: "rm-001122334455", label: "", kind: .broadlink,
+                               host: CommandLine.arguments[2], port: UInt16(CommandLine.arguments[3])!)
+      guard let found = try await BroadLink.identifyAtSavedAddress(saved) else {
+        print("unsupported")
+        return
+      }
+      let signal = Data([0x26, 0, 6, 0, 0x10, 0x11, 0x20, 0x21, 0x40, 0x41])
+      try await DirectInfrared.sendLearned(signal, through: found)
+      print(found.label)
+      return
+    }
     if CommandLine.arguments[1] == "--receiver-routing" {
       try await checkReceiverRouting(URL(string: CommandLine.arguments[2])!)
       return

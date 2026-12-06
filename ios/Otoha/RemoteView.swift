@@ -110,6 +110,22 @@ struct RemoteView: View {
   private var showingAdChoice: Bool { showingAdChoiceSheet || showingWeeklyReminder }
   @State private var consideredOffer = false
   @State private var rootVisible = false
+  enum Opening {
+    case checking, ready, deferredFooter
+
+    func waitsForRemote(layoutReady: Bool) -> Bool { self == .checking || !layoutReady }
+
+    // The first result fixes the footer geometry until the next visit.
+    mutating func finishChecking(verified: Bool) {
+      guard self == .checking else { return }
+      self = verified ? .ready : .deferredFooter
+    }
+
+    mutating func enteredBackground() {
+      if self == .deferredFooter { self = .checking }
+    }
+  }
+  @State private var opening = Opening.checking
   @State private var checkingAppOpen = false
   @State private var usedVolumeShortcut = false
   @ObservedObject private var volumeNavigation = VolumeNavigation.shared
@@ -151,19 +167,25 @@ struct RemoteView: View {
   }
 
   private var deviceID: String? { equipment?.device.id }
+  private var preparingRemote: Bool { opening.waitsForRemote(layoutReady: loadedLayoutID == deviceID) }
+  private var coversRemote: Bool {
+    preparingRemote || checkingAppOpen || ads.presentingOpen != nil
+  }
   private var arrangement: RemoteArrangement {
     saved ?? equipment.map(RemoteArrangement.standard) ?? RemoteArrangement(modules: [], inputs: [])
   }
 
   private func adSupported<Content: View>(@ViewBuilder _ content: @escaping () -> Content) -> some View {
-    AdSupportedLayout(access: purchase.access, enabled: canShowFooter && !checkingAppOpen,
+    AdSupportedLayout(access: purchase.access, enabled: opening == .ready && canShowFooter && !checkingAppOpen,
                       goAdFree: presentAdChoice, content: content)
   }
 
   private var navigation: some View {
     NavigationStack {
       GeometryReader { area in
-        if let equipment {
+        if preparingRemote {
+          Color.clear
+        } else if let equipment {
           Group {
             if ConsoleSplit.usesConsole(in: area) {
               ListeningConsole(device: equipment, editing: editing, open: { panel = $0 }) {
@@ -212,16 +234,23 @@ struct RemoteView: View {
         }
       }.animateChange(of: remote.feedback).allowsHitTesting(false)
     }
-    .accessibilityHidden(checkingAppOpen || ads.presentingOpen != nil)
-    .allowsHitTesting(!checkingAppOpen && ads.presentingOpen == nil)
+    .accessibilityHidden(coversRemote)
+    .allowsHitTesting(!coversRemote)
     .overlay {
-      if checkingAppOpen || ads.presentingOpen != nil {
+      if coversRemote {
         ZStack {
-          Palette.face.ignoresSafeArea()
-          OtohaSignature().foregroundStyle(Palette.faceInk)
+          Color("OpeningBackground")
+          Image("OtohaMark")
         }
+        .ignoresSafeArea()
         .accessibilityElement(children: .ignore).accessibilityLabel("Opening Otoha")
       }
+    }
+    .task(id: opening == .checking && scene == .active) {
+      guard opening == .checking, scene == .active else { return }
+      // A stalled purchase check must not block the controls or resize them later in this visit.
+      do { try await Task.sleep(for: .seconds(1)) } catch { return }
+      opening.finishChecking(verified: false)
     }
     .task(id: checkingAppOpen && scene == .active) {
       guard checkingAppOpen, scene == .active else { return }
@@ -307,6 +336,7 @@ struct RemoteView: View {
     }
     .onChange(of: scene, initial: true) { _, phase in
       if phase == .background {
+        opening.enteredBackground()
         remote.enteredBackground()
         consideredOffer = false
         ads.enteredBackground()
@@ -327,6 +357,7 @@ struct RemoteView: View {
       ads.followedAd = false
       ads.verifiedThisVisit = true
       offerSetup()
+      opening.finishChecking(verified: true)
       ads.preloadAppOpen()
     }
     .task(id: ads.verifiedThisVisit && purchase.access == .free && scene != .background) {

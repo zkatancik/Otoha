@@ -62,11 +62,10 @@ final class LifetimePurchaseTests: XCTestCase {
     }
 
     XCTAssertEqual(footerSpace(width: 390, height: 763, access: .free, enabled: false), 0, accuracy: 0.5)
-    for access in [LifetimePurchase.Access.checking, .free] {
-      let slot = try XCTUnwrap(FreeAdBanner.frame(in: CGSize(width: 390, height: 763), unfolded: false, divisions: []))
-      XCTAssertEqual(slot.width, 390)
-      XCTAssertEqual(footerSpace(width: 390, height: 763, access: access), slot.height + 68, accuracy: 0.5)
-    }
+    XCTAssertEqual(footerSpace(width: 390, height: 763, access: .checking), 0, accuracy: 0.5)
+    let slot = try XCTUnwrap(FreeAdBanner.frame(in: CGSize(width: 390, height: 763), unfolded: false, divisions: []))
+    XCTAssertEqual(slot.width, 390)
+    XCTAssertEqual(footerSpace(width: 390, height: 763, access: .free), slot.height + 68, accuracy: 0.5)
     XCTAssertEqual(footerSpace(width: 390, height: 763, access: .adFree), 0, accuracy: 0.5)
     let wide = try XCTUnwrap(FreeAdBanner.frame(in: CGSize(width: 920, height: 620), unfolded: true, divisions: []))
     XCTAssertEqual(footerSpace(width: 920, height: 620, access: .free), wide.height + 68, accuracy: 0.5)
@@ -74,6 +73,25 @@ final class LifetimePurchaseTests: XCTestCase {
     XCTAssertEqual(footerSpace(width: 300, height: 763, access: .free), 0, accuracy: 0.5)
     XCTAssertEqual(footerSpace(width: 763, height: 320, access: .free), 118, accuracy: 0.5)
     XCTAssertEqual(footerSpace(width: 763, height: 290, access: .free), 0, accuracy: 0.5)
+  }
+
+  func testOpeningWaitsForSavedLayoutAndKeepsLatePurchaseChecksFromResizingTheRemote() {
+    var opening = RemoteView.Opening.checking
+    XCTAssertTrue(opening.waitsForRemote(layoutReady: true))
+    opening.finishChecking(verified: false) // The foreground check timed out.
+    XCTAssertTrue(opening.waitsForRemote(layoutReady: false))
+    XCTAssertFalse(opening.waitsForRemote(layoutReady: true))
+    opening.finishChecking(verified: true)
+    XCTAssertEqual(opening, .deferredFooter)
+
+    opening.enteredBackground()
+    XCTAssertTrue(opening.waitsForRemote(layoutReady: true))
+    opening.finishChecking(verified: true)
+    XCTAssertTrue(opening.waitsForRemote(layoutReady: false))
+    XCTAssertFalse(opening.waitsForRemote(layoutReady: true))
+    opening.finishChecking(verified: false) // A late timeout cannot hide the footer.
+    opening.enteredBackground()
+    XCTAssertEqual(opening, .ready)
   }
 
   func testPairedControlsStayOnOneRowWhenDuoUnfolds() throws {

@@ -201,7 +201,7 @@ struct AdSupportedLayout<Content: View>: View {
       let unfolded = ConsoleSplit.usesConsole(in: area)
       VStack(spacing: 0) {
         content()
-        if enabled, access != .adFree, ads.bannerID != nil, !ads.suppressInlineAds,
+        if enabled, access == .free, let id = ads.bannerID, !ads.suppressInlineAds,
            let slot = FreeAdBanner.frame(in: area, unfolded: unfolded) {
           VStack(spacing: 12) {
             Button(action: goAdFree) {
@@ -211,9 +211,8 @@ struct AdSupportedLayout<Content: View>: View {
             }
             .buttonStyle(.plain).foregroundStyle(Palette.apricot)
             .background(Palette.panelFar, in: Capsule())
-            .disabled(access != .free)
             ZStack {
-              if ads.verifiedThisVisit, access == .free, ads.ready, let id = ads.bannerID {
+              if ads.verifiedThisVisit, ads.ready {
                 FreeAdBanner(size: slot.size, unitID: id)
                   .id(slot.width).id(slot.height)
               }

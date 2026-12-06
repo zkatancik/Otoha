@@ -126,6 +126,7 @@ struct RemoteView: View {
     }
   }
   @State private var opening = Opening.checking
+  @State private var showingLaunchMark = true
   @State private var checkingAppOpen = false
   @State private var usedVolumeShortcut = false
   @ObservedObject private var volumeNavigation = VolumeNavigation.shared
@@ -237,14 +238,20 @@ struct RemoteView: View {
     .accessibilityHidden(coversRemote)
     .allowsHitTesting(!coversRemote)
     .overlay {
-      if coversRemote {
-        ZStack {
-          Color("OpeningBackground")
-          Image("OtohaMark")
-        }
-        .ignoresSafeArea()
-        .accessibilityElement(children: .ignore).accessibilityLabel("Opening Otoha")
+      ZStack {
+        Color("OpeningBackground")
+        Image("OtohaMark")
       }
+      .ignoresSafeArea()
+      .compositingGroup()
+      .opacity(coversRemote || showingLaunchMark ? 1 : 0)
+      .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: showingLaunchMark)
+      .accessibilityElement(children: .ignore).accessibilityLabel("Opening Otoha")
+      .accessibilityHidden(!coversRemote)
+      .allowsHitTesting(coversRemote)
+    }
+    .onChange(of: coversRemote) {
+      if !coversRemote { showingLaunchMark = false }
     }
     .task(id: opening == .checking && scene == .active) {
       guard opening == .checking, scene == .active else { return }

@@ -59,17 +59,16 @@ enum StereoVolumeCommand: String, CaseIterable, Sendable {
       let blaster = try await handset.resolve()
       return { try await handset.send(action, through: blaster) }
     }
-    if let api = NetworkAudioAPI(rawValue: saved.profile) {
-      let target = try await Self.resolve(saved, using: defaults, discover: discover)
+    let target = try await Self.resolve(saved, using: defaults, discover: discover)
+    if let api = NetworkAudioAPI(rawValue: target.profile) {
       return { try await api.send(action, value: nil, to: target) }
     }
-    guard let profile = HarmanCatalog.shared.profiles[saved.profile] else {
+    guard let profile = HarmanCatalog.shared.profiles[target.profile] else {
       throw RemoteError("Open Otoha Remote and reconnect your stereo.", diagnosticCode: "catalog.profileMissing")
     }
     guard let key = profile.keys[action] ?? (self == .mute ? profile.keys["mute-on"] : nil) else {
-      throw RemoteError("Use Open Volume to set the level on your " + saved.model + ".")
+      throw RemoteError("Use Open Volume to set the level on your " + target.model + ".")
     }
-    let target = try await Self.resolve(saved, using: defaults, discover: discover)
     let packet = profile.packet(key)
     return { try await ReceiverNetwork.transmit(target, packets: [packet]) }
   }
@@ -97,7 +96,7 @@ enum StereoVolumeCommand: String, CaseIterable, Sendable {
       group.addTask {
         // Avoid starting a LAN-wide scan if the saved endpoint recovers promptly.
         if retryAddress != nil { try await Task.sleep(for: .milliseconds(350)) }
-        return try await discover().first { $0.id == saved.id && $0.model == saved.model && $0.profile == saved.profile }
+        return try await discover().first { $0.matchesLink(saved) }
       }
       if let retryAddress {
         group.addTask {
@@ -119,7 +118,7 @@ enum StereoVolumeCommand: String, CaseIterable, Sendable {
       if let searchError { throw searchError }
       throw RemoteError("Check that your stereo is on and your iPhone is on its Wi-Fi.")
     }
-    if let url = target.descriptionURL, url != saved.descriptionURL {
+    if target.profile == saved.profile, let url = target.descriptionURL, url != saved.descriptionURL {
       defaults?.set([original: url.absoluteString], forKey: key)
     }
     return target

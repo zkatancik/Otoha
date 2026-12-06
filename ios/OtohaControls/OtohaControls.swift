@@ -31,7 +31,7 @@ extension StereoVolumeCommand: AppEnum {
     switch self {
     case .up: "Raise the stereo volume by your chosen number of steps."
     case .down: "Lower the stereo volume by your chosen number of steps."
-    case .mute: "Mute your stereo. On receivers, press again to unmute."
+    case .mute: "Mute your stereo. On models with a separate Unmute button, use Open Volume to unmute."
     }
   }
 

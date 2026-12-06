@@ -51,6 +51,7 @@ import Foundation
       let hasExtendedKeys = base != "AVR 161" && base != "AVR 1610"
       precondition((controls["info"] != nil) == hasExtendedKeys && inputs.contains("sourceD") == hasExtendedKeys)
     case "bds3":
+      precondition(receiver.actions.contains("mute-on") && receiver.actions.contains("mute-off") && !receiver.actions.contains("mute"))
       checkPacket("topMenu", nil, "Top_menu")
       checkPacket("repeatAB", nil, "Repeat_AB")
       precondition(controls["setBass"] == nil && inputs.contains("component"))
@@ -258,6 +259,8 @@ import Foundation
     case "AVC-A10H": expectedInputs = ["sat/cbl", "game1", "game2"]
     case "AVR-X4100W": expectedInputs = ["sat/cbl", "favorites", "server", "iradio"]
     case "DRA-N4": expectedInputs = ["bt", "usb", "digitalin1", "analogin", "iradio", "server", "spotify"]
+    case "M-CR510": expectedInputs = ["aux4", "aux2"]
+    case "M-CR610": expectedInputs = ["aux4", "aux2", "aux3", "cd", "tuner"]
     default: expectedInputs = yamaha ? ["hdmi1", "phono"] : ["sat/cbl"]
     }
     precondition(state.sources.map(\.id) == expectedInputs)
@@ -273,6 +276,22 @@ import Foundation
       precondition(!rejected && remote.receiver?.lastSource == "hdmi1")
       precondition(remote.receiver?.listening.inputChanged == inputCue)
       precondition(remote.receiver?.listening.commandChanged == inputCue)
+      // The zone can change its output mode after the stereo has already been linked.
+      func setDisableFlags(_ flags: Int) async throws {
+        let endpoint = url.deletingLastPathComponent().appendingPathComponent("disable-flags")
+        var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)!
+        components.query = String(flags)
+        _ = try await LocalHTTP.fetch(URLRequest(url: components.url!))
+      }
+      try await setDisableFlags(1)
+      let volumeDisabled = await remote.send("louder")
+      precondition(!volumeDisabled, "Yamaha disabled main-zone volume for this output.")
+      try await setDisableFlags(2)
+      do {
+        try await StereoVolumeCommand.mute.send(using: shared, discover: { [] })
+        fatalError("Control Center sent mute while the Yamaha zone disabled it.")
+      } catch is RemoteError {}
+      try await setDisableFlags(4) // Only link audio delay is disabled.
     }
     if !yamaha {
       for id in expectedInputs.dropFirst() {
@@ -295,6 +314,8 @@ import Foundation
       try await command.send(using: shared, discover: { fatalError("Should reidentify at saved address") })
     }
     _ = try await LocalHTTP.fetch(URLRequest(url: url.deletingLastPathComponent().appendingPathComponent("replace")))
+    let stale = await remote.send("louder")
+    precondition(!stale, "A receiver that took this address while the remote was open must never receive a step.")
     do {
       try await StereoVolumeCommand.up.send(using: shared, discover: { [] })
       fatalError("A reassigned IP must never receive a volume command.")
@@ -327,6 +348,10 @@ import Foundation
   }
 
   @MainActor static func main() async throws {
+    if CommandLine.arguments[1] == "--receiver-routing" {
+      try await checkReceiverRouting(URL(string: CommandLine.arguments[2])!)
+      return
+    }
     if CommandLine.arguments[1] == "--connection" {
       try await checkConnection(url: URL(string: CommandLine.arguments[2])!, power: URL(fileURLWithPath: CommandLine.arguments[3]))
       return
@@ -355,6 +380,51 @@ import Foundation
     }
     if CommandLine.arguments[1] == "--player" {
       try await verifyPlayer(URL(string: CommandLine.arguments[2])!, family: CommandLine.arguments[3])
+      return
+    }
+    if CommandLine.arguments[1] == "--harman-handset" {
+      let profile = CommandLine.arguments[3]
+      let device = ReceiverDevice(id: "fixture." + profile, host: CommandLine.arguments[2],
+                                  model: profile == "avr" ? "AVR 161/1610" : "BDS G3",
+                                  name: "Listening room", profile: profile)
+      let suite = "HandsetFixture." + UUID().uuidString
+      let defaults = UserDefaults(suiteName: suite)!
+      defer { defaults.removePersistentDomain(forName: suite) }
+      let remote = Remote(defaults: defaults, controlDefaults: defaults, discover: { [device] })
+      _ = try await remote.locateDevices()
+      try await remote.linkDevice(device.id)
+      let actions = profile == "avr" ? ["louder", "louder"] : RemoteModule.volume.controlOptions(for: remote.receiver!).map(\.id)
+      for action in actions {
+        let sent = await remote.send(action)
+        precondition(sent)
+      }
+      if profile == "bds3" {
+        try await StereoVolumeCommand.mute.send(using: defaults, discover: { [device] })
+      } else {
+        let firstPress = CommandLine.arguments[4]
+        let batch = Task { try await StereoVolumeCommand.up.send(using: defaults, steps: .three, discover: { [device] }) }
+        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+        while !FileManager.default.fileExists(atPath: firstPress) {
+          precondition(ContinuousClock.now < deadline)
+          try await Task.sleep(for: .milliseconds(5))
+        }
+        // Change rooms after Control Center's normal 190 ms repeat interval but during the stock cooldown.
+        try await Task.sleep(for: .milliseconds(300))
+        LinkedStereo.share(nil, with: defaults)
+        do {
+          try await batch.value
+          fatalError("A queued volume adjustment continued after changing the selected stereo.")
+        } catch is RemoteError {}
+      }
+      return
+    }
+    if CommandLine.arguments[1] == "--denon-capture" {
+      let url = URL(string: CommandLine.arguments[2])!
+      do {
+        let device = try await NetworkAudioAPI.denon.identify(at: url)
+        let data = try JSONEncoder().encode(device.networkControls)
+        print(device.model + "\t" + String(decoding: data, as: UTF8.self))
+      } catch is RemoteError { print("unsupported") }
       return
     }
     if CommandLine.arguments[1] == "--network-audio" {
@@ -636,7 +706,8 @@ import Foundation
     try setPowerState("off")
     await withBlaster.refresh()
     let infraredWake = await withBlaster.pressPower(for: devices[0].id)
-    precondition(infraredWake && withBlaster.receiver?.connection == .offline)
+    precondition(infraredWake, withBlaster.feedback ?? "The linked infrared blaster did not confirm Power On")
+    precondition(withBlaster.receiver?.connection == .offline, "An infrared request cannot confirm the receiver is online")
     try setPowerState("on")
     let poweredOff = await withBlaster.pressPower(for: devices[0].id)
     precondition(poweredOff && withBlaster.receiver?.listening.standby == true,

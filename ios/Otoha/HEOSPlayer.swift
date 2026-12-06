@@ -3,29 +3,40 @@ import Foundation
 
 enum HEOSPlayer {
   static let profile = "heos"
+  #if OTOHA_TEST_FIXTURES
+  static let defaultPort = ProcessInfo.processInfo.environment["OTOHA_FIXTURE_HEOS_PORT"].flatMap(UInt16.init) ?? 1255
+  #else
   static let defaultPort: UInt16 = 1255
+  #endif
   private static let unavailable = RemoteError("This button is unavailable on your HEOS player.")
   private static let notFound = RemoteError("This HEOS player is unavailable. Check its network settings and search again.")
   private static let invalidReply = RemoteError("The HEOS player didn’t confirm the request.", diagnosticCode: "heos.invalidResponse")
 
-  static func players(host: String, port: UInt16 = defaultPort, serial: String? = nil) async throws -> [ReceiverDevice] {
+  struct LocalZones {
+    let devices: [ReceiverDevice]
+    let reportedCount: Int
+    var singleZone: ReceiverDevice? { reportedCount == 1 ? devices.first : nil }
+  }
+
+  static func players(host: String, port: UInt16 = defaultPort, serial: String? = nil) async throws -> LocalZones {
     try await localNetworkTask {
       let session = try Session(host: host, port: port)
       var local = try session.localPlayers(host: host, serial: serial)
       // A dormant CLI starts discovering its household after the first connection.
-      if local.isEmpty {
+      if local.players.isEmpty {
         Thread.sleep(forTimeInterval: 0.35)
         local = try session.localPlayers(host: host, serial: serial)
       }
-      return local.prefix(32).compactMap { try? device($0, host: host, port: port, session: session) }
+      let devices = local.players.prefix(32).compactMap { try? device($0, host: host, port: port, session: session) }
+      return LocalZones(devices: devices, reportedCount: local.reportedCount)
     }
   }
 
   static func identify(host: String, port: UInt16 = defaultPort, id: String? = nil) async throws -> ReceiverDevice {
     let serial = id.flatMap(serialFromID)
     let found = try await players(host: host, port: port, serial: serial)
-    if let id, let match = found.first(where: { $0.id == id }) { return match }
-    if id == nil, found.count == 1, let only = found.first { return only }
+    if let id, let match = found.devices.first(where: { $0.id == id }) { return match }
+    if id == nil, let only = found.singleZone { return only }
     throw notFound
   }
 
@@ -53,6 +64,9 @@ enum HEOSPlayer {
         }
       case "play", "pause", "next", "previous":
         guard !player.grouped else { throw RemoteError("Ungroup this HEOS player in the HEOS app to control its playback individually.") }
+        if action != "play", try !session.sourceAllows(action, pid: player.pid) {
+          throw RemoteError("This HEOS input or radio station doesn’t support that playback button.")
+        }
         switch action {
         case "play", "pause": endpoint = "set_play_state"; args = "&state=" + action
         case "next": endpoint = "play_next"; args = ""
@@ -90,7 +104,7 @@ enum HEOSPlayer {
   private struct Player {
     let pid: Int64
     let name, model: String
-    let address, serial: String?
+    let serial: String?
     let grouped, fixed: Bool
     // Drive zones can share a chassis IP and serial. Retain the signed per-player ID.
     var id: String { "\(profile).\(serial ?? "-").\(pid)" }
@@ -102,13 +116,12 @@ enum HEOSPlayer {
       self.model = model
       let label = (row["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
       name = label.isEmpty ? model : String(label.prefix(96))
-      address = row["ip"] as? String
       serial = normalizedSerial(row["serial"] as? String)
       grouped = (Self.integer(row["gid"]) ?? 0) != 0
       fixed = Self.integer(row["lineout"]) == 2
     }
 
-    private static func integer(_ value: Any?) -> Int64? {
+    static func integer(_ value: Any?) -> Int64? {
       if let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() { return Int64(number.stringValue) }
       return (value as? String).flatMap(Int64.init)
     }
@@ -128,27 +141,29 @@ enum HEOSPlayer {
       try self.init(host: device.host, port: port)
     }
 
-    func localPlayers(host: String, serial: String?) throws -> [Player] {
+    func localPlayers(host: String, serial: String?) throws -> (players: [Player], reportedCount: Int) {
       let response = try request("get_players")
       guard let rows = response.payload as? [[String: Any]], rows.count <= 256 else { throw invalidReply }
-      let all = rows.compactMap(Player.init)
-      let byPID = Dictionary(grouping: all, by: \.pid)
+      let ids = rows.compactMap { Player.integer($0["pid"]) }
+      let byPID = Dictionary(grouping: ids, by: { $0 })
       let verifiedSerial = normalizedSerial(serial)
-      return all.filter { player in
-        guard byPID[player.pid]?.count == 1 else { return false }
-        if let address = player.address, !address.isEmpty { return address == host }
-        return verifiedSerial != nil && player.serial == verifiedSerial
+      let local = rows.filter { row in
+        if let address = row["ip"] as? String, !address.isEmpty { return address == host }
+        return verifiedSerial != nil && normalizedSerial(row["serial"] as? String) == verifiedSerial
       }
+      // A malformed or currently unusable sibling is still a zone on this chassis.
+      let players = local.compactMap(Player.init).filter { byPID[$0.pid]?.count == 1 }
+      return (players, local.count)
     }
 
     func current(_ device: ReceiverDevice) throws -> Player {
-      let candidates = try localPlayers(host: device.host, serial: serialFromID(device.id))
+      let candidates = try localPlayers(host: device.host, serial: serialFromID(device.id)).players
       guard let match = candidates.first(where: { $0.id == device.id && $0.model == device.model }) else { throw notFound }
       return match
     }
 
     func controls(_ player: Player) throws -> NetworkAudioControls {
-      var controls = NetworkAudioControls()
+      var controls = NetworkAudioControls(temporarilyRestricted: player.fixed || player.grouped ? true : nil)
       if !player.fixed {
         let volume = try? request("get_volume", pid: player.pid).fields["level"].flatMap(Int.init)
         if let volume, (0...100).contains(volume) { controls.actions += ["quieter", "louder"] }
@@ -161,6 +176,22 @@ enum HEOSPlayer {
       }
       try Task.checkCancellation()
       return controls
+    }
+
+    func sourceAllows(_ action: String, pid: Int64) throws -> Bool {
+      // The source may change on the physical receiver while the remote is open.
+      // For other services or an idle queue, the player's command reply decides.
+      let reply = try request("get_now_playing_media", pid: pid)
+      guard let payload = reply.payload else { return true }
+      guard let media = payload as? [String: Any] else { throw invalidReply }
+      let source = (media["sid"] as? NSNumber)?.intValue ?? (media["sid"] as? String).flatMap(Int.init)
+      if source == 1027 { return false } // Physical inputs support Play and Stop.
+      guard media["type"] as? String == "station" else { return true }
+      switch source {
+      case 3, 7, 8: return false // TuneIn, iHeartRadio and SiriusXM
+      case 1, 2, 5, 6: return action != "previous" // Pandora, Rhapsody, Deezer and Napster
+      default: return true
+      }
     }
 
     struct Reply {

@@ -1,4 +1,5 @@
 """Exercise the actual Swift remote against fixtures bound only to this computer's LAN address."""
+import ctypes
 import http.server
 import json
 import os
@@ -110,6 +111,9 @@ class Receiver(socketserver.StreamRequestHandler):
                 if state in ("off", "booting", "silent"):
                     return
                 try:
+                    if state == "multiple-frames":
+                        self.wfile.write(f"<harman><{tag}><common><status><name>source</name><para>TV</para>"
+                                         f"</status></common></{tag}></harman>".encode())
                     self.wfile.write(f"<harman><{tag}><common><status><name>heart-".encode())
                     self.wfile.write(f"alive</name></status></common></{tag}></harman>".encode())
                 except (BrokenPipeError, ConnectionResetError):
@@ -141,11 +145,21 @@ class Receiver(socketserver.StreamRequestHandler):
 
 class Blaster(socketserver.DatagramRequestHandler):
     key = bytes.fromhex("097628343fe99e23765c1513accf8b02")
-    iv = "562e17996d093d28ddb3ba695a2e6f58"
+    iv = bytes.fromhex("562e17996d093d28ddb3ba695a2e6f58")
+    # Device replies have a 1.5-second deadline. Keep AES in-process so spawning a
+    # command for each UDP packet cannot consume the real client's response window.
+    aes = ctypes.CDLL("/usr/lib/system/libcommonCrypto.dylib").CCCrypt
+    aes.argtypes = [ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32,
+                    ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t,
+                    ctypes.c_void_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]
 
     def crypt(self, data, key, decrypt=False):
-        return subprocess.check_output(["/usr/bin/openssl", "enc", "-aes-128-cbc", "-K", key.hex(),
-                                       "-iv", self.iv, "-nopad", "-d" if decrypt else "-e"], input=data)
+        output = ctypes.create_string_buffer(len(data))
+        written = ctypes.c_size_t()
+        status = self.aes(int(decrypt), 0, 0, key, len(key), self.iv, data, len(data),
+                          output, len(output), ctypes.byref(written))
+        assert status == 0 and written.value == len(data)
+        return output.raw
 
     def handle(self):
         data = self.packet
@@ -249,16 +263,22 @@ with tempfile.TemporaryDirectory() as folder, http.server.ThreadingHTTPServer((h
         threading.Thread(target=server.serve_forever, daemon=True).start()
     files = ["Diagnostics", "HarmanProtocol", "HarmanNetwork", "NetworkAudio", "BluOSPlayer", "UPnPPlayer", "ISCPReceiver", "SoundTouchPlayer", "HEOSPlayer", "LocalNetwork", "BroadLink", "LocalInfrared", "IRHandset", "Remote", "FrontPage", "WidgetControls"]
     binary = Path(folder) / "check"
-    shutil.copy(root / "ios/Otoha/receiver-profiles.json", folder)
+    for catalog in ("receiver-profiles.json", "supported-devices.json"):
+        shutil.copy(root / "ios/Otoha" / catalog, folder)
     subprocess.run(["xcrun", "swiftc", "-DOTOHA_TEST_FIXTURES", "-o", str(binary), *[str(root / f"ios/Otoha/{name}.swift") for name in files],
                     str(root / "ios/OtohaControls/StereoVolumeCommand.swift"),
-                    *[str(Path(__file__).with_name(f)) for f in ["ConnectionCheck.swift", "ISCPReceiverCheck.swift", "SoundTouchCheck.swift", "PlayerCheck.swift", "HEOSPlayerCheck.swift"]],
+                    *[str(Path(__file__).with_name(f)) for f in ["ConnectionCheck.swift", "ReceiverRoutingCheck.swift", "ISCPReceiverCheck.swift", "SoundTouchCheck.swift", "PlayerCheck.swift", "HEOSPlayerCheck.swift"]],
                     str(Path(__file__).with_name("DirectRemoteCheck.swift")),
                     str(Path(__file__).with_name("InfraredExpansionCheck.swift"))], check=True)
+    import receiver_routing_fixture
+    if "--routing-only" in sys.argv:
+        receiver_routing_fixture.verify(binary, host)
+        sys.exit(0)
     subprocess.run([str(binary), "--connection", f"http://{host}:{web.server_port}/device.xml", str(power_state)],
                    check=True, timeout=45)
     if "--connection-only" in sys.argv:
         sys.exit(0)
+    receiver_routing_fixture.verify(binary, host)
     subprocess.run([str(binary), host, str(web.server_port), str(mini.server_address[1]), str(rm4.server_address[1]),
                     str(power_state), str(itach.server_address[1])], check=True, timeout=45)
     import infrared_expansion
@@ -268,6 +288,11 @@ with tempfile.TemporaryDirectory() as folder, http.server.ThreadingHTTPServer((h
     import iscp_fixture, soundtouch_fixture, player_fixture, heos_fixture
     for fixture in [iscp_fixture, soundtouch_fixture, player_fixture, heos_fixture]:
         fixture.verify(binary, host)
+    for key, replay in [("OTOHA_ISCP_CAPTURES", iscp_fixture.replay),
+                        ("OTOHA_DENON_CAPTURES", network_audio.replay),
+                        ("OTOHA_SONOS_CAPTURES", player_fixture.replay_sonos)]:
+        if directory := os.environ.get(key):
+            replay(binary, host, directory)
     cycle = [("harman_volume", "")]
     recovery_and_steps = [("volume-up", "")] * 7 + [("mute-toggle", "")] + [("volume-down", "")] * 2
     assert frames == ([("volume-up", ""), ("volume-down", ""), ("mute-toggle", "")] + recovery_and_steps +

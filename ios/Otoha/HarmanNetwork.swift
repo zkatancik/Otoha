@@ -40,30 +40,10 @@ enum LocalHTTP {
   }
 }
 
-private final class DeviceDescription: NSObject, XMLParserDelegate {
-  var fields: [String: String] = [:]
-  var rendererPath: String?
-  var yamahaBase: URL?
-  private var stack: [String] = []
-  private var content = ""
-  private var service: [String: String] = [:]
-  func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
-              qualifiedName qName: String?, attributes attributeDict: [String: String]) {
-    stack.append(elementName)
-    content = ""
-    if elementName == "service" { service = [:] }
-  }
-  func parser(_ parser: XMLParser, foundCharacters string: String) { content += string }
-  func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
-    let value = content.trimmingCharacters(in: .whitespacesAndNewlines)
-    if elementName == "X_URLBase" { yamahaBase = URL(string: value) }
-    if stack.count == 3 && stack.dropLast().last == "device" { fields[elementName] = value }
-    if stack.dropLast().last == "service" { service[elementName] = value }
-    if elementName == "service", service["serviceType"] == "urn:schemas-upnp-org:service:RenderingControl:1" {
-      rendererPath = service["controlURL"]
-    }
-    _ = stack.popLast()
-    content = ""
+private extension AudioXML {
+  func firstDescendant(named name: String) -> AudioXML? {
+    if self.name == name { return self }
+    return children.lazy.compactMap { $0.firstDescendant(named: name) }.first
   }
 }
 
@@ -75,41 +55,96 @@ enum ReceiverNetwork {
 
   private static func describedDevices(_ url: URL) async throws -> [ReceiverDevice] {
     let data = try await LocalHTTP.fetch(URLRequest(url: url))
-    let parser = XMLParser(data: data)
-    let xml = DeviceDescription()
-    parser.shouldProcessNamespaces = true
-    parser.shouldResolveExternalEntities = false
-    parser.delegate = xml
-    guard parser.parse(), let host = url.host else { throw RemoteError("Unrecognized stereo.") }
-    let label = xml.fields["friendlyName"] ?? ""
-    let maker = xml.fields["manufacturer"] ?? ""
-    let avrManufacturer = ["denon", "denon professional", "marantz", "d&m holdings inc.", "d+m group"].contains(maker.lowercased())
-    switch maker.lowercased() {
+    let root = try AudioXML.parse(data)
+    guard let host = url.host, let device = root["device"] else { throw RemoteError("Unrecognized stereo.") }
+    let label = device.value("friendlyName") ?? ""
+    let maker = device.value("manufacturer")?.lowercased() ?? ""
+    let modelName = device.value("modelName") ?? ""
+    let modelNumber = device.value("modelNumber") ?? ""
+    let renderer = UPnPPlayer.renderer(in: device)
+
+    func reportsModel(_ model: String, brand: String) -> Bool {
+      [modelName, modelNumber].contains { field in
+        field.caseInsensitiveCompare(model) == .orderedSame || field.caseInsensitiveCompare(brand + " " + model) == .orderedSame
+      }
+    }
+
+    func linked(_ native: ReceiverDevice) -> ReceiverDevice {
+      var answer = native
+      // Binding two identities permanently needs corroborating model information. Shared hosts
+      // can expose several unrelated renderers or zones behind one network address.
+      let brands = ["Onkyo", "Integra", "Pioneer", "TEAC", "Denon", "Marantz", "Yamaha", "Bose", "Harman Kardon"]
+      if brands.contains(where: { reportsModel(native.model, brand: $0) }),
+         let renderer, let udn = renderer.value("UDN"), udn.lowercased().hasPrefix("uuid:"),
+         (6...200).contains(udn.count) {
+        let model = device.value("modelName") ?? renderer.value("modelName") ?? "Music player"
+        answer.rendererLink = .init(id: "upnp." + udn, model: String(model.prefix(96)))
+      }
+      return answer
+    }
+
+    let avrManufacturer = ["denon", "denon professional", "marantz", "d&m holdings inc.", "d+m group"].contains(maker)
+    let isISCPBrand = maker.range(of: #"\b(onkyo|integra|pioneer|teac)\b"#, options: .regularExpression) != nil
+    // A listed receiver can advertise a working music player while its amplifier service is offline.
+    // Do not save that player as the main-room remote. Unlisted renderers remain discoverable.
+    func listedModel(_ family: String) -> String? {
+      for group in DeviceDirectory.bundled?.groups ?? [] where group.family == family {
+        if let model = group.models.first(where: { reportsModel($0, brand: group.brand) }) { return model }
+      }
+      return nil
+    }
+    let unavailable = RemoteError("The receiver’s main-room controls didn’t answer. Turn it on and check its network control settings.")
+    func receiverAndRenderer(_ native: ReceiverDevice, family: String) async throws -> [ReceiverDevice] {
+      let receiver = linked(native)
+      if let expected = listedModel(family) {
+        guard expected.caseInsensitiveCompare(native.model) == .orderedSame || receiver.rendererLink != nil else { throw unavailable }
+      } else if renderer != nil, receiver.rendererLink == nil, let player = try? await UPnPPlayer.identify(url, bytes: data) {
+        // An unlisted renderer can share an address with a separate native endpoint.
+        return [receiver, player]
+      }
+      return [receiver]
+    }
+    switch maker {
     case "bose", "bose corporation":
-      if let device = try? await probe(.soundTouch, host: host, name: label, ports: [8090]) { return [device] }
+      if let result = try? await probe(.soundTouch, host: host, name: label, ports: [8090]) { return try await receiverAndRenderer(result, family: "SoundTouch") }
+      if listedModel("SoundTouch") != nil { throw unavailable }
     case "yamaha", "yamaha corporation":
-      let base = xml.yamahaBase.flatMap { LocalHTTP.allowed($0, host: host) ? $0 : nil }
-      if let device = try? await probe(.musicCast, host: host, name: label, ports: [base?.port ?? 80, 80]) { return [device] }
+      let base = root.firstDescendant(named: "X_URLBase").flatMap { URL(string: $0.text.trimmingCharacters(in: .whitespacesAndNewlines)) }
+      let port = base.flatMap { LocalHTTP.allowed($0, host: host) ? $0.port : nil }
+      if let result = try? await probe(.musicCast, host: host, name: label, ports: [port ?? 80, 80]) { return try await receiverAndRenderer(result, family: "MusicCast") }
+      if listedModel("MusicCast") != nil { throw unavailable }
     case _ where avrManufacturer:
-      let page = xml.fields["presentationURL"].flatMap { URL(string: $0, relativeTo: url)?.absoluteURL }
+      let page = device.value("presentationURL").flatMap { URL(string: $0, relativeTo: url)?.absoluteURL }
       let port = page.flatMap { LocalHTTP.allowed($0, host: host) ? $0.port : nil }
-      if let device = try? await probe(.denon, host: host, name: label, ports: [port].compactMap { $0 } + NetworkAudioAPI.denon.defaultPorts) { return [device] }
+      if let result = try? await probe(.denon, host: host, name: label, ports: [port].compactMap { $0 } + NetworkAudioAPI.denon.defaultPorts) { return try await receiverAndRenderer(result, family: "Denon/Marantz AVR") }
+      if listedModel("Denon/Marantz AVR") != nil { throw unavailable }
+    case _ where isISCPBrand || (maker.isEmpty && listedModel("eISCP") != nil):
+      let expected = listedModel("eISCP")
+      if let result = try? await ISCPReceiver.identify(host: host) {
+        return try await receiverAndRenderer(result, family: "eISCP")
+      }
+      if expected != nil { throw unavailable }
     default: break
     }
-    if avrManufacturer || xml.fields["deviceType"]?.lowercased().contains("schemas-denon-com:device:") == true ||
-       xml.fields["modelDescription"]?.lowercased().contains("heos") == true {
-      if let players = try? await HEOSPlayer.players(host: host, port: 1255, serial: xml.fields["serialNumber"]), !players.isEmpty { return players }
+    if avrManufacturer || device.value("deviceType")?.lowercased().contains("schemas-denon-com:device:") == true ||
+       device.value("modelDescription")?.lowercased().contains("heos") == true {
+      if let zones = try? await HEOSPlayer.players(host: host, serial: device.value("serialNumber")) {
+        if let only = zones.singleZone { return [linked(only)] }
+        return zones.devices
+      }
+      if listedModel("HEOS") != nil { throw RemoteError("The HEOS player didn’t answer. Turn it on and select its room again.") }
     }
-    guard maker.range(of: #"^harman[\s/.-]*kardon(?:\s+international(?: industries)?(?:,? inc\.?)?)?$"#,
-                      options: [.regularExpression, .caseInsensitive]) != nil,
-          let id = xml.fields["UDN"], !id.isEmpty, id.count <= 200 else { return [try await UPnPPlayer.identify(url, bytes: data)] }
-    let modelName = xml.fields["modelName"] ?? ""
     let name = modelName.isEmpty || modelName.lowercased() == "none" ? label : modelName
-    guard let model = HarmanCatalog.shared.model(name) else { return [try await UPnPPlayer.identify(url, bytes: data)] }
-    let renderer = xml.rendererPath.flatMap { URL(string: $0, relativeTo: url)?.absoluteURL }
-    return [ReceiverDevice(id: id, host: host, model: model.model, name: label.isEmpty ? model.model : String(label.prefix(96)),
+    guard maker.range(of: #"^harman[\s/.-]*kardon(?:\s+international(?: industries)?(?:,? inc\.?)?)?$"#,
+                      options: .regularExpression) != nil,
+          let id = device.value("UDN"), id.count <= 200, let model = HarmanCatalog.shared.model(name) else {
+      return [try await UPnPPlayer.identify(url, bytes: data)]
+    }
+    let service = (renderer ?? device)["serviceList"]?.children.first { $0.value("serviceType") == "urn:schemas-upnp-org:service:RenderingControl:1" }
+    let control = service?.value("controlURL").flatMap { URL(string: $0, relativeTo: url)?.absoluteURL }
+    return [linked(ReceiverDevice(id: id, host: host, model: model.model, name: label.isEmpty ? model.model : String(label.prefix(96)),
                     profile: model.profile, descriptionURL: url,
-                    renderer: renderer.flatMap { LocalHTTP.allowed($0, host: host) && $0.port == url.port ? $0 : nil })]
+                    renderer: control.flatMap { LocalHTTP.allowed($0, host: host) && $0.port == url.port ? $0 : nil }))]
   }
 
   private static func probe(_ api: NetworkAudioAPI, host: String, name: String = "", ports: [Int]) async throws -> ReceiverDevice {
@@ -134,26 +169,29 @@ enum ReceiverNetwork {
           HomeInterface.all.contains(where: { $0.contains(host) }) else {
       throw RemoteError("Enter the address shown in your stereo’s network settings, such as 192.168.1.20.")
     }
-    if port == 1255, let players = try? await HEOSPlayer.players(host: host, port: 1255), !players.isEmpty { return players }
-    if port == 60128, let device = try? await ISCPReceiver.identify(host: host, port: 60128) { return [device] }
+    if port == HEOSPlayer.defaultPort, let zones = try? await HEOSPlayer.players(host: host) { return zones.devices }
+    if port == ISCPReceiver.defaultPort, let device = try? await ISCPReceiver.identify(host: host) { return [device] }
     for api in [NetworkAudioAPI.musicCast, .denon, .bluos, .soundTouch] {
       try Task.checkCancellation()
       if let device = try? await probe(api, host: host, ports: port.map { [Int($0)] } ?? api.defaultPorts) { return [device] }
     }
+    if port == nil, let device = try? await ISCPReceiver.identify(host: host) { return [device] }
     for (path, defaultPort) in [("dd.xml", 8080), ("description.xml", 8080), ("xml/device_description.xml", 1400)] {
       try Task.checkCancellation()
       if let url = URL(string: "http://\(host):\(port.map(Int.init) ?? defaultPort)/\(path)"), let devices = try? await describedDevices(url), !devices.isEmpty { return devices }
     }
     try Task.checkCancellation()
-    if port != 1255, let players = try? await HEOSPlayer.players(host: host, port: port ?? 1255), !players.isEmpty { return players }
-    if port != 60128, let device = try? await ISCPReceiver.identify(host: host, port: port ?? 60128) { return [device] }
+    if port != HEOSPlayer.defaultPort, let zones = try? await HEOSPlayer.players(host: host, port: port ?? HEOSPlayer.defaultPort) { return zones.devices }
+    if let port, port != ISCPReceiver.defaultPort, let device = try? await ISCPReceiver.identify(host: host, port: port) { return [device] }
     return []
   }
 
   static func identifyAtSavedAddress(_ saved: ReceiverDevice) async -> ReceiverDevice? {
     guard let url = saved.descriptionURL, url.host == saved.host, HomeInterface.all.contains(where: { $0.contains(saved.host) }) else { return nil }
     let device: ReceiverDevice?
-    if let api = NetworkAudioAPI(rawValue: saved.profile) {
+    if saved.profile == "upnp" {
+      return try? await describedDevices(url).first { $0.matchesLink(saved) }
+    } else if let api = NetworkAudioAPI(rawValue: saved.profile) {
       device = try? await api.identify(at: url, name: saved.name)
     } else {
       device = try? await describe(url)
@@ -238,11 +276,13 @@ enum ReceiverNetwork {
   }
 
   static func preferredDevices(_ devices: [ReceiverDevice]) -> [ReceiverDevice] {
-    let nativeHosts = Set(devices.filter { $0.profile != "upnp" }.map(\.host))
+    let nativeDevices = devices.filter { $0.profile != "upnp" }
     var ids = Set<String>(), harmanHosts = Set<String>()
-    func quality(_ device: ReceiverDevice) -> Int { device.renderer != nil ? 2 : (device.advertised == true ? 0 : 1) }
+    func quality(_ device: ReceiverDevice) -> Int {
+      (device.rendererLink == nil ? 0 : 4) + (device.renderer != nil ? 2 : (device.advertised == true ? 0 : 1))
+    }
     return devices.sorted { quality($0) > quality($1) }.filter { device in
-      if device.profile == "upnp" && nativeHosts.contains(device.host) { return false }
+      if device.profile == "upnp" && nativeDevices.contains(where: { $0.matchesLink(device) }) { return false }
       if NetworkAudioAPI(rawValue: device.profile) == nil && !harmanHosts.insert(device.host).inserted { return false }
       return ids.insert(device.id).inserted
     }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
@@ -250,24 +290,30 @@ enum ReceiverNetwork {
 
   private static func write(_ packets: [Data], to device: ReceiverDevice) async throws -> (LocalSocket, TimeInterval) {
     guard HarmanCatalog.shared.profiles[device.profile] != nil else { throw RemoteError("Unsupported stereo.", diagnosticCode: "catalog.profileMissing") }
-    return try await Task.detached {
-      let end = LocalSocket.now + 1.7
+    let end = LocalSocket.now + 1.7
+    let socket = try await localNetworkTask {
       #if OTOHA_TEST_FIXTURES
       let port = ProcessInfo.processInfo.environment["OTOHA_FIXTURE_HARMAN_PORT"].flatMap(UInt16.init) ?? 10025
       #else
       let port: UInt16 = 10025
       #endif
-      let socket = try LocalSocket.connect(to: device.host, port: port, until: end)
-      for (index, data) in packets.enumerated() {
-        if index > 0 { try await Task.sleep(for: .milliseconds(50)) }
-        try socket.write(data, until: end)
-      }
-      return (socket, end)
-    }.value
+      return try LocalSocket.connect(to: device.host, port: port, until: end)
+    }
+    for (index, data) in packets.enumerated() {
+      if index > 0 { try await Task.sleep(for: .milliseconds(50)) }
+      try Task.checkCancellation()
+      try socket.write(data, until: end)
+    }
+    return (socket, end)
   }
 
   static func transmit(_ device: ReceiverDevice, packets: [Data]) async throws {
     _ = try await write(packets, to: device)
+    if device.harmanControlModel == "AVR 161" {
+      // Stock firmware ignores another key until its cooldown ends. Complete the
+      // current press before callers validate the selected room for the next key.
+      await Task.detached { try? await Task.sleep(for: .milliseconds(600)) }.value
+    }
   }
 
   static func online(_ device: ReceiverDevice) async -> Bool {

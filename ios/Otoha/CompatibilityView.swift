@@ -1,23 +1,7 @@
 import GoogleMobileAds
 import SwiftUI
 
-private struct DeviceDirectory: Decodable {
-  struct Family: Decodable, Identifiable {
-    var id: String { name }
-    let name, displayName, category, controls: String
-  }
-  struct Group: Decodable {
-    let brand, family, evidence, note, source: String
-    let models: [String]
-  }
-  let families: [Family]
-  let groups: [Group]
-  static let bundled: Self? = {
-    guard let url = Bundle.main.url(forResource: "supported-devices", withExtension: "json"),
-          let data = try? Data(contentsOf: url) else { return nil }
-    return try? JSONDecoder().decode(Self.self, from: data)
-  }()
-
+extension DeviceDirectory {
   struct Match: Identifiable {
     let model: String
     let group: Group

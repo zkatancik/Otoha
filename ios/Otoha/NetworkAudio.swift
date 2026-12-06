@@ -9,6 +9,8 @@ struct NetworkAudioControls: Codable, Equatable {
   var sources: [ReceiverInput] = []
   // MusicCast before API 1.17 requires an absolute value for a volume step.
   var volumeRange: VolumeRange?
+  // Some source, fixed-output and group modes temporarily suppress otherwise available controls.
+  var temporarilyRestricted: Bool?
 }
 
 enum NetworkAudioAPI: String, CaseIterable {
@@ -58,24 +60,17 @@ enum NetworkAudioAPI: String, CaseIterable {
     case .soundTouch: return try await SoundTouchPlayer.identify(url)
     case .bluos: return try await BluOSPlayer.identify(url)
     case .musicCast:
-      let info: YamahaIdentity = try await yamaha(url, path: "system/getDeviceInfo")
-      guard !info.device_id.isEmpty else { throw Self.unsupported }
+      let identity = try await yamahaIdentity(url)
+      identifier = identity.id
       let features: YamahaFeatures = try await yamaha(url, path: "system/getFeatures")
       guard let main = features.zone.first(where: { $0.id == "main" }) else { throw Self.unsupported }
-      model = info.model_name
-      identifier = info.device_id
-      controls = main.controls(relativeVolume: info.api_version >= 1.17)
+      model = identity.model
+      controls = main.controls(relativeVolume: identity.apiVersion >= 1.17)
     case .denon:
-      let info = try AudioXML.parse(await LocalHTTP.fetch(URLRequest(url: url), limit: 524288))
-      guard info.name == "Device_Info", let code = info.value("BrandCode"), ["0", "1"].contains(code),
-            let mac = info.value("MacAddress")?.filter({ $0 != ":" && $0 != "-" }),
-            mac != "000000000000", mac.range(of: #"^[a-fA-F0-9]{12}$"#, options: .regularExpression) != nil,
-            let label = info.value("ModelName"),
-            let zone = info.children.first(where: { $0.name == "DeviceZoneCapabilities" && $0["Zone"]?.value("No") == "0" })
-      else { throw Self.unsupported }
-      model = label.trimmingCharacters(in: CharacterSet(charactersIn: "* "))
-      identifier = mac.uppercased()
-      controls = Self.denonControls(zone, model: model)
+      let identity = try await denonIdentity(url)
+      model = identity.model
+      identifier = identity.id
+      controls = Self.denonControls(identity.zone, model: model)
     }
     guard !model.isEmpty, model.count <= 96, identifier.count <= 128,
           !controls.actions.isEmpty || !controls.sources.isEmpty else { throw Self.unsupported }
@@ -135,6 +130,8 @@ enum NetworkAudioAPI: String, CaseIterable {
     case .eiscp: try await ISCPReceiver.send(action, value: value, to: device)
     case .bluos: try await BluOSPlayer.send(action, to: device)
     case .musicCast:
+      let identity = try await yamahaIdentity(url)
+      try verify(identity.id, model: identity.model, for: device)
       let command: String
       let parameter: URLQueryItem
       switch action {
@@ -143,9 +140,12 @@ enum NetworkAudioAPI: String, CaseIterable {
         parameter = URLQueryItem(name: "power", value: action == "wake" ? "on" : "standby")
       case "louder", "quieter":
         command = "setVolume"
+        let status: YamahaStatus = try await yamaha(url, path: "main/getStatus")
+        guard (status.disable_flags ?? 0) & 1 == 0 else {
+          throw RemoteError("Your Yamaha has disabled volume adjustment for its current output.")
+        }
         var volume = action == "louder" ? "up" : "down"
         if let range = controls.volumeRange {
-          let status: YamahaStatus = try await yamaha(url, path: "main/getStatus")
           let ceiling = min(status.max_volume ?? range.max, range.max)
           guard let current = status.volume, current >= range.min, current <= ceiling else { throw Self.invalidResponse }
           let delta = action == "louder" ? range.step : -range.step
@@ -154,6 +154,9 @@ enum NetworkAudioAPI: String, CaseIterable {
         parameter = URLQueryItem(name: "volume", value: volume)
       case "mute":
         let status: YamahaStatus = try await yamaha(url, path: "main/getStatus")
+        guard (status.disable_flags ?? 0) & 2 == 0 else {
+          throw RemoteError("Your Yamaha has disabled mute for its current output.")
+        }
         guard let muted = status.mute else { throw Self.invalidResponse }
         command = "setMute"
         parameter = URLQueryItem(name: "enable", value: muted ? "false" : "true")
@@ -164,10 +167,13 @@ enum NetworkAudioAPI: String, CaseIterable {
       }
       let _: YamahaReply = try await yamaha(url, path: "main/" + command, query: [parameter])
     case .denon:
+      let identity = try await denonIdentity(url)
+      try verify(identity.id, model: identity.model, for: device)
       let command: String
+      let compactStereo = ["DRA-N4", "M-CR510", "M-CR610"].contains(device.model.uppercased())
       switch action {
-      case "wake": command = "ZMON"
-      case "standby": command = "ZMOFF"
+      case "wake": command = compactStereo ? "PWON" : "ZMON"
+      case "standby": command = compactStereo ? "PWSTANDBY" : "ZMOFF"
       case "louder": command = "MVUP"
       case "quieter": command = "MVDOWN"
       case "mute":
@@ -175,7 +181,10 @@ enum NetworkAudioAPI: String, CaseIterable {
         guard ["ON", "OFF"].contains(muted) else { throw Self.invalidResponse }
         command = muted == "ON" ? "MUOFF" : "MUON"
       case "source":
-        guard let wire = input?.wire, Self.denonInputMap(for: device.model).values.contains(wire) else { throw Self.unsupported }
+        let mapping = Self.denonInputMap(for: device.model)
+        // Older saved stereo links stored AVR-style AUX and Bluetooth command strings.
+        guard let input, let wire = mapping[input.id.uppercased()] ?? input.wire,
+              mapping.values.contains(wire) else { throw Self.unsupported }
         command = "SI" + wire
       default: throw Self.unsupported
       }
@@ -189,6 +198,23 @@ enum NetworkAudioAPI: String, CaseIterable {
     }
   }
 
+  private func verify(_ id: String, model: String, for device: ReceiverDevice) throws {
+    guard device.id == rawValue + "." + id, device.model == model else {
+      throw RemoteError("The stereo at this address changed. Search for your stereo again.")
+    }
+  }
+
+  private func denonIdentity(_ url: URL) async throws -> (id: String, model: String, zone: AudioXML) {
+    let info = try AudioXML.parse(await LocalHTTP.fetch(URLRequest(url: url), limit: 524288))
+    guard info.name == "Device_Info", let code = info.value("BrandCode"), ["0", "1"].contains(code),
+          let mac = info.value("MacAddress")?.filter({ $0 != ":" && $0 != "-" }),
+          mac != "000000000000", mac.range(of: #"^[a-fA-F0-9]{12}$"#, options: .regularExpression) != nil,
+          let label = info.value("ModelName"),
+          let zone = info.children.first(where: { $0.name == "DeviceZoneCapabilities" && $0["Zone"]?.value("No") == "0" })
+    else { throw Self.unsupported }
+    return (mac.uppercased(), label.trimmingCharacters(in: CharacterSet(charactersIn: "* ")), zone)
+  }
+
   private func denonState(_ url: URL, mute: Bool) async throws -> String {
     let base = url.deletingLastPathComponent()
     var request = URLRequest(url: base.appendingPathComponent("AppCommand.xml"))
@@ -197,7 +223,17 @@ enum NetworkAudioAPI: String, CaseIterable {
     let command = mute ? "GetAllZoneMuteStatus" : "GetAllZonePowerStatus"
     request.httpBody = Data("<?xml version=\"1.0\" encoding=\"utf-8\"?><tx><cmd id=\"1\">\(command)</cmd></tx>".utf8)
     if let root = try? AudioXML.parse(await LocalHTTP.fetch(request)), root.name == "rx",
-       let state = root["cmd"]?.value("zone1") { return state.uppercased() }
+       let state = root["cmd"]?.value("zone1")?.uppercased(),
+       ["ON", "OFF"].contains(state) || (!mute && state == "STANDBY") { return state }
+    try Task.checkCancellation()
+    if !mute {
+      // System power can remain on for Zone 2 when the main room is off.
+      let zone = base.appendingPathComponent("formMainZone_MainZoneXml.xml")
+      if let root = try? AudioXML.parse(await LocalHTTP.fetch(URLRequest(url: zone))), root.name == "item",
+         let state = root["ZonePower"]?.value("value")?.uppercased(), ["ON", "OFF", "STANDBY"].contains(state) {
+        return state
+      }
+    }
     try Task.checkCancellation()
     let legacy = base.appendingPathComponent("formMainZone_MainZoneXmlStatus.xml")
     let root = try AudioXML.parse(await LocalHTTP.fetch(URLRequest(url: legacy)))
@@ -216,9 +252,13 @@ enum NetworkAudioAPI: String, CaseIterable {
   private static func denonInputMap(for model: String) -> [String: String] {
     switch model.uppercased() {
     case "DRA-N4":
-      return ["BLUETOOTH": "BLUETOOTH", "USB": "USB", "ANALOGIN": "ANALOGIN",
+      return ["BLUETOOTH": "BLUETOOTH", "BT": "BLUETOOTH", "USB": "USB", "ANALOGIN": "ANALOGIN",
               "DIGITALIN1": "DIGITALIN1", "INTERNET RADIO": "IRADIO", "MUSIC SERVER": "SERVER",
               "SPOTIFYCONNECT": "SPOTIFY"]
+    case "M-CR510", "M-CR610":
+      // The Melody receivers call these AUX2/3/4 in Deviceinfo and B/C/D on the wire.
+      return ["AUX2": "AUXB", "AUX3": "AUXC", "AUX4": "AUXD", "CD": "CD", "TUNER": "TUNER",
+              "USB": "USB", "USB2": "USB2", "INTERNET RADIO": "IRADIO", "MUSIC SERVER": "SERVER"]
     case "AVC-A10H":
       return denonInputs.merging(["GAME1": "GAME1", "GAME2": "GAME2"]) { _, new in new }
     case "AVR-X1100W", "AVR-X2000", "AVR-X2100W", "AVR-X4000", "AVR-X4100W":
@@ -240,8 +280,11 @@ enum NetworkAudioAPI: String, CaseIterable {
       for source in inputs["List"]?.children ?? [] where source.name == "Source" {
         guard let name = source.value("FuncName"), let wire = mapping[name.uppercased()],
               seen.insert(wire).inserted else { continue }
-        // Preserve existing DRA-N4 Bluetooth favorites when correcting its wire command.
-        let id = model.uppercased() == "DRA-N4" && wire == "BLUETOOTH" ? "bt" : wire.lowercased()
+        // Favorites and saved layouts use the original input IDs.
+        let id: String
+        if model.uppercased() == "DRA-N4", wire == "BLUETOOTH" { id = "bt" }
+        else if ["AUXB", "AUXC", "AUXD"].contains(wire) { id = name.lowercased() }
+        else { id = wire.lowercased() }
         result.sources.append(ReceiverInput(id: id, name: source.value("DefaultName") ?? name,
                                             detail: "Main room", wire: wire))
       }
@@ -250,12 +293,29 @@ enum NetworkAudioAPI: String, CaseIterable {
   }
 
   private struct YamahaIdentity: Decodable {
-    let device_id, model_name: String
+    let device_id: String?
+    let model_name: String
     let api_version: Double
   }
+  private struct YamahaNetwork: Decodable { let mac_address: [String: String] }
+  private func yamahaIdentity(_ url: URL) async throws -> (id: String, model: String, apiVersion: Double) {
+    let info: YamahaIdentity = try await yamaha(url, path: "system/getDeviceInfo")
+    if let id = info.device_id, !id.isEmpty { return (id, info.model_name, info.api_version) }
+    guard info.api_version < 1.17 else { throw Self.unsupported }
+    let network: YamahaNetwork = try await yamaha(url, path: "system/getNetworkStatus")
+    // Prefer the same address when the owner moves between Ethernet and Wi-Fi.
+    for interface in ["wired_lan", "wireless_lan", "wireless_direct"] {
+      guard let mac = network.mac_address[interface]?.uppercased(),
+            mac.range(of: #"^[0-9A-F]{12}$"#, options: .regularExpression) != nil,
+            mac != "000000000000", mac != "FFFFFFFFFFFF" else { continue }
+      return (mac, info.model_name, info.api_version)
+    }
+    throw Self.unsupported
+  }
+
   private struct YamahaStatus: Decodable {
     let power, input: String?
-    let volume, max_volume: Int?
+    let volume, max_volume, disable_flags: Int?
     let mute: Bool?
   }
   private struct YamahaReply: Decodable { let response_code: Int }

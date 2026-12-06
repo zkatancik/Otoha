@@ -17,14 +17,15 @@ class SoundTouch(http.server.BaseHTTPRequestHandler):
         s = self.server
         identifier = 'deviceID="' + s.mac + '"'
         if self.path == "/info":
-            self.reply(f'<info {identifier}><name>Kitchen</name><type>SoundTouch 10</type></info>')
+            self.reply(f'<info {identifier}><name>Kitchen</name><type>Lifestyle 650</type></info>')
         elif self.path == "/volume":
             self.reply(f'<volume {identifier}><targetvolume>{s.level}</targetvolume>'
                        f'<actualvolume>{s.level}</actualvolume><muteenabled>false</muteenabled></volume>')
         elif self.path == "/sources":
             self.reply(f'<sources {identifier}><sourceItem source="AUX" sourceAccount="AUX" status="READY">Aux</sourceItem>'
                        '<sourceItem source="BLUETOOTH" status="READY">Bluetooth</sourceItem>'
-                       '<sourceItem source="PRODUCT" sourceAccount="TV" status="UNAVAILABLE">TV</sourceItem>'
+                       '<sourceItem source="PRODUCT" sourceAccount="TV" status="READY">TV</sourceItem>'
+                       '<sourceItem source="PRODUCT" sourceAccount="HDMI_1" status="UNAVAILABLE">HDMI</sourceItem>'
                        '<sourceItem source="SPOTIFY" status="READY">Account</sourceItem></sources>')
         elif self.path == "/fixture/wrong-state-id":
             s.wrong_state_id = True
@@ -44,7 +45,7 @@ class SoundTouch(http.server.BaseHTTPRequestHandler):
         msg = ET.fromstring(self.rfile.read(int(self.headers["Content-Length"])))
         if self.path == "/volume":
             state.level = int(msg.text)
-            state.events.append(("volume", state.level))
+            state.events.append(("volume", state.source, state.level))
         elif self.path == "/key":
             assert msg.attrib["sender"] == "Gabbo"
             state.events.append(("key", msg.text, msg.attrib["state"]))
@@ -55,6 +56,7 @@ class SoundTouch(http.server.BaseHTTPRequestHandler):
             if msg.attrib.get("source") == "BLUETOOTH":
                 self.reply('<errors><error name="NOT_AVAILABLE"/></errors>')
                 return
+            state.source = msg.attrib["source"]
         else:
             self.reply("", 404)
             return
@@ -72,7 +74,7 @@ def verify(binary, host):
 
 def verify_state_path(binary, host, state_path):
     with http.server.ThreadingHTTPServer((host, 0), SoundTouch) as server:
-        server.mac, server.source, server.level = "001122334455", "AUX", 12
+        server.mac, server.source, server.level = "001122334455", "AIRPLAY", 12
         server.state_path = state_path
         server.wrong_state_id = False
         server.events = []
@@ -81,10 +83,12 @@ def verify_state_path(binary, host, state_path):
             subprocess.run([str(binary), "--soundtouch", "http://%s:%d/info" % server.server_address],
                            check=True, timeout=45)
             power = [("key", "POWER", "press"), ("key", "POWER", "release")]
-            assert server.events == ([("volume", 13)] + power * 2 +
-                                     [("volume", 12), ("volume", 11), ("volume", 10), ("volume", 9),
+            assert server.events == ([("volume", "AIRPLAY", 13)] + power * 2 +
+                                     [("volume", "AUX", n) for n in (12, 11, 10, 9)] + [
                                       ("key", "MUTE", "press"), ("key", "MUTE", "release"),
                                       ("source", {"source": "AUX", "sourceAccount": "AUX"}),
+                                      ("source", {"source": "PRODUCT", "sourceAccount": "TV"}),
+                                      ("volume", "PRODUCT", 10),
                                       ("source", {"source": "BLUETOOTH"})]), server.events
         finally:
             server.shutdown()

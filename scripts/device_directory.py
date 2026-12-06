@@ -67,7 +67,8 @@ def render(directory):
                   "When confirming a product, record the exact model, firmware, connection method, buttons tried and observed results. "
                   "Add its evidence and setup notes to the catalog, then run `python3 scripts/device_directory.py` to refresh this page. "
                   "The native checks flag an outdated reference.", "",
-                  "For the underlying sources and test coverage, see the [network audio research](network-audio-research.md), "
+                  "For the model-by-model control evidence, see the [receiver and player control audit](control-protocol-audit.md). "
+                  "Additional sources include the [network audio research](network-audio-research.md), "
                   "[receiver profiles](device-compatibility.md), [eISCP captures](eiscp.md), [HEOS player notes](heos.md) "
                   "and [infrared research](infrared-compatibility-research.md).", ""])
     return "\n".join(lines)

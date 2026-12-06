@@ -154,6 +154,14 @@ struct RemoteArrangement: Codable, Equatable {
     defaults.set(values, forKey: Self.storageKey)
   }
 
+  static func migrate(from old: String, to new: String, defaults: UserDefaults) {
+    for key in [storageKey, "frontPagesByDevice.v1"] {
+      guard var values = defaults.dictionary(forKey: key), let value = values.removeValue(forKey: old) else { continue }
+      if values[new] == nil { values[new] = value }
+      defaults.set(values, forKey: key)
+    }
+  }
+
   static func remove(_ id: String, defaults: UserDefaults) {
     for key in [storageKey, "frontPagesByDevice.v1"] {
       if var values = defaults.dictionary(forKey: key), values.removeValue(forKey: id) != nil {

@@ -199,6 +199,7 @@ struct Receiver {
   private var backgroundedAt: ContinuousClock.Instant?
   private var needsIdentityCheck = false
   private var nextPoll: ContinuousClock.Instant = .now
+  private var nextCapabilityCheck: ContinuousClock.Instant = .now
   private static let resumeWindow: Duration = .seconds(15 * 60)
   private static let offlinePollInterval: Duration = .seconds(2)
   private var nextRediscovery = ContinuousClock.Instant.now
@@ -304,6 +305,7 @@ struct Receiver {
   }
 
   private func changeReceiver(to state: Receiver?) {
+    nextCapabilityCheck = .now
     operation += 1
     nextRediscovery = .now
     nextPoll = .now
@@ -420,7 +422,16 @@ struct Receiver {
   private func accept(_ device: ReceiverDevice) throws {
     guard var state = snapshot(device) else { throw RemoteError("This model isn’t supported.") }
     var devices = savedDevices
-    if let index = devices.firstIndex(where: { $0.id == device.id }) {
+    if let legacy = devices.first(where: { $0.id != device.id && device.matchesLink($0) }) {
+      // Reuse the saved room and its layout when its renderer is identified as a receiver.
+      if let name = stereoNames.removeValue(forKey: legacy.id), stereoNames[device.id] == nil { stereoNames[device.id] = name }
+      defaults.set(stereoNames, forKey: "stereoNames.v1")
+      if let pair = speakerPairs.removeValue(forKey: legacy.id), speakerPairs[device.id] == nil { speakerPairs[device.id] = pair }
+      defaults.set(try JSONEncoder().encode(speakerPairs), forKey: "speakerPairs.v1")
+      RemoteArrangement.migrate(from: legacy.id, to: device.id, defaults: defaults)
+      if devices.contains(where: { $0.id == device.id }) { devices.removeAll { $0.id == legacy.id } }
+    }
+    if let index = devices.firstIndex(where: { $0.id == device.id || device.matchesLink($0) }) {
       devices[index] = device
     } else {
       devices.append(device)
@@ -509,10 +520,23 @@ struct Receiver {
     } else {
       device = try await discover().first { $0.id == id }
     }
-    guard let device, device.id == id, device.model == candidate.model, device.profile == candidate.profile, await ReceiverNetwork.online(device) else {
+    guard var device, device.id == id, device.model == candidate.model, device.profile == candidate.profile, await ReceiverNetwork.online(device) else {
       throw RemoteError("Your stereo didn’t answer. Turn it on and search again.")
     }
     try check(version)
+    device.rendererLink = candidate.rendererLink ?? device.rendererLink
+    if device.rendererLink == nil && device.profile != "upnp" {
+      // Manual native lookup has no SSDP descriptor. Verify an existing renderer
+      // at this address before folding its saved room into the new native remote.
+      for saved in savedDevices where saved.profile == "upnp" && saved.host == device.host {
+        if let native = await ReceiverNetwork.identifyAtSavedAddress(saved),
+           native.id == device.id, native.profile == device.profile, native.model == device.model {
+          device.rendererLink = native.rendererLink
+          break
+        }
+      }
+      try check(version)
+    }
     try accept(device)
     if device.infraredWake != nil, blaster(for: device) == nil, !defaults.bool(forKey: "infraredOfferSeen." + id) {
       defaults.set(true, forKey: "pendingInfraredOffer." + id)
@@ -550,7 +574,15 @@ struct Receiver {
       } else { receiver?.connection = .offline }
       return
     }
-    let target = state.online && !needsIdentityCheck ? state.device : await identify(state.device, throttleDiscovery: !state.online)
+    // An output or group can become adjustable again while the remote stays open.
+    let recheckControls = state.online && state.device.networkControls?.temporarilyRestricted == true && ContinuousClock.now >= nextCapabilityCheck
+    if recheckControls { nextCapabilityCheck = .now.advanced(by: .seconds(30)) }
+    let target: ReceiverDevice?
+    if recheckControls && !needsIdentityCheck {
+      target = await ReceiverNetwork.identifyAtSavedAddress(state.device)
+    } else {
+      target = state.online && !needsIdentityCheck ? state.device : await identify(state.device, throttleDiscovery: !state.online)
+    }
     guard version == epoch, !Task.isCancelled else { return }
     let checkingPowerOnOpen = state.connection == .connecting && state.device.usesReachabilityForPower
     let retry = (state.online || checkingPowerOnOpen) && state.lastPowerRequest != .standby
@@ -590,7 +622,7 @@ struct Receiver {
     if throttleDiscovery, ContinuousClock.now < nextRediscovery { return nil }
     let match = await withTaskGroup(of: ReceiverDevice?.self) { group in
       group.addTask { @MainActor in
-        try? await self.discover().first { $0.id == saved.id && $0.model == saved.model && $0.profile == saved.profile }
+        try? await self.discover().first { $0.matchesLink(saved) }
       }
       // Wi-Fi can recover after the first check, while discovery is still searching other hosts.
       if saved.descriptionURL != nil {
@@ -660,7 +692,6 @@ struct Receiver {
     guard backgroundedAt == nil, var state = receiver, state.device.id == id, !Task.isCancelled else { return false }
     var action = requestedAction
     var device = state.device
-    let profile = HarmanCatalog.shared.profiles[device.profile]
     operation += 1
     let version = epoch
     var message = "Command sent."
@@ -690,6 +721,7 @@ struct Receiver {
         device = target
         action = powerAction.rawValue
       }
+      let profile = HarmanCatalog.shared.profiles[device.profile]
       if device.profile == IRHandset.profile, let handset = device.handset {
         guard handset.actions.contains(action) else { return false }
         let blaster = try await handset.resolve()

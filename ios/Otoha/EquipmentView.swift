@@ -211,13 +211,119 @@ extension EnvironmentValues {
 }
 
 struct OtohaMark: View {
-  var size: CGFloat = 27
-  var cropped = true
+  static let size: CGFloat = 27
+  static let zoom: CGFloat = 1.5
+  static let corner: CGFloat = 7
 
   var body: some View {
-    Image("OtohaMark").resizable().frame(width: size, height: size)
-      .scaleEffect(cropped ? 1.5 : 1)
-      .clipShape(RoundedRectangle(cornerRadius: size * 7 / 27))
+    Image("OtohaMark").resizable().frame(width: Self.size, height: Self.size)
+      .scaleEffect(Self.zoom)
+      .clipShape(RoundedRectangle(cornerRadius: Self.corner))
+  }
+}
+
+struct LaunchArtwork: UIViewRepresentable {
+  enum Phase: Equatable {
+    case centered, revealing(CGRect?), finished
+  }
+  let phase: Phase
+  let onFinish: () -> Void
+
+  func makeUIView(context: Context) -> Surface { Surface() }
+  func updateUIView(_ view: Surface, context: Context) {
+    view.phase = phase
+    view.onFinish = onFinish
+    view.setNeedsLayout()
+  }
+
+  final class Surface: UIView {
+    var phase = Phase.centered
+    var onFinish: (() -> Void)?
+    private var drawn: Phase?
+    private let artwork = CALayer(), graphite = CALayer(), tile = CALayer(), waveform = CALayer()
+    private let image = UIImage(named: "OtohaMark")
+
+    init() {
+      super.init(frame: .zero)
+      isOpaque = false
+      isUserInteractionEnabled = false
+      layer.addSublayer(artwork)
+      artwork.addSublayer(graphite)
+      artwork.addSublayer(tile)
+      tile.addSublayer(waveform)
+      graphite.backgroundColor = UIColor(named: "OpeningBackground")?.cgColor
+      tile.bounds.size = CGSize(width: OtohaMark.size, height: OtohaMark.size)
+      tile.masksToBounds = true
+      tile.cornerRadius = OtohaMark.corner
+      tile.cornerCurve = .continuous
+      waveform.frame = tile.bounds
+      waveform.contents = image?.cgImage
+      waveform.contentsScale = image?.scale ?? 1
+    }
+    required init?(coder: NSCoder) { return nil }
+
+    override func layoutSubviews() {
+      super.layoutSubviews()
+      guard !bounds.isEmpty else { return }
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
+      defer { CATransaction.commit() }
+      artwork.frame = bounds
+      graphite.frame = artwork.bounds
+      let center = CGPoint(x: artwork.bounds.midX, y: artwork.bounds.midY)
+      let launchScale = (image?.size.width ?? 64) / OtohaMark.size
+      switch phase {
+      case .centered:
+        if drawn != .centered {
+          for item in [artwork, graphite, tile, waveform] { item.removeAllAnimations() }
+          artwork.opacity = 1
+          graphite.opacity = 1
+          tile.setAffineTransform(CGAffineTransform(scaleX: launchScale, y: launchScale))
+          waveform.setAffineTransform(.identity)
+        }
+        tile.position = center
+      case .revealing(let target):
+        guard drawn != phase else { return }
+        // Install the settled model geometry, then let the render server deliver every frame.
+        CATransaction.setCompletionBlock { [weak self] in
+          DispatchQueue.main.async {
+            guard let self, self.phase == .revealing(target) else { return }
+            self.onFinish?()
+          }
+        }
+        let fade = CAMediaTimingFunction(name: .easeOut)
+        if let target {
+          let glide = CAMediaTimingFunction(controlPoints: 0.30, 0.04, 0.20, 1)
+          let scale = target.width / OtohaMark.size
+          tile.position = CGPoint(x: target.midX, y: target.midY)
+          tile.setAffineTransform(CGAffineTransform(scaleX: scale, y: scale))
+          waveform.setAffineTransform(CGAffineTransform(scaleX: OtohaMark.zoom, y: OtohaMark.zoom))
+          graphite.opacity = 0
+          animate(tile, "position", from: NSValue(cgPoint: center), to: NSValue(cgPoint: tile.position), duration: 0.34, curve: glide)
+          animate(tile, "transform.scale", from: launchScale, to: scale, duration: 0.34, curve: glide)
+          animate(waveform, "transform.scale", from: 1, to: OtohaMark.zoom, duration: 0.34, curve: glide)
+          animate(graphite, "opacity", from: 1, to: 0, duration: 0.21, curve: fade)
+        } else {
+          tile.position = center
+          tile.setAffineTransform(CGAffineTransform(scaleX: launchScale, y: launchScale))
+          artwork.opacity = 0
+          animate(artwork, "opacity", from: 1, to: 0, duration: 0.21, curve: fade)
+        }
+      case .finished:
+        artwork.opacity = 0
+      }
+      drawn = phase
+    }
+
+    private func animate(_ layer: CALayer, _ key: String, from start: Any, to end: Any,
+                         duration: CFTimeInterval, curve: CAMediaTimingFunction) {
+      let animation = CABasicAnimation(keyPath: key)
+      animation.fromValue = start
+      animation.toValue = end
+      animation.duration = duration
+      animation.timingFunction = curve
+      layer.add(animation, forKey: key)
+    }
   }
 }
 
@@ -229,7 +335,7 @@ struct OtohaSignature: View {
   var body: some View {
     HStack(spacing: 7) {
       if reservesLaunchMark {
-        Color.clear.frame(width: 27, height: 27)
+        Color.clear.frame(width: OtohaMark.size, height: OtohaMark.size)
           .anchorPreference(key: SignatureMarkBounds.self, value: .bounds) { $0 }
       } else {
         OtohaMark()

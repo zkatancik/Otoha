@@ -126,15 +126,7 @@ struct RemoteView: View {
     }
   }
   @State private var opening = Opening.checking
-  private enum LaunchMark: Equatable {
-    case centered, revealing(CGRect?), finished
-
-    var destination: CGRect? {
-      if case .revealing(let rect) = self { return rect }
-      return nil
-    }
-  }
-  @State private var launchMark = LaunchMark.centered
+  @State private var launchMark = LaunchArtwork.Phase.centered
   @State private var checkingAppOpen = false
   @State private var usedVolumeShortcut = false
   @ObservedObject private var volumeNavigation = VolumeNavigation.shared
@@ -378,37 +370,23 @@ struct RemoteView: View {
 
   private func openingArtwork(signature: Anchor<CGRect>?) -> some View {
     GeometryReader { area in
-      let dissolving = launchMark == .revealing(nil) && !coversRemote
       let target = signature.map { area[$0] }.flatMap { rect in
         CGRect(origin: .zero, size: area.size).contains(rect) ? rect : nil
       }
-      let destination = coversRemote ? nil : launchMark.destination
-      ZStack {
-        Color("OpeningBackground")
-          .opacity(coversRemote || launchMark == .centered || dissolving ? 1 : 0)
-          .animation(reduceMotion ? nil : .easeOut(duration: 0.21), value: launchMark == .centered)
-        OtohaMark(size: destination?.width ?? 64, cropped: destination != nil)
-          .position(x: destination?.midX ?? area.size.width / 2, y: destination?.midY ?? area.size.height / 2)
-      }
-      .compositingGroup()
-      .opacity(dissolving ? 0 : 1)
+      LaunchArtwork(phase: coversRemote ? .centered : launchMark) { launchMark = .finished }
       .onChange(of: coversRemote, initial: true) {
         if coversRemote {
           if case .revealing = launchMark { launchMark = .finished }
         } else if launchMark == .centered {
-          guard !reduceMotion else { launchMark = .finished; return }
-          let motion = target == nil ? Animation.easeOut(duration: 0.21)
-            : .timingCurve(0.30, 0.04, 0.20, 1, duration: 0.34)
-          withAnimation(motion, completionCriteria: .removed) {
-            launchMark = .revealing(target)
-          } completion: {
-            launchMark = .finished
-          }
+          launchMark = reduceMotion ? .finished : .revealing(target)
         }
       }
       .onChange(of: target) {
         // The user may edit or rotate the remote while the mark is traveling.
-        if let destination = launchMark.destination, target != destination { launchMark = .finished }
+        if case .revealing(let destination?) = launchMark, target != destination { launchMark = .finished }
+      }
+      .onChange(of: reduceMotion) {
+        if reduceMotion, case .revealing = launchMark { launchMark = .finished }
       }
     }
     .ignoresSafeArea()

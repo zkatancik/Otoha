@@ -13,6 +13,16 @@ It marks the separate one-decibel operations `UP1` and `DOWN1` unsupported.
 The 2017 receiver-information record reports a main zone with maximum volume 82 and eleven enabled selectors, including TV/TAPE (`20`), CBL/SAT (`01`) and NET (`2B`).
 Zone 2 reports maximum volume zero, and the Zone 2 workbook column EO also marks volume steps unsupported.
 Otoha sends its main-zone volume operation without changing input.
+The workbook's COMMUNICATION sheet describes spontaneous status messages when a setting changes.
+When switching sources or setting power, Otoha waits for the requested value if an earlier state arrives first on the connection.
+For a rocker press, Otoha reads the starting level with `MVLQSTN` and waits for the level to move in the requested direction or stay at a known endpoint.
+An earlier or opposite level can precede the confirming report on the same stream.
+The TX-8270 advertises half steps, so its maximum of 82 maps to wire level `A4`.
+The TX-NR676 advertises whole steps, so the same maximum maps to `52`.
+For a mute toggle, Otoha reads `AMTQSTN` and waits for the opposite state.
+A receiver that declines the initial query can still acknowledge a single relative write with a valid status.
+That acknowledgment alone cannot establish direction, and an unchanged level at an unreported user cap cannot confirm movement.
+The replay injects each ordering into both published model descriptions and checks that Otoha emits each write once. [Volume scaling in the reference controller](https://github.com/mkulesh/onpc/blob/81b55c2dd24b6f288ceb61a9777796e8a233cf7e/app/src/main/java/com/mkulesh/onpc/fragments/AudioControlManager.java#L279-L284)
 The published capture has a redacted MAC and contains no recording of a volume change on either input. [Command workbook](https://github.com/mkulesh/onpc/blob/81b55c2dd24b6f288ceb61a9777796e8a233cf7e/doc/ISCP/ISCP_AVR_153.xlsx) · [TX-8270 device record](https://github.com/mkulesh/onpc/blob/81b55c2dd24b6f288ceb61a9777796e8a233cf7e/doc/ISCP/ReceiverInformation/TX-8270.xml)
 
 For the reported TV symptom, check whether the receiver's displayed master level changes and which speakers are producing the sound.
@@ -23,12 +33,15 @@ When the TV owns the audible level, a change to the receiver's master level cann
 ## Other eISCP receivers
 
 The catalog's 35 Onkyo, seven Integra, 15 Pioneer and one TEAC labels each have a named NRI payload from a receiver.
-The native replay compares every enabled main-zone selector against the IDs parsed from each original payload.
+The native replay presses the app's buttons and checks 2,195 writes against the published main-zone selector lists.
+It exercises 683 model/input pairs and records each rocker press against the fixture's selected input.
 The three zero-volume descriptions are Onkyo NS-6130, NS-6170 and TEAC NT-503.
 The remaining 55 advertise a positive main-zone maximum.
 For the 31 labels explicitly covered by the manufacturer's main-command worksheets, the annotated command review identifies the supported power, mute and relative volume operations by exact model.
 The remaining device descriptions identify the eISCP family and selectors.
-Their individual writes and the physical response on each source still need owner observations.
+The complete replay found 553 distinct model/command pairs marked supported and one marked conditional (European DAB on the TX-8390).
+Another 413 pairs have no entry in the supplied model tables.
+The selected input, volume, power and mute states in these tests come from the simulator.
 On some older Pioneer models the manufacturer specifies its separate CI text protocol. [Per-model workbook and standby evidence](standby-and-command-research.md#onkyo-integra-pioneer-and-teac-eiscp) · [58 original captures](https://github.com/mkulesh/onpc/tree/81b55c2dd24b6f288ceb61a9777796e8a233cf7e/doc/ISCP/ReceiverInformation) · [Pioneer protocol workbooks](https://github.com/mkulesh/onpc/tree/81b55c2dd24b6f288ceb61a9777796e8a233cf7e/doc/ISCP/PioneerLegacy)
 
 ## Yamaha MusicCast
@@ -80,9 +93,8 @@ The stock handset tables and each receiver family's descriptor or announcement d
 
 ## Repeating the checks
 
-Run `python3 test/native/check.py` on macOS with Xcode.
-For the external corpus checks, use the suite's compiled test binary, local test-interface IPv4 address and a checkout of each linked revision.
-From `test/native`, call `iscp_fixture.replay(binary, host, directory)` with onpc's `doc/ISCP/ReceiverInformation` directory and `network_audio.replay(binary, host, directory)` with denonavr's `tests/xml` directory.
+Run `python3 test/native/conformance.py` on macOS with Xcode to check the pinned captures and manufacturer tables.
+Use `--report` with a CSV path for the scope of each model's checks. [Run instructions](control-protocol-audit.md#running-the-hardware-free-checks)
 The eISCP replay supplies synthetic MAC and status replies where the published captures omit a MAC.
 The Denon/Marantz replay also checks that the six HTML responses are rejected.
-These are local read-only descriptor replays. [eISCP fixture](../test/native/iscp_fixture.py) · [Receiver HTTP fixture](../test/native/network_audio.py)
+The eISCP check records writes to its local receiver simulator. [eISCP fixture](../test/native/iscp_fixture.py) · [Receiver HTTP fixture](../test/native/network_audio.py)

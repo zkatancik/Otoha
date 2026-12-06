@@ -16,6 +16,10 @@ The shipped app could link the network renderer when setup received an SSDP desc
 Reopening that saved room or pressing Control Center Volume then used the renderer again.
 On the dual-interface fixture, the previous code changed the player register from 60 to 61 and left the TV amplifier at 20.
 The corrected path changed the amplifier from 20 to 21 and left the player at 60.
+The current regression exercises 16 volume presses on TV/TAPE and NET through the app and Control Center.
+It checks normal replies, a reply split across two reads, a command applied without a reply, and the next press after recovery.
+All four unacknowledged presses changed the simulated amplifier once and Otoha reported them as unconfirmed.
+The renderer received no volume writes.
 Input transitions and readbacks here are simulated.
 The customer's original saved profile, output configuration and firmware are unknown. [Two-interface fixture](../test/native/receiver_routing_fixture.py) · [App and Control Center regression](../test/native/ReceiverRoutingCheck.swift)
 
@@ -51,6 +55,24 @@ The project's receiver hardware evidence is for the HK 3770, including the recor
 A fresh SSDP search during this sweep did not identify the HK 3770.
 For other products, the linked family audits identify which claims come from manufacturer documentation, owner captures, protocol fixtures or inference. [HK 3770 hardware observations](receiver.md#checks-on-the-connected-receiver)
 
-Run `python3 test/native/check.py` from the app repository for the integrated fixture suite.
-To include the pinned external capture replays in the same run, point `OTOHA_ISCP_CAPTURES` at onpc's `doc/ISCP/ReceiverInformation`, `OTOHA_DENON_CAPTURES` at denonavr's `tests/xml`, and `OTOHA_SONOS_CAPTURES` at sonos-api-docs' `generator/sonos-docs/data`.
-The receiver and renderer reports link the source revisions.
+## Running the hardware-free checks
+
+Run `python3 test/native/check.py` from the app repository for the local fixtures.
+To include the pinned model captures and produce a coverage report, run the following command on a Mac with Python 3.9 or newer, Git and Xcode.
+
+```sh
+python3 test/native/conformance.py --report /tmp/otoha-protocol-coverage.csv
+```
+
+The first run retrieves five pinned revisions of the public reference data.
+Later runs can use `--offline` to require the cached revisions.
+The Swift app and Control Center send commands to local TCP, UDP and HTTP fixtures on the loopback interface.
+The run verifies responsive and delayed replies, a lost acknowledgment, interrupted volume adjustments, unavailable controls and device replacement.
+These conditions measure how Otoha handles each injected fault.
+The elapsed times describe this simulated network.
+
+The CSV records the evidence for every shipping entry after the complete run passes.
+Model-specific evidence covers 58 eISCP receiver captures, 20 Denon/Marantz model labels, 15 Sonos/IKEA service descriptions, 14 BroadLink retail names spanning 53 product IDs, and four BluOS products with recorded player state.
+For the other 365 entries, the CSV identifies representative family coverage and links the catalog evidence for the model.
+A Denon device description identifies advertised controls, while a BroadLink product ID determines which IR packet format Otoha must send.
+The scope for each appears in the `What passed` column. [Hardware-free runner](../test/native/conformance.py)

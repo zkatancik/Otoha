@@ -44,8 +44,11 @@ The AUX input IDs retain their original favorites while the Melody receivers use
 ## Yamaha MusicCast
 
 Otoha reads the main zone’s power, mute and volume capabilities and its input list. At each volume or mute press, it reads the current main-zone status and honors the corresponding disable flag.
-It reads current mute before changing it. API 1.17 and later accepts relative volume. Earlier versions can omit device_id, so Otoha identifies them from the receiver’s reported hardware MAC.
-For a volume step it needs an integer volume range and the current level, then clamps to the reported ceiling. A fixed-output or restricted zone can therefore pair with fewer controls. [Extended Control specification](https://forum.iobroker.net/assets/uploads/files/1540_yxc_api_spec_basic.pdf) · [Otoha implementation](../ios/Otoha/NetworkAudio.swift)
+It reads current mute before changing it.
+API 1.17 and later accepts relative volume.
+Earlier versions can omit `device_id`, so Otoha identifies them from the receiver’s reported hardware MAC.
+For a volume step on those versions, Otoha needs an integer volume range and the current level, then clamps the step to the reported ceiling.
+A fixed-output or restricted zone can therefore pair with fewer controls. [Extended Control specification](https://forum.iobroker.net/assets/uploads/files/1540_yxc_api_spec_basic.pdf) · [Otoha implementation](../ios/Otoha/NetworkAudio.swift)
 
 Yamaha’s AV Controller compatibility page names the following 62 catalog labels, documents power, mute, input and volume, and specifies enabling Network Standby. This is manufacturer evidence for its controller. Otoha uses the separate Extended Control API and still needs the receiver to answer in standby. [Yamaha controller requirements and model list](https://usa.yamaha.com/audio/home-audio/products/apps/av-controller/feature.html)
 

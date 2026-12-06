@@ -35,14 +35,38 @@ import Foundation
   precondition(LinkedStereo.device(in: shared)?.id == linked.id)
   precondition(remote.speakerPair(for: linked) == speakers)
   precondition(RemoteArrangement.load(linked.id, receiver: remote.receiver!, defaults: app)?.modules == [.volume])
-  let onTV = await remote.send("quieter")
-  let onNetwork = await remote.send("source", "2B")
-  let louder = await remote.send("louder")
+  let restoredLevel = await remote.send("quieter")
+  precondition(restoredLevel)
+  for (input, label) in [("20", "TV"), ("2B", "NET")] {
+    let selected = await remote.send("source", input)
+    precondition(selected)
+    for mode in ["normal", "fragmented", "no-reply", "recovery"] {
+      _ = try await fixture("mode/" + mode)
+      let start = ContinuousClock.now
+      let appConfirmed = await remote.send("louder")
+      let appTime = start.duration(to: .now)
+      let afterApp = try await fixture("levels")
+      precondition(afterApp == "21,60", "\(label)/\(mode) after app volume up: \(afterApp)")
+
+      let controlStart = ContinuousClock.now
+      var controlConfirmed = true
+      do { try await StereoVolumeCommand.down.send(using: shared, discover: { [] }) }
+      catch is RemoteError { controlConfirmed = false }
+      let controlTime = controlStart.duration(to: .now)
+      let afterControl = try await fixture("levels")
+      precondition(afterControl == "20,60", "\(label)/\(mode) after Control Center volume down: \(afterControl)")
+      let expectedConfirmation = mode != "no-reply"
+      precondition(appConfirmed == expectedConfirmation && controlConfirmed == expectedConfirmation,
+                   "\(label)/\(mode) confirmation: app \(appConfirmed), Control Center \(controlConfirmed)")
+      if mode == "fragmented" {
+        precondition(appTime >= .milliseconds(200) && controlTime >= .milliseconds(200),
+                     "A press was confirmed before the complete eISCP reply arrived")
+      }
+      print("TX-8270 \(label)/\(mode): app \(appTime), Control Center \(controlTime), confirmed \(expectedConfirmation).")
+    }
+  }
   let toTV = await remote.send("source", "20")
-  precondition(onTV && onNetwork && louder && toTV)
-  try await StereoVolumeCommand.down.send(using: shared, discover: { [] })
-  let finalLevels = try await fixture("levels")
-  precondition(finalLevels == "20,60")
+  precondition(toTV)
   let direct = try await ReceiverNetwork.find(at: url.host!)
   precondition(direct.map(\.id) == [linked.id], "IP lookup must find the amplifier")
   let found = try await remote.locateDevices(at: url.absoluteString, waitForAccess: {})

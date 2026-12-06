@@ -12,6 +12,7 @@ enum UPnPPlayer {
 
   private static let unsupported = RemoteError("Otoha couldn’t find any music controls on this player.")
   private static let badReply = RemoteError("The player didn’t respond. Check that it’s on and try again.")
+  private static let unconfirmedVolume = RemoteError("The player didn’t confirm the requested volume. Check the active input, fixed output or volume limit.")
 
   // Sonos and some AV systems embed the renderer under a chassis or zone-player descriptor.
   static func renderer(in device: AudioXML) -> AudioXML? {
@@ -232,25 +233,29 @@ enum UPnPPlayer {
     guard let service = device.upnpServices?.rendering else { throw unsupported }
     switch action {
     case "louder", "quieter":
-      let sonos = isSonos(device.artworkManufacturer)
+      let sonos = isSonos(outer.value("manufacturer") ?? player.value("manufacturer") ?? device.artworkManufacturer)
       try await volumeCeiling(service, sonos: sonos)
-      if sonos, service.actions.contains("SetRelativeVolume") {
-        let reply = try await call("SetRelativeVolume", service, master + "<Adjustment>\(action == "louder" ? 1 : -1)</Adjustment>")
-        guard let level = reply.value("NewVolume").flatMap(Int.init), (0...100).contains(level) else { throw badReply }
-        return
-      }
       let current = try await volume(service)
       guard let range = device.networkControls?.volumeRange,
             (range.min...range.max).contains(current) else { throw badReply }
-      let level = min(range.max, max(range.min, current + (action == "louder" ? range.step : -range.step)))
-      if level == current { return }
-      _ = try await call("SetVolume", service, master + "<DesiredVolume>\(level)</DesiredVolume>")
-      if try await volume(service) != level {
+      let adjustment = action == "louder" ? range.step : -range.step
+      let target = min(range.max, max(range.min, current + adjustment))
+      if target == current { return }
+      let expected: Int
+      if sonos, service.actions.contains("SetRelativeVolume") {
+        let reply = try await call("SetRelativeVolume", service, master + "<Adjustment>\(adjustment)</Adjustment>")
+        // The physical remote can adjust the room between our read and relative write.
+        guard let reported = reply.value("NewVolume").flatMap(Int.init), (range.min...range.max).contains(reported),
+              adjustment > 0 ? reported > current : reported < current else { throw unconfirmedVolume }
+        expected = reported
+      } else {
+        _ = try await call("SetVolume", service, master + "<DesiredVolume>\(target)</DesiredVolume>")
+        expected = target
+      }
+      if try await volume(service) != expected {
         // Some renderers acknowledge before their level changes. Re-read without repeating the write.
         try await Task.sleep(for: .milliseconds(200))
-        if try await volume(service) != level {
-          throw RemoteError("The player didn’t confirm the requested volume. Check the active input and fixed-volume setting.")
-        }
+        if try await volume(service) != expected { throw unconfirmedVolume }
       }
     case "mute":
       guard let mute = muteValue(try await call("GetMute", service, master)) else { throw badReply }

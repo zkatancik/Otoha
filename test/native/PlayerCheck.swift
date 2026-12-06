@@ -31,6 +31,32 @@ import Foundation
   func select(_ mode: String) async throws {
     _ = try await LocalHTTP.fetch(URLRequest(url: url.deletingLastPathComponent().appendingPathComponent(mode)))
   }
+  enum VolumePress { case appUp, controlCenterDown }
+  func verifyVolumeReplies(_ path: String, _ cases: [(String, VolumePress, Bool)],
+                           feedback: [String: String] = [:]) async throws {
+    var failures: [String] = []
+    for (scenario, press, expected) in cases {
+      try await select(path + scenario)
+      let accepted: Bool
+      switch press {
+      case .appUp:
+        accepted = await remote.send("louder")
+        if let message = feedback[scenario], remote.feedback?.contains(message) != true {
+          failures.append("\(scenario) feedback should mention \(message)")
+        }
+      case .controlCenterDown:
+        do {
+          try await StereoVolumeCommand.down.send(using: defaults, discover: { [] })
+          accepted = true
+        } catch let error as RemoteError {
+          if expected { failures.append("\(scenario): \(error.message)") }
+          accepted = false
+        }
+      }
+      if accepted != expected { failures.append("\(scenario): \(press) returned \(accepted)") }
+    }
+    guard failures.isEmpty else { throw RemoteError(failures.joined(separator: ", ")) }
+  }
   if family == "sonos" {
     try await select("tv")
     let tvVolume = await remote.send("louder")
@@ -41,9 +67,21 @@ import Foundation
     let fixedMute = await remote.send("mute")
     let fixed = try await UPnPPlayer.identify(url)
     precondition(!fixedVolume && fixedMute && fixed.networkControls?.actions.contains("louder") == false)
+    var olderLink = player
+    olderLink.artworkManufacturer = nil
+    do {
+      try await UPnPPlayer.send("quieter", to: olderLink)
+      fatalError("A saved Sonos room with no manufacturer field adjusted a fixed output")
+    } catch is RemoteError {}
     try await select("music")
     let musicSkip = await remote.send("next")
     precondition(musicSkip)
+    try await verifyVolumeReplies("sonos-volume/", [
+      ("wrong-reply", .appUp, false), ("ignored-write", .controlCenterDown, false),
+      ("unchanged", .appUp, false), ("delayed-readback", .controlCenterDown, true),
+      ("concurrent-up", .appUp, true),
+      ("at-maximum", .appUp, true), ("at-minimum", .controlCenterDown, true)
+    ], feedback: ["unchanged": "volume limit"])
   }
   if family == "upnp" {
     try await select("fixed")
@@ -86,6 +124,13 @@ import Foundation
       let accepted = await remote.send(action)
       precondition(!accepted, "The optical input did not acknowledge \(action)")
     }
+    try await verifyVolumeReplies("fixture/volume/", [
+      ("reverse-percent", .appUp, false), ("reverse-db", .controlCenterDown, false),
+      ("same-db", .appUp, false), ("rounded-percent", .controlCenterDown, true),
+      ("partial-step", .appUp, true), ("maximum", .appUp, true),
+      ("minimum", .controlCenterDown, true), ("muted-level", .controlCenterDown, true),
+      ("muted-reverse", .controlCenterDown, false)
+    ], feedback: ["same-db": "configured limit"])
     _ = try await LocalHTTP.fetch(URLRequest(url: base.appendingPathComponent("fixture/fixed")))
     let adjustedFixed = await remote.send("louder")
     precondition(!adjustedFixed)

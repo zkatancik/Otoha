@@ -17,8 +17,14 @@ The recordings span Sonos software versions 63.2–95.0 and contain no room audi
 - **Play:1 S1, Play:3 S3, Play:5 S6, One S13/S18, One SL S38, Era 100 S39 and SYMFONISK Bookshelf S21/S33** expose player-volume controls. A bonded surround belongs to a home theater room. A group has its own coordinator and separate group-volume semantics. Otoha addresses the selected renderer. [Surround setup](https://support.sonos.com/en-us/article/add-surround-speakers-to-a-sonos-home-theater) · [Sonos player and group volume](https://docs.sonos.com/docs/volume)
 - **Move S17 and Roam S27** also expose the player controls. A portable speaker that has shut down in battery saver needs its power button. [Sonos portable power settings](https://support.sonos.com/en/article/battery-settings-for-portable-sonos-products)
 
-Otoha sends the supported Sonos relative-volume action with the Master channel and a signed one-point adjustment.
-The reply contains the player's resulting level.
+Otoha reads the selected player's Master volume before a rocker press and sends a signed one-point relative adjustment when the level can move.
+At 0 or 100, a press farther in the same direction completes without a write.
+The returned `NewVolume` must move in the requested direction and a subsequent `GetVolume` must match it.
+This accepts a relative step when another remote adjusted the room after the initial read.
+If the first readback is stale, Otoha reads once more after 200 ms.
+Another controller changing the level between those reads can leave the press unconfirmed.
+The observed value is the player’s logical 0–100 level.
+A configured Sonos volume limit can reduce the maximum audible output while preserving that scale. [Sonos player volume adjustment](https://docs.sonos.com/reference/playervolume-setrelativevolume-playerid) · [Sonos volume limits](https://support.sonos.com/en-us/article/setting-a-volume-limit-on-sonos-products)
 When the output reports fixed volume, Otoha leaves volume adjustment to the amplifier and retains mute when offered.
 Legacy UPnP in Sonos Connection Security must be enabled.
 For grouped playback, choose the room controlling the queue. [Sonos local connection settings](https://support.sonos.com/en-us/article/adjust-connection-security-settings) · [Sonos fixed volume and mute](https://docs.sonos.com/reference/playervolume-setrelativevolume-playerid) · [Local client implementation](https://github.com/SoCo/SoCo/blob/master/soco/core.py)
@@ -75,6 +81,8 @@ The regression fixture connects through IP lookup, links a player, and exercises
 It switches a linked renderer from music to a simulated TV input that reports an empty transport-action list.
 Volume remains usable, Next produces a source-specific failure without sending a skip, and Next works again after switching back.
 A fixed-output transition rejects volume and permits independent mute.
+A Sonos fixture returns a contradictory `NewVolume`, acknowledges an ignored write, leaves the level unchanged, and delays a readback on a successful adjustment.
+The command log checks the adjustment and number of writes, including zero writes at the 0 and 100 endpoints.
 A separate renderer acknowledges an absolute volume adjustment while continuing to report its old level.
 OpenHome coverage exercises both relative steps, mute, unmute and four playlist actions. [Fixture](../test/native/player_fixture.py) · [App and Control Center checks](../test/native/PlayerCheck.swift)
 

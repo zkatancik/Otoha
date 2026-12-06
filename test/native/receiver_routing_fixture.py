@@ -5,6 +5,7 @@ import socketserver
 import struct
 import subprocess
 import threading
+import time
 import xml.etree.ElementTree as ET
 
 from iscp_fixture import frame
@@ -31,8 +32,19 @@ class MainZone(socketserver.StreamRequestHandler):
             command = raw[2:-1].decode()
             if command in ('MVLUP', 'MVLDOWN'):
                 self.server.main_level += 1 if command == 'MVLUP' else -1
-                self.server.adjustments.append(self.server.source)
+                mode = self.server.mode
+                self.server.adjustments.append((self.server.source, mode, command))
                 response = 'MVL%02X' % self.server.main_level
+                if mode == 'no-reply':
+                    # The receiver applied the press. Keep the socket open through the client's deadline.
+                    continue
+                if mode == 'fragmented':
+                    wire = frame(response.encode())
+                    time.sleep(0.15)
+                    self.wfile.write(wire[:7])
+                    time.sleep(0.05)
+                    self.wfile.write(wire[7:])
+                    continue
             elif command.startswith('SLI'):
                 self.server.source = command[3:]
                 response = command
@@ -65,6 +77,11 @@ class Renderer(http.server.BaseHTTPRequestHandler):
                        '<minimum>0</minimum><maximum>100</maximum></allowedValueRange></stateVariable></serviceStateTable></scpd>')
         elif self.path == '/levels':
             self.reply(f'{s.amp.main_level},{s.renderer_level}')
+        elif self.path.startswith('/mode/'):
+            mode = self.path.removeprefix('/mode/')
+            assert mode in ('normal', 'fragmented', 'no-reply', 'recovery')
+            s.amp.mode = mode
+            self.reply('')
         elif self.path == '/unlisted-renderer':
             s.renderer_model = 'Separate Player'
             self.reply('')
@@ -87,6 +104,7 @@ class Renderer(http.server.BaseHTTPRequestHandler):
         body = ET.fromstring(self.rfile.read(int(self.headers['Content-Length'])))
         if action == 'SetVolume':
             self.server.renderer_level = int(body.findtext('.//DesiredVolume'))
+            self.server.renderer_writes.append(self.server.renderer_level)
         fields = f'<CurrentVolume>{self.server.renderer_level}</CurrentVolume>' if action == 'GetVolume' else ''
         self.reply('<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>'
                    f'<u:{action}Response xmlns:u="{self.service}">{fields}</u:{action}Response></s:Body></s:Envelope>')
@@ -100,14 +118,24 @@ def verify(binary, host):
             http.server.ThreadingHTTPServer((host, 0), Renderer) as web:
         amp.daemon_threads = True
         amp.main_level, amp.source, amp.adjustments, amp.offline, amp.model = 20, '20', [], False, 'TX-8270'
+        amp.mode = 'normal'
         web.amp, web.renderer_level, web.uid, web.renderer_model = amp, 60, 'original', 'TX-8270'
+        web.renderer_writes = []
         for service in (amp, web):
             threading.Thread(target=service.serve_forever, daemon=True).start()
         try:
             subprocess.run([str(binary), '--receiver-routing', f'http://{host}:{web.server_port}/device.xml'],
                            env=dict(os.environ, OTOHA_FIXTURE_ISCP_PORT=str(amp.server_address[1])), check=True, timeout=30)
-            assert amp.adjustments == ['20', '20', '2B', '20', '20'], amp.adjustments
+            expected = [('20', 'normal', 'MVLUP'), ('20', 'normal', 'MVLDOWN')]
+            expected.extend((source, mode, command)
+                            for source in ('20', '2B')
+                            for mode in ('normal', 'fragmented', 'no-reply', 'recovery')
+                            for command in ('MVLUP', 'MVLDOWN'))
+            expected.append(('20', 'recovery', 'MVLUP'))
+            assert amp.adjustments == expected, (expected, amp.adjustments)
+            assert not web.renderer_writes, web.renderer_writes
         finally:
             amp.shutdown()
             web.shutdown()
-    print('Verified TX-8270 amplifier volume on TV and NET from a saved renderer link, the remote and Control Center.')
+    print('Verified 16 TX-8270 volume presses from the app and Control Center on TV and NET. '
+          'Four unconfirmed writes applied once, the next presses succeeded, and the renderer received zero writes.')

@@ -7,6 +7,8 @@ import subprocess
 import threading
 from urllib.parse import parse_qs, urlsplit
 
+from response_delay import CommandReplies
+
 
 class Control(socketserver.StreamRequestHandler):
     def handle(self):
@@ -58,10 +60,9 @@ class Control(socketserver.StreamRequestHandler):
                         payload = dict(type="station", sid=1027) if self.server.television else dict(type="song", sid=1024)
                 elif pid == "18":
                     assert cmd == "play_next", "Only a supported station command can reach the line-out zone"
-                    self.server.writes.append((cmd, args))
+                    self.server.replies.record((cmd, args))
                 else:
                     assert pid == "-42" and cmd in ("volume_up", "volume_down", "toggle_mute", "set_play_state", "play_previous", "play_next")
-                    self.server.writes.append((cmd, args))
                     if cmd.startswith("volume_"):
                         message += "&step=" + args["step"]
                     if cmd == "set_play_state":
@@ -72,6 +73,7 @@ class Control(socketserver.StreamRequestHandler):
                         message = "pid=921"
                     if cmd == "play_previous":
                         self.server.television = True
+                    self.server.replies.record((cmd, args))
             header = dict(command="player/" + cmd, result="success", message=message)
             response = dict(heos=header)
             if payload is not None:
@@ -125,7 +127,8 @@ def verify(binary, host):
         server.daemon_threads = True
         server.rooms = "both"
         server.media_checks = 0
-        server.writes, server.grouped, server.television = [], False, False
+        server.replies = CommandReplies()
+        server.grouped, server.television = False, False
         descriptor.cli = server
         for service in (server, descriptor):
             threading.Thread(target=service.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
@@ -133,13 +136,13 @@ def verify(binary, host):
             env = dict(os.environ, OTOHA_FIXTURE_HEOS_PORT=str(server.server_address[1]),
                        OTOHA_FIXTURE_HEOS_DESCRIPTOR=f"http://{host}:{descriptor.server_port}")
             subprocess.run([str(binary), "--heos", host, str(server.server_address[1])], env=env, check=True, timeout=25)
-            assert server.writes == [
+            server.replies.verify("HEOS Drive", [
                 ("play_next", {"pid": "18"}),
                 ("volume_up", {"pid": "-42", "step": "1"}), ("volume_down", {"pid": "-42", "step": "1"}),
                 ("toggle_mute", {"pid": "-42"}), ("set_play_state", {"pid": "-42", "state": "play"}),
                 ("set_play_state", {"pid": "-42", "state": "pause"}), ("play_next", {"pid": "-42"}),
                 ("play_previous", {"pid": "-42"}), ("volume_up", {"pid": "-42", "step": "1"}),
-                ("set_play_state", {"pid": "-42", "state": "play"}), ("toggle_mute", {"pid": "-42"})], server.writes
+                ("set_play_state", {"pid": "-42", "state": "play"}), ("toggle_mute", {"pid": "-42"})])
         finally:
             server.shutdown()
             descriptor.shutdown()

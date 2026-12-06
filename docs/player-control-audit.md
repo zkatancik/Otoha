@@ -14,6 +14,15 @@ The driver identifies one output using its `/SyncStatus` player identifier and p
 A CI 580, for example, serves four outputs at one address on ports 11000, 11010, 11020 and 11030.
 A group member can proxy playback and `/Status` to the primary.
 `/Volume?db=1&tell_slaves=0` and its negative counterpart address only the selected output.
+The sender reads that player's volume before a step and compares its dB and percentage with the write response, including the remembered gain of a muted output.
+It accepts partial steps at configured limits and treats an outward press at 0 or 100 percent as already satisfied.
+When the dB reading stays unchanged inside that range, the app reports that the level stayed the same and may be at its configured limit.
+When a player returns only percentages, a one-decibel step can round to the same integer, so that reply confirms receipt but cannot establish movement. [BluOS volume response, §3](https://bluesoundprofessional.com/wp-content/uploads/2025/06/BluOS-Custom-Integration-API_v1.7.pdf#page=20)
+
+The suite replays ten recorded BluOS 4.16.6 identity responses through setup for the NAD C 658, the two-zone NAD CI-S2, the PULSE SOUNDBAR+ (P430) and the PULSE FLEX 2i (P125).
+Five recorded volume responses from the NAD models exercise zero volume, mute and unchanged settings on the addressed zone.
+The owner captured these states separately.
+The test supplies the command transitions and online status. [Recordings and provenance](https://github.com/tbaur/homebridge-bluos/tree/a90f1e6d30aeca5c2c1ce228b29322fef70d3e4f/tests/fixtures) · [App replay](../test/native/bluos_captures.py)
 A level of −1 identifies fixed output.
 BluOS documents volume control for optical, HDMI and other sources connected to the selected player.
 A TV connected directly to another component uses the gain control on that audio path. [BluOS API §§1–4, 8](https://bluesoundprofessional.com/wp-content/uploads/2025/06/BluOS-Custom-Integration-API_v1.7.pdf) · [BluOS external inputs](https://support.bluos.net/hc/en-us/articles/360041519713-Connecting-External-Inputs)
@@ -93,5 +102,9 @@ The source selector sends that pair only when the device lists it as ready. [Bos
   A TV routed independently to that sound system needs its own amplifier control. [Bose model list](https://support.bose.co.uk/article/stjc-speakerht2-download-the-bose-soundtouch-app-for-compatible-products---ka08c000000hgwkaau) · [Wireless Link connections](https://assets.bose.com/content/dam/Bose_DAM/Web/consumer_electronics/global/accessories/speakers/soundtouch_wireless_link_adapter/pdf/soundtouch_wireless_link_adapter_acc_PDF_ownersguide_ML.pdf)
 
 The fixture issues the same device-targeted volume command on AirPlay and a ready TV input.
+Otoha reads back the target volume on the same identified device after each adjustment, allowing one more read when the first still shows the previous setting.
+The regression covers an acknowledged TV volume write that the speaker ignored, an update visible on the second read and a physical volume that is still moving toward the target.
+Mute also checks the reported mute state after the press and release, including when the speaker acknowledges both and leaves mute unchanged.
+An unconfirmed press issues just one write from either the app or Control Center.
 It checks both supported power-state endpoint spellings, a disabled HDMI input, an error inside an HTTP-success response and a replaced device ID.
 The fixture identifies itself as a Lifestyle 650 and uses synthetic input availability. [SoundTouch sender](../ios/Otoha/SoundTouchPlayer.swift) · [Wire fixture](../test/native/soundtouch_fixture.py)

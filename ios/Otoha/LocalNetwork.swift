@@ -39,6 +39,12 @@ struct HomeInterface {
   }
 
   static var all: [Self] {
+    #if OTOHA_TEST_FIXTURES
+    if ProcessInfo.processInfo.environment["OTOHA_CONFORMANCE"] == "1" {
+      return [Self(ip: ipv4("127.0.0.1", 0).sin_addr, mask: ipv4("255.255.255.252", 0).sin_addr,
+                   index: if_nametoindex("lo0"))]
+    }
+    #endif
     var head: UnsafeMutablePointer<ifaddrs>?
     guard getifaddrs(&head) == 0 else { return [] }
     defer { freeifaddrs(head) }
